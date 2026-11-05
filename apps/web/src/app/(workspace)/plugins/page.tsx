@@ -159,6 +159,8 @@ interface MarketItem {
   kind: "curated" | "clawhub" | "community" | "dev";
   /** 仅进「个人」：非官方货架条目（对话 LLM 安装的社区插件 / 仓库直装） */
   personalOnly: boolean;
+  /** ClawHub 条目：仓库直装物化（origin=repo，用户本地工作区技能，恒驻「个人」） */
+  repoOrigin: boolean;
   /** 精选外部插件详情页链接 */
   detailHref: string | null;
   /** 打开 ClawHub 中文详情弹窗 */
@@ -1069,6 +1071,7 @@ export default function PluginsPage() {
         skillMdErrors: [],
         kind: isCommunity ? "community" : "curated",
         personalOnly: isCommunity,
+        repoOrigin: false,
         detailHref: isCommunity ? null : `/plugins/external/${p.id}`,
         openDetail: null,
         install: () => void handleExternalInstall(p),
@@ -1093,7 +1096,11 @@ export default function PluginsPage() {
         skillMdValid: null,
         skillMdErrors: [],
         kind: "clawhub",
-        personalOnly: s.origin === "repo",
+        // 2026-11-05 市场口径修正：ClawHub 目录条目一律不进「公开」货架（只在
+        // /plugins/clawhub 仓库页呈现）；「个人」仅显示用户显式安装（installed）
+        // 或仓库直装物化（repoOrigin）的条目，未安装的目录条目两边都不出现。
+        personalOnly: true,
+        repoOrigin: s.origin === "repo",
         detailHref: null,
         openDetail: () => void openClawhubDetail(s.name),
         install: () => void handleClawhubInstall(s),
@@ -1122,6 +1129,7 @@ export default function PluginsPage() {
         skillMdErrors: p.skillMdErrors,
         kind: "dev",
         personalOnly: false,
+        repoOrigin: false,
         detailHref: null,
         openDetail: null,
         install: () => void handleDevInstall(p.manifest.id),
@@ -1176,15 +1184,21 @@ export default function PluginsPage() {
     [q, searchQuery]
   );
 
-  // 公开 = 官方货架（排除个人专属条目：gh-* 社区插件 / 仓库直装 / 本地工作区技能）；
-  // 个人 = 我的库（已装插件 + 本地工作区技能，后者可在这里安装进对话）
+  // 公开 = 官方货架（精选外部插件 + 本地 dev 市场；ClawHub 目录条目只在
+  // /plugins/clawhub 仓库页呈现，不进公开货架——2026-11-05 市场口径修正）；
+  // 个人 = 我的库（用户显式安装的条目 + gh-* 社区插件 + 仓库直装物化的本地工作区技能）
+  const isPersonalItem = useCallback(
+    (p: MarketItem) =>
+      p.installed || p.kind === "community" || (p.kind === "clawhub" && p.repoOrigin),
+    []
+  );
   const scopeItems = useMemo(
     () =>
       (scope === "public"
-        ? allItems.filter((p) => !p.personalOnly)
-        : allItems.filter((p) => p.installed || p.personalOnly)
+        ? allItems.filter((p) => !p.personalOnly && p.kind !== "clawhub")
+        : allItems.filter((p) => isPersonalItem(p))
       ).filter(matchItem),
-    [scope, allItems, matchItem]
+    [scope, allItems, matchItem, isPersonalItem]
   );
 
   const groupedItems = useMemo(() => {
@@ -1201,12 +1215,12 @@ export default function PluginsPage() {
 
   // tab 角标计数（当前搜索词下；公开仅统计官方货架条目）
   const publicCount = useMemo(
-    () => allItems.filter((p) => !p.personalOnly && matchItem(p)).length,
+    () => allItems.filter((p) => !p.personalOnly && p.kind !== "clawhub" && matchItem(p)).length,
     [allItems, matchItem]
   );
   const personalCount = useMemo(
-    () => allItems.filter((p) => (p.installed || p.personalOnly) && matchItem(p)).length,
-    [allItems, matchItem]
+    () => allItems.filter((p) => isPersonalItem(p) && matchItem(p)).length,
+    [allItems, matchItem, isPersonalItem]
   );
 
   const pageLoading = loading || clawhubLoading || devLoading;

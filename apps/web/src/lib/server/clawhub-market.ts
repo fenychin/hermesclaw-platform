@@ -81,6 +81,18 @@ function formatMissingReason(missing: unknown): string | null {
 }
 
 /** 市场清单（GET）：Runtime 清单 join DB 安装状态，失败降级 DB 清单 */
+/** 用户显式安装判定（2026-11-05 市场口径修正）：仅安装路径（reviveInactive=true）
+ *  经 upsertClawhubSkill 写入 `zipPath = "clawhub:install"` 来源标记；clawhub-sync
+ *  周期物化行（对话挂载清单用）不带标记——市场 installed 只认标记行，
+ *  未安装的目录条目一律显示「安装」按钮，不再默认「已安装」。 */
+function isUserInstalled(
+  record: { status: string; zipPath: string | null } | null | undefined
+): record is { status: string; zipPath: string | null } {
+  return Boolean(
+    record && record.status === "active" && (record.zipPath ?? "").startsWith("clawhub:")
+  )
+}
+
 export async function handleClawhubList(workspaceId: string): Promise<Response> {
   const startedAt = Date.now()
 
@@ -93,7 +105,7 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
       category: { startsWith: CLAWHUB_CATEGORY_PREFIX },
       status: "active",
     },
-    select: { id: true, name: true, description: true, status: true },
+    select: { id: true, name: true, description: true, status: true, zipPath: true },
   })
   const recordMap = new Map(records.map((r) => [r.name, r]))
 
@@ -133,7 +145,7 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
           homepage: meta.homepage ?? null,
           blockedByAllowlist: meta.blockedByAllowlist ?? false,
           missing: formatMissingReason(meta.missing),
-          installed: Boolean(record),
+          installed: isUserInstalled(record),
           installStatus: record?.status ?? null,
           skillId: record?.id ?? null,
           // 货架归属：openclaw-workspace 是用户本地工作区技能，不属于官方货架，
@@ -141,9 +153,10 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
           origin: meta.source === "openclaw-workspace" ? "repo" : "catalog",
         }
       })
-    // DB-only（runtime 清单缺项）：以 DB 记录 + 中文文档层渲染，仍显示为已加入
+    // DB-only（runtime 清单缺项）：仅渲染带安装来源标记的记录（用户显式安装）；
+    // 无标记的同步物化行属于挂载清单，不是市场条目，不再渲染为「已加入」
     const dbOnlyMapped = records
-      .filter((r) => !seen.has(r.name))
+      .filter((r) => !seen.has(r.name) && (r.zipPath ?? "").startsWith("clawhub:"))
       .map((r) => {
         const docMeta = CLAWHUB_SKILL_META[r.name]
         return {
@@ -368,7 +381,7 @@ export async function handleClawhubRepoSearch(
   // 本地已安装状态（含 inactive，用于把「已卸载可重装」状态带给前端）
   const records = await prisma.skill.findMany({
     where: { workspaceId, category: { startsWith: CLAWHUB_CATEGORY_PREFIX } },
-    select: { id: true, name: true, description: true, status: true },
+    select: { id: true, name: true, description: true, status: true, zipPath: true },
   })
   const recordMap = new Map(records.map((r) => [r.name, r]))
 
@@ -428,9 +441,9 @@ export async function handleClawhubRepoSearch(
       isSuspicious: r.isSuspicious === true,
       installability: r.trust?.installability ?? null,
       canonicalUrl: r.canonicalUrl ?? null,
-      installed: Boolean(record && record.status === "active"),
-      skillId: record?.status === "active" ? record.id : null,
-      uninstallable: Boolean(record),
+      installed: isUserInstalled(record),
+      skillId: isUserInstalled(record) ? record.id : null,
+      uninstallable: isUserInstalled(record),
     }
   })
 
@@ -472,7 +485,7 @@ export async function handleClawhubRepoList(
 
   const records = await prisma.skill.findMany({
     where: { workspaceId, category: { startsWith: CLAWHUB_CATEGORY_PREFIX } },
-    select: { id: true, name: true, status: true },
+    select: { id: true, name: true, status: true, zipPath: true },
   })
   const recordMap = new Map(records.map((r) => [r.name, r]))
 
@@ -525,9 +538,9 @@ export async function handleClawhubRepoList(
       isSuspicious: false,
       installability: null,
       canonicalUrl: item.ownerHandle ? `/${item.ownerHandle}/skills/${slug}` : null,
-      installed: Boolean(record && record.status === "active"),
-      skillId: record?.status === "active" ? record.id : null,
-      uninstallable: Boolean(record),
+      installed: isUserInstalled(record),
+      skillId: isUserInstalled(record) ? record.id : null,
+      uninstallable: isUserInstalled(record),
     }
   })
 
@@ -561,6 +574,7 @@ export async function getClawhubSkillDetail(
       status: true,
       description: true,
       skillMdContent: true,
+      zipPath: true,
     },
   })
 
@@ -605,8 +619,8 @@ export async function getClawhubSkillDetail(
       emoji: resolveSkillIcon(name),
       category: docMeta?.category ?? "other",
       categoryZh: clawhubCategoryLabel(docMeta?.category),
-      installed: Boolean(record && record.status === "active"),
-      skillId: record?.id ?? null,
+      installed: isUserInstalled(record),
+      skillId: isUserInstalled(record) ? record.id : null,
       skillMdContent,
     },
   })

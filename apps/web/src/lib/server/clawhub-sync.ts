@@ -194,6 +194,12 @@ async function upsertClawhubSkill(
       source: meta.bundled ? "BUILTIN" : "EXTERNAL",
       skillMdContent,
       isValid: meta.eligible,
+      // 2026-11-05 市场口径修正：仅显式安装（reviveInactive=true，用户点「安装」）
+      // 写入安装来源标记；周期同步物化行（对话挂载清单用）不写标记——
+      // 市场清单 installed 只认标记行，未安装的目录条目不再显示「已安装」。
+      // 更新为部分字段更新，不会抹掉既有标记；卸载（inactive）后标记保留、
+      // 重装（reviveInactive）时重写。
+      ...(opts.reviveInactive ? { zipPath: "clawhub:install" as const } : {}),
     }
 
     const existing = await prisma.skill.findUnique({
