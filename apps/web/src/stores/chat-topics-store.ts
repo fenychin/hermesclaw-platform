@@ -71,17 +71,23 @@ export const useChatTopicsStore = create<ChatTopicsState>()(
   inputs: {},
 
   addTopic: () => {
-    // 2026-11-05 防重护栏（ADMIN 反馈一次点击双开）：400ms 内若刚创建的
-    // 尾部话题仍是空话题（未流式、无输入），视为同一次意图的重复触发，
-    // 直接复用该话题——侧栏「+」/页内「+」双触发路径只开一个。
+    // 2026-11-05 防重护栏（ADMIN 反馈一次点击双开）：语义化判空复用——
+    // 尾部话题仍是「未触达的空话题」（未流式、无后台任务、无输入、标题未改名）
+    // 时直接复用并激活，不新增标签。相比早前的 400ms 时间窗，语义化判空
+    // 不依赖事件触发间隔，任何路径（侧栏「+」/页内「+」/双触发/慢速双击）
+    // 都不会产生连续两个空「新话题」标签，每点击一次至多多一个新标签。
     const state = get();
     const last = state.topics[state.topics.length - 1];
     if (
       last &&
       !last.isStreaming &&
-      Date.now() - last.createdAt < 400 &&
+      last.backgroundRunId === null &&
+      (last.title === "新话题" || !last.title.trim()) &&
       (state.inputs[last.id] ?? "").trim() === ""
     ) {
+      if (state.activeTopicId !== last.id) {
+        set({ activeTopicId: last.id });
+      }
       return last.id;
     }
     const topic = createDefaultTopic();

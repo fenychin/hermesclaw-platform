@@ -1327,18 +1327,9 @@ function ChatTopicView({ topicId }: { topicId: string }) {
                   （用户反馈线框干扰视觉），视觉分层仅靠 bg-background/90
                   半透明背景。 */}
           <div className="sticky top-0 flex justify-end items-center gap-2 px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
-            {/* 2026-11-05 用户反馈：状态图标原先位于顶部栏左侧，正压在话题标签
-                「新话题」下方，易被误点击产生歧义；迁移至对话框右上角（贴右缘）。
-                「新对话」按钮保持居右，状态图标排其后面贴合右上角落。 */}
-            {hasMessages && (
-              <Button onClick={() => {
-                useChatTopicsStore.getState().addTopic();
-              }} variant="outline" size="sm" className="gap-1.5 rounded-full">
-                <Plus className="size-3.5" />
-                新对话
-              </Button>
-            )}
-
+            {/* 2026-11-05 用户反馈（ADMIN）：移除顶部右侧「+ 新对话」按钮——
+                与侧栏「新对话」右侧【+】功能重复形成双入口，保留侧栏【+】。
+                状态图标保持贴右上角落（原 2026-11-05 迁移位置不变）。 */}
             {/* 轻量状态提示（默认推断，不再暴露选择器） */}
             <StatusHint automationLevel={automationLevel} />
           </div>
