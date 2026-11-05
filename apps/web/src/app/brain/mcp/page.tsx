@@ -230,6 +230,13 @@ export default function BrainMcpPage() {
   const [stoppingInstance, setStoppingInstance] = useState<string | null>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProbeResult>>({});
   const [showAddDialog, setShowAddDialog] = useState(false);
+  // Awesome MCP Servers 目录（2026-11-05：目录选型 → 预填注册表单）
+  const [showAwesomeDialog, setShowAwesomeDialog] = useState(false);
+  const [awesomeInitial, setAwesomeInitial] = useState<{
+    name: string;
+    command: string;
+    args: string[];
+  } | null>(null);
   // 一键巡检（Q2 打通 MCP 健康巡检）
   const [healthChecking, setHealthChecking] = useState(false);
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
@@ -571,6 +578,15 @@ export default function BrainMcpPage() {
 
             <button
               type="button"
+              onClick={() => setShowAwesomeDialog(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              title="浏览 Awesome MCP Servers 目录（punkpeye/awesome-mcp-servers），选中后预填安装表单"
+            >
+              <Globe className="size-3.5" />
+              Awesome 目录
+            </button>
+            <button
+              type="button"
               onClick={() => setShowAddDialog(true)}
               className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
               title="注册 MCP Server（stdio，注册后自动启动并可在对话中调用）"
@@ -645,7 +661,23 @@ export default function BrainMcpPage() {
       </div>
 
       {/* 添加弹窗 */}
-      {showAddDialog && <AddMcpServerDialog onClose={() => setShowAddDialog(false)} onAdded={onAdded} />}
+      {showAwesomeDialog && (
+        <AwesomeMcpCatalogDialog
+          onClose={() => setShowAwesomeDialog(false)}
+          onPick={(entry) => {
+            setAwesomeInitial(entry);
+            setShowAwesomeDialog(false);
+            setShowAddDialog(true);
+          }}
+        />
+      )}
+      {showAddDialog && (
+        <AddMcpServerDialog
+          onClose={() => setShowAddDialog(false)}
+          onAdded={onAdded}
+          initial={awesomeInitial}
+        />
+      )}
 
       {/* Server 详情弹窗（卡片【查】） */}
       {viewing && (
@@ -954,13 +986,16 @@ function McpInstanceCard({
 function AddMcpServerDialog({
   onClose,
   onAdded,
+  initial,
 }: {
   onClose: () => void;
   onAdded: (name?: string) => Promise<void>;
+  /** Awesome 目录条目预填（2026-11-05：目录选型 → 注册表单） */
+  initial?: { name: string; command: string; args: string[] } | null;
 }) {
-  const [name, setName] = useState("");
-  const [command, setCommand] = useState("");
-  const [argsText, setArgsText] = useState("");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [command, setCommand] = useState(initial?.command ?? "");
+  const [argsText, setArgsText] = useState(initial?.args.join("\n") ?? "");
   const [envRows, setEnvRows] = useState<Array<{ key: string; value: string }>>([]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -1588,6 +1623,225 @@ function McpServerEditDialog({
             </div>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Awesome MCP Servers 目录弹窗（2026-11-05，ADMIN 指令：优先接入
+//     github.com/punkpeye/awesome-mcp-servers 作为上游目录源）──────────────
+//     浏览 + 搜索 + 分类过滤；npm/pypi 徽章命中的条目可一键预填安装表单
+//     （经既有 POST /api/openclaw/mcp 全链：L2 门禁 + 审计）。
+
+interface AwesomeEntry {
+  name: string;
+  description: string;
+  repoUrl: string;
+  category: string;
+  npmPackage: string | null;
+  pypiPackage: string | null;
+  suggestedCommand: string | null;
+  suggestedArgs: string[];
+  installTemplate: "npm" | "pypi" | "manual";
+}
+
+function AwesomeMcpCatalogDialog({
+  onClose,
+  onPick,
+}: {
+  onClose: () => void;
+  onPick: (entry: { name: string; command: string; args: string[] }) => void;
+}) {
+  const [entries, setEntries] = useState<AwesomeEntry[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [degraded, setDegraded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("");
+
+  const load = useCallback(async (refresh = false) => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const params = new URLSearchParams();
+      if (refresh) params.set("refresh", "1");
+      const res = await fetchWithWorkspace(`/api/brain/mcp/awesome?${params.toString()}`);
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error?.message ?? "目录拉取失败");
+      setEntries(json.data.entries as AwesomeEntry[]);
+      setCategories(json.data.categories as string[]);
+      setDegraded(Boolean(json.data.degraded));
+      if (json.data.degraded && (json.data.error as string)) {
+        setLoadError(`上游降级：${json.data.error}`);
+      }
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const filtered = entries.filter((e) => {
+    if (cat && e.category !== cat) return false;
+    if (!q.trim()) return true;
+    const s = q.trim().toLowerCase();
+    return (
+      e.name.toLowerCase().includes(s) ||
+      e.description.toLowerCase().includes(s) ||
+      e.category.toLowerCase().includes(s)
+    );
+  });
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      onClick={(ev) => ev.target === ev.currentTarget && onClose()}
+    >
+      <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-lg">
+        <div className="flex items-center justify-between border-b border-border px-5 py-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">
+              Awesome MCP Servers 目录
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              数据源：punkpeye/awesome-mcp-servers · 选中条目预填安装表单，提交后由网关统一托管并在对话中可调用
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            aria-label="关闭"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 border-b border-border px-5 py-2.5">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="搜索名称 / 描述 / 分类"
+            className="h-8 flex-1 rounded-lg border border-border bg-background px-3 text-xs outline-none focus:ring-1 focus:ring-brand"
+          />
+          <select
+            value={cat}
+            onChange={(e) => setCat(e.target.value)}
+            className="h-8 max-w-[200px] rounded-lg border border-border bg-background px-2 text-xs"
+            aria-label="按分类过滤"
+          >
+            <option value="">全部分类</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => void load(true)}
+            className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            disabled={loading}
+          >
+            <Loader2 className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+            刷新
+          </button>
+        </div>
+
+        {degraded && (
+          <div className="mx-5 mt-3 flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
+            <AlertTriangle className="size-3.5 shrink-0" />
+            {loadError ?? "上游抓取降级：当前展示为上一次成功缓存"}
+          </div>
+        )}
+
+        <div className="flex-1 overflow-y-auto px-5 py-3">
+          {loading ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
+              正在拉取 Awesome 目录…
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="py-10 text-center text-xs text-muted-foreground">
+              {loadError && !degraded
+                ? `目录拉取失败：${loadError}`
+                : "无匹配条目（换个关键词或分类试试）"}
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {filtered.map((e) => {
+                const installable = e.installTemplate !== "manual";
+                return (
+                  <li
+                    key={`${e.repoUrl}|${e.name}`}
+                    className="rounded-lg border border-border px-3 py-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={e.repoUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="truncate text-xs font-medium text-foreground hover:underline"
+                          >
+                            {e.name}
+                          </a>
+                          <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            {e.category}
+                          </span>
+                          {e.installTemplate !== "manual" && (
+                            <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] text-brand">
+                              {e.installTemplate === "npm"
+                                ? `npx -y ${e.npmPackage}`
+                                : `uvx ${e.pypiPackage}`}
+                            </span>
+                          )}
+                        </div>
+                        {e.description && (
+                          <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
+                            {e.description}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!installable}
+                        onClick={() =>
+                          onPick({
+                            name: e.name,
+                            command: e.suggestedCommand ?? "",
+                            args: e.suggestedArgs,
+                          })
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 self-center rounded-lg border border-border px-2.5 py-1.5 text-xs text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+                        title={
+                          installable
+                            ? "预填安装表单（可调整后提交）"
+                            : "该条目未携带 npm/PyPI 徽章，无法自动推导启动命令——请参考其仓库 README 手动填命令"
+                        }
+                      >
+                        <Plus className="size-3.5" />
+                        填入表单
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="border-t border-border px-5 py-2.5 text-[11px] text-muted-foreground">
+          共 {filtered.length} 条匹配 · 安装提交走既有 L2 门禁与审计链 · 网关由活跃色持有，候选色上安装/巡检会提示网关不可达
+        </div>
       </div>
     </div>
   );
