@@ -1638,6 +1638,7 @@ interface AwesomeEntry {
   description: string;
   repoUrl: string;
   category: string;
+  markers: string[];
   npmPackage: string | null;
   pypiPackage: string | null;
   suggestedCommand: string | null;
@@ -1797,6 +1798,11 @@ function AwesomeMcpCatalogDialog({
                           <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] text-muted-foreground">
                             {e.category}
                           </span>
+                          {e.markers.length > 0 && (
+                            <span className="text-[10px] text-muted-foreground">
+                              {e.markers.slice(0, 5).join(" ")}
+                            </span>
+                          )}
                           {e.installTemplate !== "manual" && (
                             <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] text-brand">
                               {e.installTemplate === "npm"
