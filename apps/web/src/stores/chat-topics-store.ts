@@ -30,6 +30,14 @@ export interface ChatTopic {
    * 恢复进度；服务端完成后凭 conversationId 加载完整对话。
    */
   backgroundRunId: string | null;
+  /**
+   * 2026-11-05【+】失效修复（ADMIN 升级反馈「点击没有响应」）：话题当前挂载的会话 ID
+   * （?load= 加载历史对话 / 后台运行落库后回填）。非 null 即视为「已触达」——
+   * addTopic 防重护栏不得复用该话题（此前 loadConversation 不改名标题，满屏对话的
+   * 话题被误判为空话题，点【+】复用已激活话题导致零响应）。
+   * 旧 sessionStorage 数据无此字段，运行时按 null（未挂载）处理。
+   */
+  conversationId: string | null;
   createdAt: number;
 }
 
@@ -38,6 +46,13 @@ interface ChatTopicsState {
   activeTopicId: string;
   /** 每个话题独立的输入框内容（替代共享的 ui-store.newTopicInput） */
   inputs: Record<string, string>;
+  /**
+   * 2026-11-05【+】可见响应信号：addTopic 命中防重复用（或新建）时递增。
+   * CommandBox 以此为 focusKey，值变化即聚焦输入框——保证每次点击【+】
+   * 即使复用已有空话题也有可见响应（光标落进输入框）。
+   * 瞬态 UI 信号，不持久化（partialize 排除）。
+   */
+  topicFocusSignal: number;
 
   addTopic: () => string;
   removeTopic: (id: string) => void;
@@ -48,6 +63,8 @@ interface ChatTopicsState {
   setTopicStreaming: (id: string, streaming: boolean) => void;
   /** 记录话题最近一次对话的服务端后台运行 ID（X-Bg-Run-Id） */
   setTopicBackgroundRunId: (id: string, runId: string) => void;
+  /** 2026-11-05：记录话题挂载的会话 ID（加载历史对话后回填，防重护栏据此判「已触达」） */
+  setTopicConversationId: (id: string, conversationId: string) => void;
   /** 仅当话题仍是默认标题时用首条消息命名 */
   setTopicTitleIfDefault: (id: string, title: string) => void;
 }
@@ -60,6 +77,7 @@ const createDefaultTopic = (): ChatTopic => ({
   isStreaming: false,
   hasUnread: false,
   backgroundRunId: null,
+  conversationId: null,
   createdAt: Date.now(),
 });
 
@@ -69,6 +87,7 @@ export const useChatTopicsStore = create<ChatTopicsState>()(
   topics: [createDefaultTopic()],
   activeTopicId: "", // 延迟绑定：首帧由 ensureActiveTopic 纠正
   inputs: {},
+  topicFocusSignal: 0,
 
   addTopic: () => {
     // 2026-11-05 防重护栏（ADMIN 反馈一次点击双开）：语义化判空复用——
@@ -76,17 +95,28 @@ export const useChatTopicsStore = create<ChatTopicsState>()(
     // 时直接复用并激活，不新增标签。相比早前的 400ms 时间窗，语义化判空
     // 不依赖事件触发间隔，任何路径（侧栏「+」/页内「+」/双触发/慢速双击）
     // 都不会产生连续两个空「新话题」标签，每点击一次至多多一个新标签。
+    //
+    // 2026-11-05【+】失效修复（ADMIN 升级反馈「点击没有响应」）：
+    // (1) 护栏条件补上 conversationId 判空——?load= 加载历史对话的话题因
+    //     loadConversation 不改名标题，被旧护栏误判为「未触达空话题」，
+    //     点【+】复用已激活话题导致零响应；已挂载会话一律正常新增话题。
+    // (2) 复用/新建路径统一递增 topicFocusSignal，CommandBox 以其为 focusKey
+    //     聚焦输入框——即便命中复用（含已激活的空白话题），每次点击都有
+    //     可见响应（光标落进输入框），不再「点了没反应」。
     const state = get();
     const last = state.topics[state.topics.length - 1];
     if (
       last &&
       !last.isStreaming &&
       last.backgroundRunId === null &&
+      last.conversationId == null &&
       (last.title === "新话题" || !last.title.trim()) &&
       (state.inputs[last.id] ?? "").trim() === ""
     ) {
       if (state.activeTopicId !== last.id) {
-        set({ activeTopicId: last.id });
+        set({ activeTopicId: last.id, topicFocusSignal: state.topicFocusSignal + 1 });
+      } else {
+        set({ topicFocusSignal: state.topicFocusSignal + 1 });
       }
       return last.id;
     }
@@ -94,6 +124,7 @@ export const useChatTopicsStore = create<ChatTopicsState>()(
     set((state) => ({
       topics: [...state.topics, topic],
       activeTopicId: topic.id,
+      topicFocusSignal: state.topicFocusSignal + 1,
     }));
     return topic.id;
   },
@@ -155,6 +186,11 @@ export const useChatTopicsStore = create<ChatTopicsState>()(
       topics: state.topics.map((t) => (t.id === id ? { ...t, backgroundRunId: runId } : t)),
     })),
 
+  setTopicConversationId: (id, conversationId) =>
+    set((state) => ({
+      topics: state.topics.map((t) => (t.id === id ? { ...t, conversationId } : t)),
+    })),
+
   setTopicTitleIfDefault: (id, title) =>
     set((state) => ({
       topics: state.topics.map((t) =>
@@ -174,6 +210,7 @@ export const useChatTopicsStore = create<ChatTopicsState>()(
         topics: s.topics.map((t) => ({ ...t, isStreaming: false })),
         activeTopicId: s.activeTopicId,
         inputs: s.inputs,
+        // topicFocusSignal 为瞬态 UI 信号，不持久化（刷新后归零，避免重挂载误聚焦）
       }),
     },
   ),

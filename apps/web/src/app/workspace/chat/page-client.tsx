@@ -305,6 +305,20 @@ function ChatTopicView({ topicId }: { topicId: string }) {
       },
       [topicId],
     ),
+    // 2026-11-05【+】失效修复：加载历史对话（?load= / 后台运行落库）后把会话
+    // 归属到当前话题——(1) 回填 conversationId，addTopic 防重护栏据此判「已触达」，
+    // 不再把满屏对话的话题误判为空话题导致点【+】零响应；(2) 用首条用户消息
+    // 命名标签（此前加载历史后标签仍显示「新话题」，多标签时无法区分）。
+    onConversationLoaded: useCallback(
+      (conversationId: string, msgs: Array<{ role: string; content: string }>) => {
+        useChatTopicsStore.getState().setTopicConversationId(topicId, conversationId);
+        const firstUser = msgs.find((m) => m.role === "user");
+        if (firstUser) {
+          useChatTopicsStore.getState().setTopicTitleIfDefault(topicId, firstUser.content);
+        }
+      },
+      [topicId],
+    ),
   });
 
   // ── 2026-11-03 跨路由后台进度恢复 ─────────────────────────────
@@ -552,6 +566,12 @@ function ChatTopicView({ topicId }: { topicId: string }) {
 
   // 模型选择偏好 Hook：暴露 selectedModelId + handleModelChange 给 CommandBox
   const { selectedModelId, handleModelChange, getApiModelId } = useModelPreference(storeSetModelId);
+
+  // 2026-11-05【+】可见响应：侧栏/页内【+】调用 addTopic 时（含命中防重复用）
+  // 递增全局 topicFocusSignal，CommandBox 以其为 focusKey——值变化即聚焦输入框，
+  // 保证每次点击【+】都有可见响应（光标落进输入框），不再「点了没反应」。
+  // 隐藏话题（display:none）的聚焦 attempt 为 no-op，仅当前可见话题实际聚焦。
+  const topicFocusSignal = useChatTopicsStore((s) => s.topicFocusSignal);
 
   // 任务调度相关状态（Hermes 真实闭环）
   const [automationLevel] = useState<AutomationLevel>("L2");
@@ -1454,6 +1474,7 @@ function ChatTopicView({ topicId }: { topicId: string }) {
                   deepMode={deepMode}
                   onDeepModeChange={setDeepMode}
                   onPickAgent={handlePickAgent}
+                  focusKey={topicFocusSignal}
                 />
               </div>
 

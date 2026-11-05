@@ -152,7 +152,25 @@ export interface Message {
 export function useChat(options?: {
   /** 2026-11-03 后台任务持久化：服务端响应头返回 X-Bg-Run-Id 时回调（话题页据此注册跨路由恢复） */
   onBackgroundRunId?: (runId: string) => void;
+  /**
+   * 2026-11-05【+】失效修复：loadConversation 成功落定后回调（会话 ID + 消息列表）。
+   * 多话题工作区据此把加载的历史对话归属到当前话题（回填 topic.conversationId +
+   * 以首条用户消息命名标签），addTopic 防重护栏据 conversationId 判「已触达」，
+   * 不再把满屏对话的话题误判为空话题导致点【+】零响应。
+   */
+  onConversationLoaded?: (
+    conversationId: string,
+    messages: Array<{ role: string; content: string }>,
+  ) => void;
 }) {
+  // options 回调 ref 镜像：loadConversation 为稳定 useCallback（dep 仅 clearStreamingState），
+  // 不得引用 options 对象本身（每渲染重建会把 loadConversation 一并 churn，
+  // 上游 ?load= effect 依赖 loadConversation 会造成重复加载），故经 ref 读最新回调。
+  const onConversationLoadedRef = useRef(options?.onConversationLoaded);
+  useEffect(() => {
+    onConversationLoadedRef.current = options?.onConversationLoaded;
+  });
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
@@ -1377,6 +1395,9 @@ export function useChat(options?: {
         clearStreamingState();
         conversationIdRef.current = conv.id;
         setConversationId(conv.id);
+        // 2026-11-05【+】失效修复：通知调用方会话已挂载（多话题工作区据此回填
+        // topic.conversationId + 命名标签，防重护栏不再误判为空话题）
+        onConversationLoadedRef.current?.(conv.id, conv.messages);
 
         // 如果传入了项目空间 ID，且当前对话尚未关联该项目，则执行“自动转存”并刷新
         if (currentProjectId && conv.projectId !== currentProjectId) {
