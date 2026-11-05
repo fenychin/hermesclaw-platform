@@ -89,7 +89,9 @@ const AVAILABLE_CONNECTORS = [
 
 /**
  * 当前运行状态提示（默认推断 + 轻量展示）
- * v3.44.x：默认仅显示图标，hover 或点击时展开文字说明，避免长期占据左侧顶部视觉焦点。
+ * v3.44.x：默认仅显示图标，hover 或点击时展开文字说明。
+ * 2026-11-05 用户反馈：图标原先位于顶部栏左侧，正压在话题标签「新话题」下方，
+ * 易被误点击产生歧义；迁移至对话框右上角，tooltip 改为向左展开（贴右缘不溢出）。
  */
 function StatusHint({ automationLevel }: { automationLevel: AutomationLevel }) {
   const [expanded, setExpanded] = useState(false);
@@ -110,16 +112,16 @@ function StatusHint({ automationLevel }: { automationLevel: AutomationLevel }) {
         <Bot className="size-3.5" />
       </button>
 
-      {/* 展开的文字说明（hover 或聚焦/点击时显示） */}
+      {/* 展开的文字说明（hover 或聚焦/点击时显示；贴右上角 → 向左展开） */}
       <div
         role="tooltip"
         className={cn(
-          "pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-2 whitespace-nowrap",
+          "pointer-events-none absolute right-full top-1/2 -translate-y-1/2 mr-2 whitespace-nowrap",
           "rounded-md border border-border/60 bg-background/95 px-2 py-1 text-xs text-muted-foreground shadow-lg",
           "transition-all duration-150",
           expanded
             ? "opacity-100 translate-x-0"
-            : "opacity-0 -translate-x-1"
+            : "opacity-0 translate-x-1"
         )}
       >
         系统默认 &gt; L2 半自动
@@ -1324,14 +1326,10 @@ function ChatTopicView({ topicId }: { topicId: string }) {
                   hit-test 错位 bug。修复 v3.44.05-dev：移除 border-b
                   （用户反馈线框干扰视觉），视觉分层仅靠 bg-background/90
                   半透明背景。 */}
-          <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
-            {/* 左侧：轻量状态提示（默认推断，不再暴露选择器） */}
-            <div className="flex items-center gap-2">
-              <StatusHint automationLevel={automationLevel} />
-            </div>
-
-            {/* 右侧：有对话消息时显示新对话按钮 —— 2026-11-03 起语义为「新增话题框」：
-                当前对话保留在原话题标签中继续运行，不被清空打断 */}
+          <div className="sticky top-0 flex justify-end items-center gap-2 px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
+            {/* 2026-11-05 用户反馈：状态图标原先位于顶部栏左侧，正压在话题标签
+                「新话题」下方，易被误点击产生歧义；迁移至对话框右上角（贴右缘）。
+                「新对话」按钮保持居右，状态图标排其后面贴合右上角落。 */}
             {hasMessages && (
               <Button onClick={() => {
                 useChatTopicsStore.getState().addTopic();
@@ -1340,6 +1338,9 @@ function ChatTopicView({ topicId }: { topicId: string }) {
                 新对话
               </Button>
             )}
+
+            {/* 轻量状态提示（默认推断，不再暴露选择器） */}
+            <StatusHint automationLevel={automationLevel} />
           </div>
 
           {/* 行业包未安装提醒 — 仅在未安装任何行业包时展示 */}
