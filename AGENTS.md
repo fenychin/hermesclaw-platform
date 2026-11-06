@@ -3,7 +3,7 @@
 > 版本: V3.44.08-dev
 > 项目: HermesClaw
 > 状态: 生效中
-> 最后更新: 2026-11-05（§13.11 账户底座统一原则，Workspace ADMIN 指令入章）
+> 最后更新: 2026-11-06（§13.9 第 5 条构建窗口动态浏览器可用性纪律，Workspace ADMIN 指令入章）
 
 ***
 
@@ -1694,7 +1694,7 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 
    - **禁止依赖 CI/GitHub Actions 构建镜像**（2026-08-26 实测 GitHub Actions 额度不可用，build-push.yml 镜像长期不出，等待 CI 会卡死部署流程并拖垮服务器内存）。镜像默认在服务器本地构建；**2026-11-02 起优先走「开发机构建 + 阿里云 ACR 中转」**：开发机（或专用 Linux 构建机，用 `-BuildHost` 指定；本机装不了容器引擎时只需 docker CLI）执行 `pwsh scripts/acr-build.ps1` 构建并 push 到 ACR 个人版（免费），生产执行 `bash scripts/deploy-quick.sh --acr` / `IMAGE_SOURCE=acr bash scripts/deploy-bluegreen.sh green` 从专网(VPC)地址 pull（免公网流量、秒级）后 retag 为 ghcr 引用，compose/回滚/版本口径不变。ACR 模式下**生产禁止再执行 `docker compose build app`**，也**禁止把生产机当构建机**。详见 [docs/acr-image-pipeline.md](docs/acr-image-pipeline.md)。
 
-   - 构建前停非核心 sidecar（cron / research / vision-ocr / browser-vnc）释放内存；Dockerfile 已内置 `NODE_OPTIONS=--max-old-space-size=2048`，**严禁**在活跃实例 + sidecar 全跑时并发构建（2026-08-26 内存爆 → 公网 502 事故，见 v0.8）。
+   - 构建前停非核心 sidecar（cron / research / vision-ocr / browser-vnc）释放内存；Dockerfile 已内置 `NODE_OPTIONS=--max-old-space-size=2048`，**严禁**在活跃实例 + sidecar 全跑时并发构建（2026-08-26 内存爆 → 公网 502 事故，见 v0.8）。停 sidecar 的可用性代价与约束见 §13.9 第 5 条（动态浏览器停机窗口纪律）。
 
    - 必须用 `git worktree add --detach /opt/hermesclaw/repo-<tag> <SHA>` 在独立目录构建，避免污染服务器工作区（服务器 `/opt/hermesclaw/repo` 工作区可能带未提交热修复，pull/构建会冲突）。
 
@@ -1869,6 +1869,18 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 2. **长任务托管**：服务器长任务（构建/迁移/压缩）优先前台 SSH 会话；`nohup`/`&` 会随 SSH 会话的 systemd user slice 销毁而被整组 SIGKILL（2026-10-19 实证）；`systemd-run` 瞬时单元需补 `--setenv=HOME=/root` 与系统级 `safe.directory`（/etc/gitconfig），并接受其可能被主机安全策略干扰的实测风险。
 3. **事故升级路径**：构建/运维期间 SSH ConnectTimeout 连续失败 2 次，判定 §13.10 级信号 —— 立即通知管理员走阿里云控制台（VNC/Workbench 或强制重启），禁止继续叠加 SSH 重试加重负载。
 4. **部署脚本存档惯例**：每轮部署的四件套 `build_<sha>_<色>.sh / deploy_<sha>_<色>.sh / promote_<sha>_<色>.sh / smoke_<sha>_<色>.sh` 必须提交至 `scripts/deploy/` 存档（脚本经 scp 上传服务器执行 —— 简单引号写法，杜绝嵌套转义/PowerShell 兼容问题）。
+
+5. **构建窗口与动态浏览器可用性纪律（2026-11-06 增补，Workspace ADMIN 指令入章）**：
+
+   - **背景**：生产机本地构建需停 browser 三 sidecar（browser-orchestrator / browser-vnc / browser-use-svc）释放内存，窗口内「动态浏览器」功能确定性不可用（容器停止 → DNS 别名注销 → 应用侧 503 ENOTFOUND）。2026-11-05 21:18 与 2026-11-06 08:34 两个窗口内用户点击全部失败（36 小时内三次同类窗口），属结构性可预期中断，非代码缺陷；窗口内失败由应用侧 cause 透出 + 重试指引兜底（orchestrator-client 2026-11-05 加固）。
+
+   - **首选路径 = ACR 管线（零停机窗口）**：ACR 模式下生产零构建、无需停任何 sidecar，动态浏览器全程可用。凡 ACR 管线可用的常规升级，**禁止在生产机本地构建**（细化 §13.3 的 ACR 优先约定）；确需本地构建时必须能说明 ACR 不可用的具体原因。
+
+   - **本地构建窗口时段约束**：二选一 —— ① 窗口安排在用户低峰时段（本地时间 22:00–08:00）；② 窗口开始前向管理员/用户公告「动态浏览器预计不可用约 15 分钟」。2026-11-06 08:34 窗口（用户活跃时段且未公告）为违规样例。
+
+   - **禁止构建中途拉起 browser sidecar「抢修」**：构建堆峰值 + 用户点击触发 per-profile Chromium 容器（单容器约 400M）≈ §13.10 OOM 复演路径；窗口内失败请求按既定 503 指引处理，不做内存冒险。
+
+   - **构建结束立即恢复**：无论构建成败，必须立即恢复三 sidecar 并验证 orchestrator `/health` 返回 200 后，方可进入后续 promote 步骤（promote 三切流点本身不要求停 sidecar）。
 
 ### 13.10 事故档案：2026-10-19 构建期整机瘫痪（公网宕机 75 分钟，严禁重演）
 
