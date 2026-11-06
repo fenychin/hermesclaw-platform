@@ -123,6 +123,73 @@ else
   export X11VNC_AUTH_ARGS="-nopw"
 fi
 
+# ── 默认搜索引擎/新标签页/首页 = Google（2026-11-06 用户反馈修复）────────────
+#   现象：用户点浏览器"新页面"会被打开 start.duckduckgo.com。
+#   根因：Debian 版 Chromium（无 Google 服务绑定）的"第三方新标签页"
+#     (chrome://new-tab-page-third-party) 默认跳 DuckDuckGo；omnibox 默认搜索也是 DDG。
+#   处置：写入 Chromium 企业策略（管理员策略目录，客户端可覆盖全部忽略；容器内 root
+#     写入，每次启动刷新，容器 recreate 后仍生效）：
+#       NewTabPageLocation / HomepageLocation → https://www.google.com
+#       DefaultSearchProvider* → Google（omnibox 搜索不再落 DDG）
+#   本文件为 bind mount，落盘即生效；Chromium 启动时读取策略。
+POLICY_DIR=/etc/chromium/policies/managed
+mkdir -p "$POLICY_DIR" 2>/dev/null || true
+cat > "$POLICY_DIR/00-hermesclaw-google.json" <<'POLICYEOF'
+{
+  "HomepageLocation": "https://www.google.com",
+  "HomepageIsNewTabPage": false,
+  "NewTabPageLocation": "https://www.google.com",
+  "DefaultSearchProviderEnabled": true,
+  "DefaultSearchProviderName": "Google",
+  "DefaultSearchProviderKeyword": "google.com",
+  "DefaultSearchProviderSearchURL": "https://www.google.com/search?q={searchTerms}",
+  "DefaultSearchProviderSuggestURL": "https://www.google.com/complete/search?client=chrome&q={searchTerms}",
+  "DefaultSearchProviderIconURL": "https://www.google.com/favicon.ico",
+  "DefaultSearchProviderEncodings": ["UTF-8"]
+}
+POLICYEOF
+if [ -f "$POLICY_DIR/00-hermesclaw-google.json" ]; then
+  echo "[start.sh] 已写入 Chromium 策略：新标签页/首页/默认搜索 = Google"
+else
+  echo "[start.sh] 警告：Chromium 策略写入失败（新标签页将仍为 DuckDuckGo）"
+fi
+
+# ── Chromium 启动参数启动期修正（2026-11-06，免镜像重建）────────────────────
+#   1) --start-url 由容器起始页改为 Google 首页（用户明确要求"默认打开 Google 首页"）
+#   2) --password-store=basic：容器内无 gnome-keyring/dbus 会话时 Chromium 可能回退
+#      到不稳定的密钥存储，导致 Cookie/Local Storage 加密密钥在重启间变化（登录态
+#      丢失的经典成因）。锁定 basic 后密钥稳定，登录态跨重启可解密。
+#   3) 移除 --disable-sync：用户需要登录 Chrome 个人账户，禁用 sync 会让账户登录
+#      行为不可靠（登录态不落盘/被丢弃）。后台同步流量可接受。
+#   CHROMIUM_ARGS 来自容器 create 时的 env（orchestrator 注入），这里做幂等改写，
+#   export 后 supervisord 子进程继承（start.sh 以 exec supervisord 收尾）。
+if [ -n "${CHROMIUM_ARGS:-}" ]; then
+  CHROMIUM_ARGS="${CHROMIUM_ARGS//--start-url=file:\/\/\/app\/start-page.html/--start-url=https:\/\/www.google.com\/}"
+  case "$CHROMIUM_ARGS" in
+    *--password-store=*) : ;;
+    *) CHROMIUM_ARGS="$CHROMIUM_ARGS --password-store=basic" ;;
+  esac
+  CHROMIUM_ARGS="${CHROMIUM_ARGS//--disable-sync /}"
+  CHROMIUM_ARGS="${CHROMIUM_ARGS// --disable-sync/}"
+  export CHROMIUM_ARGS
+  echo "[start.sh] CHROMIUM_ARGS 修正：start-url=Google / password-store=basic / sync 可用"
+fi
+
+# ── x11vnc 交互延迟调优（2026-11-06，免镜像重建）──────────────────────────────
+#   实测 Chromium 点击→DOM 仅 2ms，卡顿瓶颈在 VNC 合成链：
+#     -wait 10        屏幕变化后 10ms 才处理  → 10→5（更跟手）
+#     -deferupdate 30 30ms 内变化合并成一帧   → 30→10（点击/输入反馈快 ~25ms）
+#   CPU 代价约 +10%（4 核宿主机实测可承受）。vnc-setup.sh 未做 bind mount，
+#   故在 start.sh 里就地改写（容器可写层，每次启动幂等刷新；recreate 后重做）。
+if [ -f /app/vnc-setup.sh ]; then
+  sed -i 's/-wait 10 /-wait 5 /; s/-deferupdate 30 /-deferupdate 10 /' /app/vnc-setup.sh 2>/dev/null || true
+  if grep -q '\-wait 5 ' /app/vnc-setup.sh && grep -q '\-deferupdate 10 ' /app/vnc-setup.sh; then
+    echo "[start.sh] x11vnc 交互延迟调优已应用（wait 5 / deferupdate 10）"
+  else
+    echo "[start.sh] 警告：x11vnc 调优未命中（vnc-setup.sh 参数格式变化？）"
+  fi
+fi
+
 # ── nginx CDP ws 别名自愈（2026-09-14，per-profile 建会话 404 修复）──────────
 # 根因：镜像内 nginx-cdp.conf 的 sub_filter 旧版把 CDP 返回的 ws 地址写死为
 #   ws://browser-vnc:9222。共享容器下 browser-vnc 正是自身别名 → 正常；
