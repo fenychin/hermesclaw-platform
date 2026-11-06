@@ -772,8 +772,10 @@ function cdpEndpointToWsBase(cdpEndpoint: string): string {
 }
 
 /**
- * 探测单个 page target 是否存活：建立 WS 后发 `Page.enable`，
- * 收到任意回复即视为渲染器消息循环仍在工作；超时/报错/关闭均判定僵死。
+ * 探测单个可附加 target 是否存活：建立 WS 后发 `Page.enable` + `Runtime.enable`
+ * （两条都须回复——2026-11-06 生产事故：YouTube service_worker 响应 Page.enable
+ * 但 Runtime.enable 阶段挂死，只查一条会漏判），全部按时回复才判定存活。
+ * 超时/报错/关闭均判定僵死。
  */
 function probeCdpTarget(wsUrl: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -792,6 +794,8 @@ function probeCdpTarget(wsUrl: string): Promise<boolean> {
       }
       resolve(alive)
     }
+    let pageAcked = false
+    let runtimeAcked = false
     try {
       socket = new WebSocket(wsUrl)
     } catch {
@@ -800,11 +804,21 @@ function probeCdpTarget(wsUrl: string): Promise<boolean> {
     socket.onopen = () => {
       try {
         socket?.send(JSON.stringify({ id: 1, method: "Page.enable", params: {} }))
+        socket?.send(JSON.stringify({ id: 2, method: "Runtime.enable", params: {} }))
       } catch {
         finish(false)
       }
     }
-    socket.onmessage = () => finish(true)
+    socket.onmessage = (ev) => {
+      try {
+        const data = JSON.parse(String(ev.data)) as { id?: number }
+        if (data.id === 1) pageAcked = true
+        if (data.id === 2) runtimeAcked = true
+      } catch {
+        /* 非 JSON 消息忽略 */
+      }
+      if (pageAcked && runtimeAcked) finish(true)
+    }
     socket.onerror = () => finish(false)
     socket.onclose = () => finish(false)
   })
@@ -852,10 +866,25 @@ function closeCdpTargets(browserWsUrl: string, targetIds: string[]): Promise<voi
 }
 
 /**
- * 剔除容器内僵死的 page target（best-effort，绝不抛错）。
+ * 需要探针/清空的可附加 target 类型。
+ * 2026-11-06 起纳入 service_worker：Playwright connectOverCDP 的 autoAttach 会等待
+ * 所有可附加 target 回复，运行中的 SW worker 无响应时整体挂满 15s（生产事故：
+ * 两次点击全部超时，而 page target 探针全部通过——SW 是盲区）。
+ */
+const ATTACHABLE_TARGET_TYPES = new Set(["page", "service_worker"])
+
+/**
+ * 剔除容器内僵死的可附加 target（page + service_worker；best-effort，绝不抛错）。
+ * 传 drainAll=true 时跳过探针直接清空全部可附加 target（重试路径用——探针通过的
+ * 忙碌渲染器/worker 仍可能让 Playwright attach 挂死，per-profile 模式下清空页面
+ * 是安全的：登录态在 volume 持久化，页面可重开，lastUrl 由 checkpoint 落库）。
  * 返回被剔除的 target 数量，仅用于日志与可观测性。
  */
-async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | undefined): Promise<number> {
+async function pruneStalePageTargets(
+  cdpEndpoint: string,
+  sessionId: string | undefined,
+  drainAll = false,
+): Promise<number> {
   try {
     if (typeof WebSocket === "undefined") return 0
     const httpBase = cdpEndpoint.replace(/\/+$/, "")
@@ -865,26 +894,35 @@ async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | un
     if (!Array.isArray(targets)) return 0
 
     const wsBase = cdpEndpointToWsBase(cdpEndpoint)
-    const pages = targets.filter(
-      (t): t is CdpTargetInfo & { id: string } => t.type === "page" && typeof t.id === "string",
+    const attachable = targets.filter(
+      (t): t is CdpTargetInfo & { id: string } =>
+        typeof t.id === "string" && t.type !== undefined && ATTACHABLE_TARGET_TYPES.has(t.type),
     )
-    if (pages.length === 0) return 0
+    if (attachable.length === 0) return 0
 
-    const probed = await Promise.all(
-      pages.map(async (t) => {
-        const raw = t.webSocketDebuggerUrl
-        if (!raw) return { id: t.id, alive: true } // 无 debugger url 无从探测，不误杀
-        const alive = await probeCdpTarget(raw.replace(/^wss?:\/\/[^/]+/, wsBase))
-        return { id: t.id, alive }
-      }),
-    )
-    const staleIds = probed.filter((p) => !p.alive).map((p) => p.id)
-    if (staleIds.length === 0) return 0
-
-    console.warn(
-      `[profile-vnc-session] 探针发现 ${staleIds.length}/${pages.length} 个 page target 无响应，开始剔除` +
-        ` (sessionId=${sessionId ?? "?"}, targets=${staleIds.join(",")})`,
-    )
+    let staleIds: string[]
+    if (drainAll) {
+      staleIds = attachable.map((t) => t.id)
+      console.warn(
+        `[profile-vnc-session] drain 模式：清空全部 ${staleIds.length} 个可附加 target` +
+          ` (sessionId=${sessionId ?? "?"})`,
+      )
+    } else {
+      const probed = await Promise.all(
+        attachable.map(async (t) => {
+          const raw = t.webSocketDebuggerUrl
+          if (!raw) return { id: t.id, alive: true } // 无 debugger url 无从探测，不误杀
+          const alive = await probeCdpTarget(raw.replace(/^wss?:\/\/[^/]+/, wsBase))
+          return { id: t.id, alive }
+        }),
+      )
+      staleIds = probed.filter((p) => !p.alive).map((p) => p.id)
+      if (staleIds.length === 0) return 0
+      console.warn(
+        `[profile-vnc-session] 探针发现 ${staleIds.length}/${attachable.length} 个 target 无响应，开始剔除` +
+          ` (sessionId=${sessionId ?? "?"}, targets=${staleIds.join(",")})`,
+      )
+    }
 
     const versionRes = await fetch(`${httpBase}/json/version`, { signal: AbortSignal.timeout(3_000) })
     if (!versionRes.ok) return 0
@@ -894,7 +932,9 @@ async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | un
 
     await closeCdpTargets(rawBrowserWs.replace(/^wss?:\/\/[^/]+/, wsBase), staleIds)
     await new Promise((r) => setTimeout(r, 300)) // 给浏览器进程回收渲染器的时间
-    console.warn(`[profile-vnc-session] 已剔除僵死 page target ${staleIds.length} 个 (sessionId=${sessionId ?? "?"})`)
+    console.warn(
+      `[profile-vnc-session] 已剔除 target ${staleIds.length} 个 (sessionId=${sessionId ?? "?"})`,
+    )
     return staleIds.length
   } catch (err) {
     console.warn("[profile-vnc-session] 僵死 target 探针失败（忽略，继续建立会话）:", err)
@@ -903,8 +943,11 @@ async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | un
 }
 
 /**
- * 连接容器内 Chromium：先剔除僵死 page target，再 connectOverCDP；
- * 失败时再剔除一次并重试一次（总尝试次数 CDP_CONNECT_ATTEMPTS）。
+ * 连接容器内 Chromium：先剔除僵死 target（page + service_worker），再 connectOverCDP；
+ * 失败时以 drain 模式清空全部可附加 target 后重试一次（总尝试次数 CDP_CONNECT_ATTEMPTS）。
+ * drain 依据（2026-11-06 生产取证）：探针通过的忙碌渲染器/运行中 service_worker 仍可能
+ * 让 Playwright autoAttach 挂死——「附加阶段等待所有 target 回复」没有部分成功语义，
+ * 必须清场后重连。per-profile 容器清场安全（登录态 volume 持久化，页面可重开）。
  */
 async function connectContainerChromium(cdpEndpoint: string, sessionId: string | undefined): Promise<Browser> {
   // 出站代理守卫：画像容器端点主机精确追加进 NO_PROXY（同 ensureHostBypassesProxy
@@ -919,11 +962,11 @@ async function connectContainerChromium(cdpEndpoint: string, sessionId: string |
       lastErr = err
       if (attempt < CDP_CONNECT_ATTEMPTS) {
         console.warn(
-          `[profile-vnc-session] connectOverCDP 第 ${attempt} 次失败，剔除僵死 target 后重试` +
+          `[profile-vnc-session] connectOverCDP 第 ${attempt} 次失败，drain 全部可附加 target 后重试` +
             ` (sessionId=${sessionId ?? "?"}):`,
           err,
         )
-        await pruneStalePageTargets(cdpEndpoint, sessionId)
+        await pruneStalePageTargets(cdpEndpoint, sessionId, true)
       }
     }
   }

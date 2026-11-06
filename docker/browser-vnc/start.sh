@@ -93,6 +93,24 @@ if [ "${PER_PROFILE_MODE:-0}" = "1" ]; then
         "/root/.chromium-profile/Default/Last Tabs" 2>/dev/null || true
   rm -rf /root/.chromium-profile/Default/Sessions 2>/dev/null || true
   echo "[start.sh] 已清理标签页/session 恢复文件（保留 Cookie 等登录态）"
+
+  # ── Preferences 会话恢复设置中和（2026-11-06 connectOverCDP 挂死根因修复）────
+  #   现象（生产 05:05 两次点击全部失败）：connectOverCDP 的 WS 已连上浏览器级端点，
+  #   但附加既有 target 阶段挂满 15s——容器内有「正在运行的 YouTube service worker」
+  #   + 重 SPA 渲染器，Playwright autoAttach 等待所有可附加 target 回复，无响应者
+  #   即整体超时；而僵死探针只查 page 类型，对 service_worker 是盲区，重试同样失败。
+  #   恢复出来的历史标签页是这类 worker/渲染器的高发载体，故除删文件外再把
+  #   Preferences 的恢复开关永久中和：
+  #     restore_on_startup: 1（继续上次）→ 5（打开新标签页）
+  #     exit_type: Crashed → Normal（防「崩溃恢复」路径）
+  #   登录态（Cookie/localStorage/IndexedDB）不受影响——恢复的是"标签页"不是"登录"。
+  #   sed 直接改压缩 JSON 的两个键值，幂等；文件缺失/改写失败均不阻断启动。
+  PREFS=/root/.chromium-profile/Default/Preferences
+  if [ -f "$PREFS" ]; then
+    sed -i -E 's/"restore_on_startup":[0-9]+/"restore_on_startup":5/g; s/"exit_type":"[^"]*"/"exit_type":"Normal"/g' \
+      "$PREFS" 2>/dev/null || true
+    echo "[start.sh] 已中和 Preferences 会话恢复设置（restore_on_startup=5 / exit_type=Normal）"
+  fi
 else
   # 共享模式（旧行为）：2026-08-10 隐私隔离修复 —— 删除持久化 Cookie 文件。
   # VNC 容器内 Chromium 是全局共享实例 + 共享 user-data-dir，
