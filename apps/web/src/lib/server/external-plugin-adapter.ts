@@ -364,6 +364,31 @@ export async function isExternalInstalled(
 }
 
 /**
+ * 查询单个已安装外部插件的 Skill 明细（目录无关）。
+ * 供目录外存量插件（历史目录收缩遗留）的详情页降级渲染与卸载审计兜底使用；
+ * 卸载/详情以 Skill 表为真源，不要求插件仍在目录（seed/CuratedPlugin）中。
+ */
+export async function getInstalledExternal(pluginId: string, workspaceId: string) {
+  const skill = await prisma.skill.findFirst({
+    where: {
+      workspaceId,
+      source: "EXTERNAL",
+      category: skillCategoryFor(pluginId),
+      status: "active",
+    },
+    select: { id: true, name: true, description: true, createdAt: true },
+  });
+  if (!skill) return undefined;
+  return {
+    skillId: skill.id,
+    skillName: skill.name,
+    pluginId,
+    description: skill.description,
+    installedAt: skill.createdAt,
+  };
+}
+
+/**
  * 安装外部插件（技能型注入）。
  * 幂等：同插件重复安装 → 更新既有 Skill（重装）；否则新建。
  * 返回 Skill 记录。
@@ -417,6 +442,7 @@ export async function installExternalPlugin(
 /**
  * 卸载外部插件：软删除对应 Skill（status=inactive）。
  * 若技能仍被 Agent 绑定，deleteSkillRecord 会拒绝（与产品既有守卫一致）。
+ * 目录无关：不要求插件仍在目录中，历史存量安装同样可卸载（返回 skillName 供审计兜底）。
  */
 export async function uninstallExternalPlugin(
   pluginId: string,
@@ -429,11 +455,11 @@ export async function uninstallExternalPlugin(
       category: skillCategoryFor(pluginId),
       status: "active",
     },
-    select: { id: true },
+    select: { id: true, name: true, description: true },
   });
   if (!skill) throw new Error(`外部插件未安装: ${pluginId}`);
   await deleteSkillRecord(skill.id);
-  return { uninstalled: true, skillId: skill.id };
+  return { uninstalled: true, skillId: skill.id, skillName: skill.name, description: skill.description };
 }
 
 // ============================================================
@@ -969,7 +995,16 @@ export async function reviewPromotion(
 
 // ---- 已安装插件总览（跨工作空间，仅管理员）----
 
-/** 全局已安装外部插件总览（跨工作空间，按安装时间倒序，上限兜底） */
+/** 目录归属分类（P2-5 口径修正）：dev 市场 / 目录内 / 孤儿（目录已移除的存量安装） */
+export type InstalledCatalogStatus = "dev-market" | "in-catalog" | "orphan";
+
+/**
+ * 全局已安装外部插件总览（跨工作空间，按安装时间倒序，上限兜底）。
+ * P2-5（2026-11-06）：补充工作空间名称、目录归属分类与能力类型 ——
+ * 「对话可调用的 5 个」与「跨工作空间总览 16 条」口径差异在此显式化：
+ *   - 仅目录内（in-catalog）与 dev 市场插件可持续使用；孤儿（orphan）为目录收缩遗留，建议清理；
+ *   - mcpBacked=true 表示目录条目声明了 MCP 数据接入（装即用闭环），false 为仅提示词注入。
+ */
 export async function listAllInstalledExternal(limit = 500) {
   const skills = await prisma.skill.findMany({
     where: { source: "EXTERNAL", category: { startsWith: "external:" }, status: "active" },
@@ -985,12 +1020,32 @@ export async function listAllInstalledExternal(limit = 500) {
     orderBy: { createdAt: "desc" },
     take: limit,
   });
-  return skills.map((s) => ({
-    skillId: s.id,
-    skillName: s.name,
-    pluginId: s.category.replace(/^external:/, ""),
-    description: s.description,
-    workspaceId: s.workspaceId,
-    installedAt: s.createdAt,
-  }));
+  const [wsRows, curatedRows] = await Promise.all([
+    prisma.workspace.findMany({ select: { id: true, name: true } }),
+    prisma.curatedPlugin.findMany({ where: { status: "active" }, select: { pluginId: true } }),
+  ]);
+  const wsName = new Map(wsRows.map((w) => [w.id, w.name]));
+  const catalogIds = new Set<string>([...SEED.map((p) => p.id), ...curatedRows.map((r) => r.pluginId)]);
+  return skills.map((s) => {
+    const pluginId = s.category.replace(/^external:/, "");
+    const catalogStatus: InstalledCatalogStatus = pluginId.startsWith("dev-")
+      ? "dev-market"
+      : catalogIds.has(pluginId)
+        ? "in-catalog"
+        : "orphan";
+    return {
+      skillId: s.id,
+      skillName: s.name,
+      pluginId,
+      description: s.description,
+      workspaceId: s.workspaceId,
+      workspaceName: wsName.get(s.workspaceId) ?? s.workspaceId,
+      installedAt: s.createdAt,
+      updatedAt: s.updatedAt,
+      catalogStatus,
+      mcpBacked:
+        catalogStatus === "in-catalog" &&
+        Boolean(SEED.find((p) => p.id === pluginId)?.mcpSetup),
+    };
+  });
 }

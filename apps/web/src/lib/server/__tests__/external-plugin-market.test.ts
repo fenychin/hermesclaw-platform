@@ -26,6 +26,8 @@ import {
   listPromotionApplications,
   reviewPromotion,
   listAllInstalledExternal,
+  getInstalledExternal,
+  uninstallExternalPlugin,
 } from "../external-plugin-adapter";
 
 const mockCuratedFindMany = vi.fn();
@@ -37,6 +39,8 @@ const mockAppFindMany = vi.fn();
 const mockAppCreate = vi.fn();
 const mockAppUpdate = vi.fn();
 const mockSkillFindMany = vi.fn();
+const mockSkillFindFirst = vi.fn();
+const mockWorkspaceFindMany = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -54,6 +58,10 @@ vi.mock("@/lib/prisma", () => ({
     },
     skill: {
       findMany: (...a: any[]) => mockSkillFindMany(...a),
+      findFirst: (...a: any[]) => mockSkillFindFirst(...a),
+    },
+    workspace: {
+      findMany: (...a: any[]) => mockWorkspaceFindMany(...a),
     },
   },
 }));
@@ -113,6 +121,9 @@ function appRow(partial: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   mockCuratedFindUnique.mockResolvedValue(undefined);
+  mockCuratedFindMany.mockResolvedValue([]);
+  mockWorkspaceFindMany.mockResolvedValue([]);
+  mockSkillFindFirst.mockResolvedValue(null);
   mockAppFindFirst.mockResolvedValue(null);
   mockAppCreate.mockImplementation(({ data }) => ({ id: "app-1", ...data }));
   mockCuratedUpsert.mockImplementation(({ create, update, where }) => ({
@@ -334,32 +345,105 @@ describe("reviewPromotion", () => {
 // 6. 已安装总览
 // ============================================================
 describe("listAllInstalledExternal", () => {
-  it("跨工作空间映射 skill 行 → pluginId", async () => {
+  const skillRow = (partial: Record<string, unknown>) => ({
+    id: "s1",
+    name: "ext-gh-a-b",
+    category: "external:gh-a-b",
+    description: "d",
+    workspaceId: "ws-1",
+    createdAt: new Date("2026-02-01"),
+    updatedAt: new Date("2026-02-01"),
+    ...partial,
+  });
+
+  it("跨工作空间映射 skill 行 → pluginId（保留原语义）", async () => {
     mockSkillFindMany.mockResolvedValue([
-      {
-        id: "s1",
-        name: "ext-gh-a-b",
-        category: "external:gh-a-b",
-        description: "d",
-        workspaceId: "ws-1",
-        createdAt: new Date("2026-02-01"),
-        updatedAt: new Date("2026-02-01"),
-      },
-      {
-        id: "s2",
-        name: "ext-notion-mcp",
-        category: "external:notion-mcp",
-        description: "d2",
-        workspaceId: "ws-2",
-        createdAt: new Date("2026-02-02"),
-        updatedAt: new Date("2026-02-02"),
-      },
+      skillRow({ id: "s1", name: "ext-gh-a-b", category: "external:gh-a-b", workspaceId: "ws-1", createdAt: new Date("2026-02-01") }),
+      skillRow({ id: "s2", name: "ext-notion-mcp", category: "external:notion-mcp", workspaceId: "ws-2", createdAt: new Date("2026-02-02") }),
     ]);
     const list = await listAllInstalledExternal();
     expect(list).toHaveLength(2);
     expect(list[0].pluginId).toBe("gh-a-b");
+    expect(list[1].pluginId).toBe("notion-mcp");
     expect(list[1].workspaceId).toBe("ws-2");
-    // 按 createdAt 倒序 → s2 在前
-    expect(list[0].installAtOrdered).toBeUndefined();
+  });
+
+  it("P2-5：目录归属分类（目录内 / dev 市场 / 孤儿）+ 工作空间名 + 能力类型", async () => {
+    mockWorkspaceFindMany.mockResolvedValue([
+      { id: "ws-1", name: "工作区一" },
+      { id: "ws-2", name: "工作区二" },
+    ]);
+    mockCuratedFindMany.mockResolvedValue([{ pluginId: "slack-mcp" }]); // DB 覆盖层 active
+    mockSkillFindMany.mockResolvedValue([
+      skillRow({ id: "s1", name: "ext-gh-a-b", category: "external:gh-a-b", workspaceId: "ws-1" }),
+      skillRow({ id: "s2", name: "ext-notion-mcp", category: "external:notion-mcp", workspaceId: "ws-2" }),
+      skillRow({ id: "s3", name: "ext-dev-pptx-deck", category: "external:dev-pptx-deck", workspaceId: "ws-1" }),
+      skillRow({ id: "s4", name: "ext-slack-mcp", category: "external:slack-mcp", workspaceId: "ws-1" }),
+    ]);
+    const list = await listAllInstalledExternal();
+    // gh-a-b 不在 seed/Curated → 孤儿
+    expect(list[0].catalogStatus).toBe("orphan");
+    expect(list[0].mcpBacked).toBe(false);
+    // notion-mcp 在 seed 且声明 mcpSetup → 目录内 + MCP 接入
+    expect(list[1].catalogStatus).toBe("in-catalog");
+    expect(list[1].mcpBacked).toBe(true);
+    // dev- 前缀 → dev 市场（目录归属独立判断，不做孤儿）
+    expect(list[2].catalogStatus).toBe("dev-market");
+    // slack-mcp 在 DB 覆盖层（Curated active）→ 目录内；seed 无该条 → mcpBacked=false（无 mcpSetup 声明）
+    expect(list[3].catalogStatus).toBe("in-catalog");
+    expect(list[3].mcpBacked).toBe(false);
+    // 工作空间名称解析（两 ws 均在映射内，均显示名称）
+    expect(list[0].workspaceName).toBe("工作区一");
+    expect(list[1].workspaceName).toBe("工作区二");
+  });
+});
+
+// ============================================================
+// 7. 目录外存量插件（P0 死锁修复配套）：真源查询与卸载
+// ============================================================
+describe("getInstalledExternal（目录无关，Skill 真源）", () => {
+  it("已安装 → 返回 skillId/skillName/pluginId 明细", async () => {
+    mockSkillFindFirst.mockResolvedValue({
+      id: "skill-1",
+      name: "ext-firecrawl",
+      description: "抓网页",
+      createdAt: new Date("2026-08-25"),
+    });
+    const row = await getInstalledExternal("firecrawl", "ws-1");
+    expect(row).toBeDefined();
+    expect(row!.skillId).toBe("skill-1");
+    expect(row!.skillName).toBe("ext-firecrawl");
+    expect(row!.pluginId).toBe("firecrawl");
+    // 查询条件必须是 source=EXTERNAL + category=external:<id> + status=active（真源口径）
+    const where = mockSkillFindFirst.mock.calls[0][0].where;
+    expect(where.source).toBe("EXTERNAL");
+    expect(where.category).toBe("external:firecrawl");
+    expect(where.status).toBe("active");
+    expect(where.workspaceId).toBe("ws-1");
+  });
+
+  it("未安装 → undefined", async () => {
+    expect(await getInstalledExternal("__nope__", "ws-1")).toBeUndefined();
+  });
+});
+
+describe("uninstallExternalPlugin（不依赖目录存在）", () => {
+  it("已安装 → 软删并返回 skillName 供审计兜底", async () => {
+    mockSkillFindFirst.mockResolvedValue({
+      id: "skill-1",
+      name: "ext-firecrawl",
+      description: "抓网页",
+    });
+    const result = await uninstallExternalPlugin("firecrawl", "ws-1");
+    expect(result.uninstalled).toBe(true);
+    expect(result.skillId).toBe("skill-1");
+    expect(result.skillName).toBe("ext-firecrawl");
+    // deleteSkillRecord 已在测试顶部 mock —— 这里验证真源查询先于卸载执行
+    expect(mockSkillFindFirst).toHaveBeenCalled();
+  });
+
+  it("未安装 → 抛错（外部插件未安装）", async () => {
+    mockSkillFindFirst.mockResolvedValue(null);
+    await expect(uninstallExternalPlugin("firecrawl", "ws-1")).rejects.toThrow(/未安装/);
   });
 });

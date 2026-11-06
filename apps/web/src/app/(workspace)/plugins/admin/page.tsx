@@ -80,8 +80,25 @@ interface InstalledItem {
   pluginId: string;
   description: string;
   workspaceId: string;
+  /** P2-5：工作空间显示名（解析失败回退 id） */
+  workspaceName?: string;
   installedAt: string;
+  /** P2-5：目录归属分类（dev 市场 / 目录内 / 孤儿） */
+  catalogStatus?: "dev-market" | "in-catalog" | "orphan";
+  /** P2-5：目录条目是否声明 MCP 数据接入（false = 仅提示词注入） */
+  mcpBacked?: boolean;
 }
+
+type InstalledStatusFilter = "all" | "in-catalog" | "dev-market" | "orphan";
+
+const CATALOG_STATUS_META: Record<
+  NonNullable<InstalledItem["catalogStatus"]>,
+  { label: string; cls: string }
+> = {
+  "in-catalog": { label: "目录内", cls: "bg-success/10 text-success border-success/20" },
+  "dev-market": { label: "dev 市场", cls: "bg-info/10 text-info border-info/20" },
+  orphan: { label: "孤儿 · 目录已移除", cls: "bg-warning/10 text-warning border-warning/20" },
+};
 
 type TabKey = "applications" | "curated" | "installed";
 
@@ -484,20 +501,24 @@ function InstalledPanel({
   loading: boolean;
 }) {
   const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState<InstalledStatusFilter>("all");
   const query = q.trim().toLowerCase();
-  const visible = query
-    ? installed.filter(
-        (i) =>
-          i.pluginId.toLowerCase().includes(query) ||
-          (i.skillName ?? "").toLowerCase().includes(query) ||
-          i.workspaceId.toLowerCase().includes(query) ||
-          (i.description ?? "").toLowerCase().includes(query)
-      )
-    : installed;
+  const visible = installed.filter((i) => {
+    // P2-5：目录归属过滤（孤儿 = 目录收缩遗留，建议清理）
+    if (statusFilter !== "all" && (i.catalogStatus ?? "orphan") !== statusFilter) return false;
+    if (!query) return true;
+    return (
+      i.pluginId.toLowerCase().includes(query) ||
+      (i.skillName ?? "").toLowerCase().includes(query) ||
+      i.workspaceId.toLowerCase().includes(query) ||
+      (i.workspaceName ?? "").toLowerCase().includes(query) ||
+      (i.description ?? "").toLowerCase().includes(query)
+    );
+  });
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <input
           type="text"
           value={q}
@@ -506,8 +527,19 @@ function InstalledPanel({
           aria-label="搜索已安装插件"
           className={cn(inputCls, "max-w-xs")}
         />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as InstalledStatusFilter)}
+          aria-label="按目录归属过滤"
+          className={cn(inputCls, "max-w-[180px]")}
+        >
+          <option value="all">全部来源</option>
+          <option value="in-catalog">目录内</option>
+          <option value="dev-market">dev 市场</option>
+          <option value="orphan">孤儿（目录已移除）</option>
+        </select>
         <span className="ml-auto text-xs text-muted-foreground">
-          共 {installed.length} 条
+          共 {installed.length} 条{statusFilter !== "all" ? ` · 筛选后 ${visible.length} 条` : ""}
         </span>
       </div>
 
@@ -527,35 +559,59 @@ function InstalledPanel({
                 <th className="px-4 py-3 font-medium">插件</th>
                 <th className="px-4 py-3 font-medium">pluginId</th>
                 <th className="px-4 py-3 font-medium">技能</th>
+                <th className="px-4 py-3 font-medium">类型</th>
                 <th className="px-4 py-3 font-medium">工作空间</th>
                 <th className="px-4 py-3 font-medium">安装时间</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {visible.map((i) => (
-                <tr key={i.skillId}>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-base">🧩</span>
-                      <span className="font-medium truncate max-w-[180px]">
-                        {i.pluginId.replace(/^ext-|^gh-/, "")}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {i.pluginId}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {i.skillName}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {i.workspaceId}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">
-                    {fmtDate(i.installedAt)}
-                  </td>
-                </tr>
-              ))}
+              {visible.map((i) => {
+                const status = i.catalogStatus ?? "orphan";
+                const meta = CATALOG_STATUS_META[status];
+                return (
+                  <tr key={i.skillId}>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{status === "orphan" ? "⚠️" : "🧩"}</span>
+                        <span className="font-medium truncate max-w-[180px]">
+                          {i.pluginId.replace(/^ext-|^gh-/, "")}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                      {i.pluginId}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                      {i.skillName}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={cn(
+                            "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                            meta.cls
+                          )}
+                        >
+                          {meta.label}
+                        </span>
+                        {status !== "dev-market" && (
+                          <span className="inline-flex items-center rounded-full border border-border/40 bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground">
+                            {i.mcpBacked ? "MCP 接入" : "仅提示词"}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">
+                      <div className="truncate max-w-[200px]" title={i.workspaceId}>
+                        {i.workspaceName ?? i.workspaceId}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">
+                      {fmtDate(i.installedAt)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

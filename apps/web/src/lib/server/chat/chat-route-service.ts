@@ -1127,7 +1127,34 @@ ${latest.content.slice(0, 1500)}
         }
         const repoUrl = String(args.repoUrl ?? "");
         const confirm = args.confirm === true;
-        const { previewPluginFromGitHub, installPluginFromGitHub } = await import("@/lib/server/external-plugin-adapter");
+        const { previewPluginFromGitHub, installPluginFromGitHub, parseGitHubRepoUrl, listExternalPlugins } =
+          await import("@/lib/server/external-plugin-adapter");
+        const { isAdmin, WORKSPACE_ROLES } = await import("@/lib/workspace-roles");
+
+        // P1 收紧（2026-11-06 存量治理轮）：GitHub README 直通（社区插件）仅 ADMIN/OWNER 可安装。
+        // 精选命中（人工核对的目录插件）保持 MEMBER 可用。预检仅做本地目录匹配，不发起网络抓取；
+        // 非法链接交给 preview 阶段的原有报错。失败关闭：角色异常一律按无权限处理。
+        const repoRef = parseGitHubRepoUrl(repoUrl);
+        if (repoRef) {
+          const repoKey = `${repoRef.owner}/${repoRef.repo}`.toLowerCase();
+          const curatedHit = (await listExternalPlugins()).some((p) => {
+            const ref = parseGitHubRepoUrl(p.repoUrl);
+            return ref ? `${ref.owner}/${ref.repo}`.toLowerCase() === repoKey : false;
+          });
+          type WsRole = (typeof WORKSPACE_ROLES)[number];
+          const role: WsRole = ((WORKSPACE_ROLES as readonly string[]).includes(ctx.role ?? "")
+            ? ctx.role
+            : "VIEWER") as WsRole;
+          if (!curatedHit && !isAdmin(role)) {
+            return JSON.stringify({
+              ok: false,
+              stage: "denied",
+              error:
+                "该 GitHub 仓库不在精选目录中（社区插件 · 未经验证），仅工作空间管理员（ADMIN/OWNER）可安装。" +
+                "如确有需要，请联系管理员在插件市场完成安装，或由管理员将该仓库提交入驻审核转为精选插件。",
+            });
+          }
+        }
 
         // 预览阶段：不落库，返回插件信息供 LLM 向用户说明并请求确认
         if (!confirm) {
