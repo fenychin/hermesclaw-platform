@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""_diag19_tight_bytes.py — 生产等价 Tight 测量：按 noVNC 伪编码发 quality/compress，
+逐 rect 解析（Tight: 紧凑长度=7-bit 小端 varint；JPEG=3B 大端；palette=紧凑+RGB），
+输出 frames / bytes/frame / KB/s / filter 分布。
+用法: python3 _diag19_tight_bytes.py host port seconds quality compress
+"""
+import socket, struct, sys, time
+
+HOST, PORT, DUR = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
+Q, C = int(sys.argv[4]), int(sys.argv[5])
+
+s = socket.create_connection((HOST, PORT), timeout=15)
+s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+def rn(n):
+    b = b""
+    while len(b) < n:
+        c = s.recv(n - len(b))
+        if not c:
+            raise EOFError("closed")
+        b += c
+    return b
+
+def compact():
+    b0 = rn(1)[0]
+    if not (b0 & 0x80):
+        return b0
+    b1 = rn(1)[0]
+    v = (b0 & 0x7F) | ((b1 & 0x7F) << 7)
+    if not (b1 & 0x80):
+        return v
+    return v | (rn(1)[0] << 14)
+
+rn(12)
+s.sendall(b"RFB 003.008\n")
+nt = rn(1)[0]; rn(nt)
+s.sendall(bytes([1])); s.sendall(b"\x01"); rn(4)
+si = rn(24)
+w, h = struct.unpack(">HH", si[:4])
+nl = struct.unpack(">I", si[20:24])[0]
+rn(nl)
+
+encs = [7, 0, -32 + Q, -256 + C]          # Tight + Raw + noVNC 等价 quality/compress
+s.sendall(struct.pack(">BxH", 2, len(encs)) + b"".join(struct.pack(">i", e) for e in encs))
+
+def req():
+    s.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
+
+req()
+frames = []
+filt = {}
+t0 = time.time()
+s.settimeout(8)
+while time.time() - t0 < DUR:
+    m = rn(1)[0]
+    if m == 0:
+        rn(1)
+        n = struct.unpack(">H", rn(2))[0]
+        ts = time.time()
+        tot = 0
+        for _ in range(n):
+            x, y, rw, rh, enc = struct.unpack(">HHHHi", rn(12))
+            if enc == 7:
+                ctrl = rn(1)[0]
+                if ctrl & 0x80:
+                    extra = (ctrl >> 4) & 0x07
+                    e = rn(1)
+                    for _ in range(extra):
+                        e = rn(1)
+                    ctrl = e[0]
+                f = ctrl & 0x0F
+                if f == 9:
+                    ln = int.from_bytes(rn(3), "big")
+                elif f == 0:
+                    ln = compact()
+                elif f == 1:
+                    pal = compact(); rn(pal * 3); ln = compact()
+                elif f in (2, 3, 4, 5, 6, 7, 8):
+                    ln = compact()
+                else:
+                    sys.exit(f"filter {f} unknown")
+                rn(ln)
+                tot += ln + 12
+                filt[f] = filt.get(f, 0) + 1
+            elif enc == 0:
+                rn(rw * rh * 4)
+                tot += rw * rh * 4 + 12
+                filt["raw"] = filt.get("raw", 0) + 1
+            elif enc == 1:
+                rn(4)
+                filt["copy"] = filt.get("copy", 0) + 1
+            else:
+                sys.exit(f"enc {enc} unknown")
+        frames.append((ts, tot))
+        req()
+    elif m == 1:
+        rn(5); rn(6)
+    elif m == 2:
+        pass
+    elif m == 3:
+        rn(3); rn(struct.unpack(">I", rn(4))[0])
+    else:
+        sys.exit(f"msg {m}")
+
+if len(frames) >= 2:
+    d = frames[-1][0] - frames[0][0]
+    tot = sum(f[1] for f in frames)
+    gaps = sorted(frames[i+1][0] - frames[i][0] for i in range(len(frames)-1))
+    print(f"q{Q}/c{C}: fb={w}x{h} frames={len(frames)} fps={len(frames)/d:.1f} "
+          f"gap_med={gaps[len(gaps)//2]*1000:.0f}ms KB/frame={tot/len(frames)/1024:.1f} "
+          f"KB/s={tot/d/1024:.0f} filters={filt}")
+else:
+    print(f"q{Q}/c{C}: frames={len(frames)} filters={filt}")
