@@ -52,8 +52,14 @@ fi
 # 2026-10-20 带宽回调：生产公网已改按使用流量计费（峰值 200Mbps，实测单流
 # ~16Mbps+），恢复更跟手的原始档位（此前 5Mbps 固定带宽时期的 40/150 批次档
 # 已退役，git 历史 404e300d）。
-#   -wait 10        屏幕变化后 10ms 内开始处理（更跟手）
-#   -deferupdate 30 30ms 内的多次变化合并为一次更新
+#   -wait 5         屏幕变化后 5ms 内开始处理（更跟手）
+#   -deferupdate 10 10ms 内的多次变化合并为一次更新
+# 2026-11-06 逐帧卡顿根治（生产实测 scripts/_diag17/18）：
+#   实测 Chromium 滚动 rAF=424fps、x11vnc 帧节奏可达 58fps/16ms —— 但每帧是
+#   **整屏 1 个 rect 全量重绘**（1280x800 每帧 4MB raw），tight 编码 + 客户端全屏
+#   解码把有效帧率压到十几帧 = 用户反馈的「逐帧卡顿/像慢动作」。
+#   -scrollcopyrect always：识别页面滚动，用 CopyRect + 小脏区替代整屏，
+#     滚动帧体积降一个数量级（默认关闭，是本轮卡顿的核心开关）。
 # 成本提示：按流量计费下 VNC 滚动可持续消耗数 GB/小时（约 0.8 元/GB 量级），
 # 重度使用成本可控但非零；若需回退省流档位见 git 404e300d。
-exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -cursor arrow -wait 10 -deferupdate 30 -wireframe -nodpms -rfbwait 120000
+exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -cursor arrow -wait 5 -deferupdate 10 -scrollcopyrect always -wireframe -nodpms -rfbwait 120000

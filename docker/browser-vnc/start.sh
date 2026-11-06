@@ -123,6 +123,18 @@ else
   export X11VNC_AUTH_ARGS="-nopw"
 fi
 
+# ── per-profile 视口尺寸（2026-11-06 逐帧卡顿修复）────────────────────────────
+#   实测：滚动时 x11vnc 每帧整屏编码，像素量直接决定帧率上限（1280x800=1.02M px）。
+#   面板是纵向侧栏（实测宽 380~860px、高 ~1150px），沿用横向 1280x800 会被 noVNC
+#   缩小变形且白付 28% 像素。改为纵向 720x1024（0.74M px，-28%），并减少缩放模糊。
+#   仅 per-profile 生效（共享容器 docker-browser-vnc-1 的既有行为保持不变）。
+#   可用 BROWSER_SCREEN_WIDTH/HEIGHT 覆盖（排障/特殊场景）。
+if [ "${PER_PROFILE_MODE:-0}" = "1" ]; then
+  export SCREEN_WIDTH="${BROWSER_SCREEN_WIDTH:-720}"
+  export SCREEN_HEIGHT="${BROWSER_SCREEN_HEIGHT:-1024}"
+  echo "[start.sh] per-profile 视口 ${SCREEN_WIDTH}x${SCREEN_HEIGHT}（纵向，像素量较 1280x800 降 28%）"
+fi
+
 # ── 默认搜索引擎/新标签页/首页 = Google（2026-11-06 用户反馈修复）────────────
 #   现象：用户点浏览器"新页面"会被打开 start.duckduckgo.com。
 #   根因：Debian 版 Chromium（无 Google 服务绑定）的"第三方新标签页"
@@ -175,18 +187,44 @@ if [ -n "${CHROMIUM_ARGS:-}" ]; then
   echo "[start.sh] CHROMIUM_ARGS 修正：start-url=Google / password-store=basic / sync 可用"
 fi
 
-# ── x11vnc 交互延迟调优（2026-11-06，免镜像重建）──────────────────────────────
-#   实测 Chromium 点击→DOM 仅 2ms，卡顿瓶颈在 VNC 合成链：
-#     -wait 10        屏幕变化后 10ms 才处理  → 10→5（更跟手）
-#     -deferupdate 30 30ms 内变化合并成一帧   → 30→10（点击/输入反馈快 ~25ms）
-#   CPU 代价约 +10%（4 核宿主机实测可承受）。vnc-setup.sh 未做 bind mount，
-#   故在 start.sh 里就地改写（容器可写层，每次启动幂等刷新；recreate 后重做）。
+# ── x11vnc 交互延迟调优 + 滚动 CopyRect（2026-11-06，免镜像重建）──────────────
+#   实测（scripts/_diag17/18，生产取证）：
+#     - Chromium 滚动时 rAF=424fps（渲染非瓶颈），x11vnc 帧节奏可达 58fps/16ms；
+#     - 但**每帧是整屏 1 个 rect、4MB 全量重绘** → tight 编码 + 客户端全屏解码
+#       把有效帧率压到十几帧 = 用户看到的「逐帧卡顿 / 像慢动作」。
+#   处置：
+#     -wait 10 → 5、-deferupdate 30 → 10：每次交互少 ~25ms 合成延迟
+#     -scrollcopyrect always：**关键**。x11vnc 默认不识别页面滚动，滚动时整屏重绘；
+#       开启后用 CopyRect + 小脏区代替全屏，滚动帧体积降一个数量级（滚动卡顿根治）。
+#     -wireframe 保留（窗口拖拽用）。
+#   vnc-setup.sh 未做 bind mount → 在 start.sh 里就地改写（容器可写层，幂等）。
 if [ -f /app/vnc-setup.sh ]; then
   sed -i 's/-wait 10 /-wait 5 /; s/-deferupdate 30 /-deferupdate 10 /' /app/vnc-setup.sh 2>/dev/null || true
-  if grep -q '\-wait 5 ' /app/vnc-setup.sh && grep -q '\-deferupdate 10 ' /app/vnc-setup.sh; then
-    echo "[start.sh] x11vnc 交互延迟调优已应用（wait 5 / deferupdate 10）"
+  if ! grep -q -- '-scrollcopyrect' /app/vnc-setup.sh; then
+    sed -i 's/ -wireframe/ -wireframe -scrollcopyrect always/' /app/vnc-setup.sh 2>/dev/null || true
+  fi
+  # 2026-11-06 逐帧卡顿最终药（生产 nginx 日志实证：真实会话均速仅 38~64KB/s，
+  #   而整屏一帧需 150~300KB → 不足 1fps）。-scaling 在服务端降采样后再编码：
+  #   720x1024 → 0.65 后约 468x666（0.31M px，较 1280x800 降 70%），
+  #   页面仍按 720px 宽布局渲染（不触发移动版式），客户端等比放大（面板宽度
+  #   ~500px，放大 1.07x 几乎无感）。帧体积与编码耗时同步下降约 3 倍。
+  #   可用 BROWSER_VNC_SCALING 覆盖（设为 1 关闭降采样）。
+  SCALE="${BROWSER_VNC_SCALING:-0.65}"
+  # 正确参数名是 -scale（-scaling 不存在，传入会让 x11vnc 直接退出→supervisord 重启循环）
+  if [ "$SCALE" != "1" ] && [ -n "$SCALE" ]; then
+    sed -i -E "s/-scaling[ ]+[0-9.]+//g" /app/vnc-setup.sh 2>/dev/null || true
+    if grep -q -- '-scale ' /app/vnc-setup.sh; then
+      sed -i -E "s/-scale[ ]+[0-9.]+/-scale ${SCALE}/" /app/vnc-setup.sh 2>/dev/null || true
+    else
+      sed -i "s/ -wireframe/ -scale ${SCALE} -wireframe/" /app/vnc-setup.sh 2>/dev/null || true
+    fi
+  elif [ "$SCALE" = "1" ]; then
+    sed -i -E "s/-scaling[ ]+[0-9.]+//g; s/-scale[ ]+[0-9.]+//g" /app/vnc-setup.sh 2>/dev/null || true
+  fi
+  if grep -q -- '-scrollcopyrect always' /app/vnc-setup.sh && grep -q '\-deferupdate 10 ' /app/vnc-setup.sh; then
+    echo "[start.sh] x11vnc 调优已应用（wait 5 / deferupdate 10 / scrollcopyrect / scaling=${SCALE}）"
   else
-    echo "[start.sh] 警告：x11vnc 调优未命中（vnc-setup.sh 参数格式变化？）"
+    echo "[start.sh] 警告：x11vnc 调优未完全命中（vnc-setup.sh 参数格式变化？）"
   fi
 fi
 
