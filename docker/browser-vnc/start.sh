@@ -157,18 +157,28 @@ fi
 # 注意：supervisord 用 shlex 解析 command（非 shell），分号不会被当作命令分隔符，安全。
 if [ -n "$BROWSER_PROXY" ]; then
   BROWSER_PROXY_BYPASS="${BROWSER_PROXY_BYPASS:-app;app-blue;app-green;localhost;127.0.0.1;browser-vnc;browser-use-svc;research-service;vision-ocr-service;hermes;postgres;*.internal}"
-  # ── 代理探活降级（2026-09-15，动态浏览器整页卡死根因：xray 节点出境链路劣化）──
+  # ── 代理探活降级（2026-09-15；2026-11-06 探活目标语义修订）──
   #   代理死了还强挂 --proxy-server，Chromium 每个境外请求都挂在 5-8s 超时上，
   #   整页卡死（VNC 画面顿挫 + CDP connectOverCDP 超时自愈重启连环触发）。
-  #   处置：启动时经代理探活一次（默认 Google generate_204，4s 总超时）：
-  #   通过 → 按原样启用代理；失败 → 本次降级直连。降级后境内站不受影响，
-  #   被墙站直连被 GFW RST 快速失败（约 0.03s），远好于死代理的 5-8s 挂起。
-  #   可用 BROWSER_PROXY_PROBE_URL 覆盖探活目标（E2E 用 https://www.baidu.com 验证探活通过分支）。
-  #   探活 curl 加 -k 跳过证书校验：镜像内 CA bundle 损坏会报 curl (77) 导致活代理被误判降级
-  #   （139 E2E 实测）；探活语义是「链路通不通」非身份验证，且 Chromium 浏览用独立 cert
-  #   目录而非拼接 bundle 文件，正常上网不受影响。
+  #   处置：启动时经代理探活一次（4s 总超时）：通过 → 启用代理；失败 → 本次降级直连。
+  #   降级后境内站不受影响，被墙站直连被 GFW RST 快速失败（约 0.03s），
+  #   远好于死代理的 5-8s 挂起。
+  #
+  #   2026-11-06 修订（_diag13* 排障结论）：探活目标从境外 gstatic 改为**境内**端点
+  #   （connect.rom.miui.com/generate_204，小米国内 204 探活，无 TLS 规避 CA 问题）。
+  #   原因：旧语义「境外 204 通过才启用代理」把「VPN 节点死」误判成「代理不可用」——
+  #   生产 2026-11-03 起三节点全死，容器每次启动探活失败降级直连，境外站点全灭且
+  #   节点恢复后也要等容器重建才回到代理模式。新语义探活 = 「xray 进程存活 + 境内
+  #   direct 出站可用」（依赖 xray routing 对 geoip:cn 走 direct 的配置），与节点
+  #   死活解耦：节点死时境内浏览照常、境外快速失败；节点恢复后**无需重启容器**境外
+  #   自动恢复。仅当 xray 进程本身死亡（极少，systemd 自愈）才降级直连。
+  #   可用 BROWSER_PROXY_PROBE_URL 覆盖（E2E 可设回 https://www.gstatic.com/generate_204
+  #   验证境外分支）。
+  #   探活 curl 加 -k 跳过证书校验：镜像内 CA bundle 缺失会报 curl (77) 导致活代理被
+  #   误判降级（139 E2E 实测）；探活语义是「链路通不通」非身份验证，且 Chromium 浏览
+  #   用独立 cert 目录而非拼接 bundle 文件，正常上网不受影响。
   #   注意：探活只发生在容器启动时；代理中途死亡由重启容器/空闲回收兜底。
-  PROBE_URL="${BROWSER_PROXY_PROBE_URL:-https://www.gstatic.com/generate_204}"
+  PROBE_URL="${BROWSER_PROXY_PROBE_URL:-http://connect.rom.miui.com/generate_204}"
   if curl -m 4 -sS -k -x "$BROWSER_PROXY" -o /dev/null -w '%{http_code}' "$PROBE_URL" | grep -q '^2'; then
     export CHROMIUM_ARGS="$CHROMIUM_ARGS --proxy-server=$BROWSER_PROXY --proxy-bypass-list=$BROWSER_PROXY_BYPASS"
     echo "[start.sh] 已启用浏览器代理: $BROWSER_PROXY（探活通过: $PROBE_URL）"

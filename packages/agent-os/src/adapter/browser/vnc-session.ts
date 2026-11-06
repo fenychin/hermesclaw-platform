@@ -390,21 +390,30 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
     }
   }
 
-  // 5. 恢复上次会话停留的页面（2026-09-11 治「经常跳出新页面」）
+  // 5. 恢复上次会话停留的页面（2026-09-11 治「经常跳出新页面」；
+  //    2026-11-06 改为后台恢复，不再阻塞会话建立）
   //    必须在 cookie 注入之后：先带着登录态打开目标站点，用户才不需要重新登录；
   //    顺序颠倒会先以未登录状态加载一次目标站点，既慢又可能触发风控。
   //    注意 page 此时可能停在 about:blank 或 file:///app/start-page.html
   //    （acquire 的隔离清理与容器起始页都会导致），所以这一步是"导航覆盖"而非"渲染"。
+  //
+  //    为何不阻塞：lastUrl 常是境外站点，代理节点故障时 page.goto 会挂满整个超时
+  //    （生产实测 "恢复上次页面失败: Timeout 20000ms exceeded"），这 20s 之前直接
+  //    叠加在「打开动态浏览器」的响应时间上。改为后台导航：面板立即可用，恢复完成
+  //    后由 trackPage 的 framenavigated 监听同步 currentUrl / lastUrl。
   if (isRestorableUrl(deps.initialUrl)) {
-    try {
-      await page.goto(deps.initialUrl, { timeout: 20_000, waitUntil: "domcontentloaded" })
-      console.log(
-        `[vnc-session] 已恢复上次页面: ${deps.initialUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
-      )
-    } catch (err) {
-      // 恢复失败不影响会话可用性：用户仍可在起始页继续操作
-      console.warn("[vnc-session] 恢复上次页面失败（保留起始页）:", err)
-    }
+    const restoreUrl = deps.initialUrl
+    void page
+      .goto(restoreUrl, { timeout: 12_000, waitUntil: "domcontentloaded" })
+      .then(() => {
+        console.log(
+          `[vnc-session] 后台恢复上次页面成功: ${restoreUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+        )
+      })
+      .catch((err: unknown) => {
+        // 恢复失败不影响会话可用性：用户仍可在起始页继续操作
+        console.warn(`[vnc-session] 后台恢复上次页面失败（保留起始页）: ${restoreUrl} (sessionId=${sessionId ?? "?"})`, err)
+      })
   }
 
   // 6. 跟踪当前 URL（Playwright 的 connectOverCDP 不会自动更新 page.url()）
@@ -991,15 +1000,25 @@ export async function createProfileVncBrowserSession(deps: ProfileVncSessionDeps
   }
 
   // 3. 恢复上次停留的页面（同旧模式：仅 http/https；无值则停在容器起始页）
+  //    2026-11-06 改为后台恢复（不阻塞会话建立）：lastUrl 常是境外站点，代理节点
+  //    故障时 page.goto 会挂满整个超时（生产实测 "恢复上次页面失败: Timeout 20000ms
+  //    exceeded"，这 20s 直接叠加在「打开动态浏览器」的响应时间上）。后台导航完成
+  //    后由 trackPage 的 framenavigated 监听同步 currentUrl / lastUrl。
   if (isRestorableUrl(deps.initialUrl)) {
-    try {
-      await page.goto(deps.initialUrl, { timeout: 20_000, waitUntil: "domcontentloaded" })
-      console.log(
-        `[profile-vnc-session] 已恢复上次页面: ${deps.initialUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
-      )
-    } catch (err) {
-      console.warn("[profile-vnc-session] 恢复上次页面失败（保留当前页）:", err)
-    }
+    const restoreUrl = deps.initialUrl
+    void page
+      .goto(restoreUrl, { timeout: 12_000, waitUntil: "domcontentloaded" })
+      .then(() => {
+        console.log(
+          `[profile-vnc-session] 后台恢复上次页面成功: ${restoreUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+        )
+      })
+      .catch((err: unknown) => {
+        console.warn(
+          `[profile-vnc-session] 后台恢复上次页面失败（保留当前页，不影响会话）: ${restoreUrl} (sessionId=${sessionId ?? "?"})`,
+          err,
+        )
+      })
   }
 
   // 4. 跟踪当前 URL（供 lastUrl 落库 → "重开恢复上次页面"）
