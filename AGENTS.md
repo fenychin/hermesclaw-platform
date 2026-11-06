@@ -3,7 +3,7 @@
 > 版本: V3.44.08-dev
 > 项目: HermesClaw
 > 状态: 生效中
-> 最后更新: 2026-11-06（§13.9 第 5 条构建窗口动态浏览器可用性纪律，Workspace ADMIN 指令入章）
+> 最后更新: 2026-11-06（§13.9 第 5 条构建窗口纪律 + §13.12 镜像获取与零构建部署通道，Workspace ADMIN 指令入章）
 
 ***
 
@@ -1908,4 +1908,58 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 4. **违规后果**：任何按账户类型分流构建、分流部署、双镜像并行升级的操作，一律按 §13.4 / §13.10 事故等级复盘追责；相关 PR 一律拒绝合并。
 
 5. **入章依据**：2026-11-05 生产候选验收中发现两账户功能差异被误判为「版本分叉」——经深挖为工作区数据面差异（目录类资产未跨工作区对齐）+ 角色门禁（设计使然），管理员据此明确：**只升级管理员账户所验收的底座，普通用户是管理员的受限制版本，不得分开升级**。
+
+### 13.12 镜像获取与零构建部署通道（2026-11-06 增补，Workspace ADMIN 指令入章）
+
+> **背景**：2026-11-06 飞书入站修复轮，生产机本地构建在 19:08 再次触发用户态饥饿（§13.10 同型：可用内存 4.1G，构建峰值把整机打穿，公网与 SSH 同时不可达，管理员控制台强制重启恢复）。事后改走「GitHub Actions 构建 → GHCR → 逐层下载 + `docker load`」，实现零编译、零 sidecar 停机部署。本节固化该通道，**下次快速部署按本节执行，不得再默认走生产机本地构建**。
+
+#### 13.12.1 镜像来源优先级（细化 §13.3 第 1 条）
+
+1. **ACR 管线**：开发机/专用构建机构建 → push 阿里云 ACR → 生产从 VPC 地址 pull（见 `docs/acr-image-pipeline.md`）。凭据为 ACR 控制台「访问凭证」页的 **RAM 子账号全名 + 固定密码**，不是实例 ID（`crpi-…` 是实例 ID，作为用户名会得到 `access=[]`、push 401）。
+2. **GitHub Actions + GHCR**：push 到 `build-push.yml` 列出的分支（含 `v3.00.26.00-beta`）自动构建并推送，生产从 GHCR 拉取。**这是当前网络条件下最可靠、且完全不需要构建机的方式**。
+3. **服务器本地构建**：仅当 ① ② 均不可用，且必须同时满足 §13.9.5 窗口纪律与 §13.12.4 内存硬闸门。
+
+#### 13.12.2 Actions 构建的触发与 tag 口径（最常见的 404 根因）
+
+- **触发**：push 即触发（`.github/workflows/build-push.yml`），不必手动 dispatch；也可在 Actions 页面 `workflow_dispatch`。
+- **tag = commit 短 SHA 前 7 位**（workflow 内 `${GITHUB_SHA::7}`），**不是 8 位**。用 8 位去查 manifest 必然 404（2026-11-06 实测踩坑）。
+- **`/api/version` 的 `sha` 是完整 40 位 SHA**（`GIT_SHA` build-arg 传的是全量 SHA），候选/实现比对一律用**前缀匹配**，禁止全等比较。
+- **判断镜像是否就绪**（GHCR 包为 public，可匿名查询，生产无需 `docker login`）：
+
+  ```bash
+  T=$(curl -s "https://ghcr.io/token?scope=repository:fenychin/hermesclaw-app:pull&service=ghcr.io" | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
+  curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $T" \
+    -H 'Accept: application/vnd.oci.image.index.v1+json' \
+    https://ghcr.io/v2/fenychin/hermesclaw-app/manifests/<sha7>   # 200=就绪，404=未构建/失败
+  ```
+
+#### 13.12.3 dockerd 直连 GHCR 卡死时的绕行（本网络实测）
+
+- **症状**：`docker pull` 长时间停在若干层的 `Download complete`/`Waiting`，`/var/lib/docker` 与磁盘水位无增长，进程 0% CPU；`journalctl -u docker` 无 error。
+- **原因**：GHCR blob 的部分 CDN 节点直连被限速/挂起。实测同一层**直连 3 KB/s、经 outbound 代理 7.6 MB/s**（差 2500 倍）。
+- **绕行命令**（零编译、不重启 Docker、不占构建内存）：
+
+  ```bash
+  python3 scripts/ghcr_fetch_load.py fenychin/hermesclaw-app <sha7> \
+    --proxy http://127.0.0.1:10809 --workdir /opt/hermesclaw/img-<sha7>
+  ```
+
+  脚本行为：取匿名 token → index/manifest（自动选 linux/amd64）→ 逐层下载（`--speed-limit 20480 --speed-time 30` 快速识别假死并重试）→ **逐层 sha256 校验** → 组装 docker-archive → `docker load`。
+- **磁盘闸门**：下载 + 组装峰值约 3G，`docker load` 完成后必须立即 `rm -rf` 工作目录（本轮曾触及 92% 水位）。docker load 期间若水位 ≥95%，先删 `layer-*.tar` 保 archive。
+- **禁止**使用第三方 GHCR 镜像代理/加速站（镜像完整性不可控）。
+
+#### 13.12.4 服务器本地构建的硬闸门（仅 13.12.1 第 3 条场景）
+
+- **内存预检**：停 sidecar + 闲置候选色后 `MemAvailable` 必须 **≥ 5.5G**，否则禁止启动（2026-11-06 事故为 2.0G 启动）。
+- **cgroup 上限**：必须 `DOCKER_BUILDKIT=0 docker build --memory=5g --memory-swap=5g`，超限只 OOM 构建容器，不拖垮宿主。
+- **恢复兜底**：构建脚本必须 `trap` 在成功/失败/中断时都恢复 sidecar 并验证 orchestrator `/health`。
+- **窗口纪律**：仍受 §13.9.5 约束（22:00–08:00 低峰或提前公告），不得在用户活跃时段静默启动。
+
+#### 13.12.5 验收与留痕（与 §13.7 衔接）
+
+1. 镜像到位后先做**镜像内冒烟**：`docker run --rm --entrypoint openclaw <img> --version` 不得为 `0.0.0`（防符号链接被 COPY 解引用）。
+2. 再跑 `scripts/deploy/deploy_<sha7>_<色>.sh` 部署候选色（活跃色全程不动）。
+3. 候选验收：`/api/health`=200、候选 `/api/version` 前缀=目标 SHA、公网无头=旧 SHA、公网 `X-Hermes-Preview: <色>`=新 SHA、端口只绑 loopback、网关门禁（候选 `START_OPENCLAW_GATEWAY=false`）。
+4. **promote 仍须 §13.7.2 逐 SHA 显式批准**；promote 脚本须把 `approvedBy` 与目标 SHA 写入 `/opt/hermesclaw/deployed.json`。
+5. 四件套脚本（`build/deploy/smoke/promote_<sha7>_<色>.sh`）按 §13.9.4 提交 `scripts/deploy/` 存档；本轮起 `build_<sha7>_<色>.sh` 允许是「拉取 + 镜像冒烟」记录，而非本地编译脚本。
 
