@@ -205,11 +205,13 @@ if [ -f /app/vnc-setup.sh ]; then
   fi
   # 2026-11-06 逐帧卡顿最终药（生产 nginx 日志实证：真实会话均速仅 38~64KB/s，
   #   而整屏一帧需 150~300KB → 不足 1fps）。-scaling 在服务端降采样后再编码：
-  #   720x1024 → 0.65 后约 468x666（0.31M px，较 1280x800 降 70%），
+  #   720x1024 → 0.5 后约 360x512（0.18M px，较 1280x800 降 82%），
+#   （2026-11-06 二次收紧：实测 129 反代持续吞吐仅 311~399KB/s，41KB/帧只能到 ~8fps；
+#     降到 ~24KB/帧可到 ~13fps。根本解法是 129 带宽升级或直连 139，见报告）
   #   页面仍按 720px 宽布局渲染（不触发移动版式），客户端等比放大（面板宽度
   #   ~500px，放大 1.07x 几乎无感）。帧体积与编码耗时同步下降约 3 倍。
   #   可用 BROWSER_VNC_SCALING 覆盖（设为 1 关闭降采样）。
-  SCALE="${BROWSER_VNC_SCALING:-0.65}"
+  SCALE="${BROWSER_VNC_SCALING:-0.5}"
   # 正确参数名是 -scale（-scaling 不存在，传入会让 x11vnc 直接退出→supervisord 重启循环）
   if [ "$SCALE" != "1" ] && [ -n "$SCALE" ]; then
     sed -i -E "s/-scaling[ ]+[0-9.]+//g" /app/vnc-setup.sh 2>/dev/null || true
