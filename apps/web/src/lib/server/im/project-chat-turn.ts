@@ -38,6 +38,8 @@ export interface DispatchProjectChatTurnInput {
   conversationId: string
   senderId: string
   senderName: string | null
+  /** 已绑定本工作区的发送者（项目成员直聊）；外部客户为 null */
+  senderUserId?: string | null
   text: string
 }
 
@@ -100,6 +102,7 @@ export async function processProjectChatTurn(
         role: "user",
         content: input.text,
         senderName: `${displayName}（${input.channel}）`,
+        senderUserId: input.senderUserId ?? null,
       },
     })
     await prisma.conversation.update({

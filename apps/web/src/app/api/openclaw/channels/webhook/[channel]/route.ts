@@ -59,6 +59,7 @@ import {
   DiscordChannelAdapter,
 } from "@orrix/agent-os/adapter"
 import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
 // P0-E.5 修复：统一审计入口（替代 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 // P0 更新：凭据落库读取（ImChannelAccount，AES-256-GCM）
@@ -216,6 +217,21 @@ async function writeWebhookObservability(input: {
   payloadContext?: Record<string, unknown>
 }): Promise<void> {
   const eventTs = new Date()
+  // 2026-11-06：渠道归属未解析时 workspaceId 只是占位符（webhook-inbound），
+  // AuditLog/ExecutionEvent 对 workspaceId 有外键约束，写入必然失败并产生
+  // 「审计预记录写入失败，治理留痕已丢失」错误风暴（生产 16+ 次/分钟）。
+  // 这类请求本就没有可归属的租户，改为一律写结构化日志留痕，不写库。
+  if (!input.workspaceId || input.workspaceId === "webhook-inbound") {
+    logger.warn("[webhook] 入站无归属工作区，跳过审计写库（仅日志留痕）", {
+      traceId: input.traceId,
+      channel: input.channel,
+      phase: input.phase,
+      errorCode: input.errorCode ?? null,
+      detail: input.detail,
+      ...input.payloadContext,
+    })
+    return
+  }
   try {
     // P0-E.5 修复：按 status 分支 — success → writeAuditLog；failed → createAuditEntry+updateAuditEntry
     const auditRiskLevel = input.phase === "failed" ? "high" : "low"
@@ -447,6 +463,8 @@ export async function POST(
         errorCode: "WORKSPACE_AMBIGUOUS",
         payloadContext: {
           payloadHintsTried: Boolean(ingressHints.appId || ingressHints.verificationToken),
+          senderHint: ingressHints.senderId ?? null,
+          conflictingWorkspaces: resolution.workspaces ?? [],
         },
       })
       return NextResponse.json(
@@ -454,8 +472,11 @@ export async function POST(
           ok: false,
           error: {
             message: "渠道凭据归属多个工作区",
-            reason: `${resolution.enabledCount} 个工作区启用了 ${channelTyped} 渠道`,
-            nextStep: "请在请求头 x-workspace-id 或查询参数 workspaceId 中指定工作区；若多个工作区重复配置了同一应用凭据，请删除多余的渠道凭据",
+            reason: `${resolution.enabledCount} 个工作区启用了 ${channelTyped} 渠道${
+              resolution.workspaces?.length ? `（${resolution.workspaces.join(" / ")}）` : ""
+            }`,
+            nextStep:
+              "请在请求头 x-workspace-id 或查询参数 workspaceId 中指定工作区；若多个工作区重复配置了同一应用凭据，请删除多余的渠道凭据",
           },
           traceId,
         },

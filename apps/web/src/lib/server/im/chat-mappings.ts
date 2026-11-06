@@ -46,6 +46,39 @@ export async function getOrCreateChatMapping(
   })
 
   if (existing) {
+    // 跨工作区漂移修复（2026-11-06）：映射按 [channel, chatId] 全局唯一，一旦该 IM 聊天
+    // 曾在别的工作区建立过会话，后续在本工作区的消息会一直被写回旧工作区的旧会话
+    // （用户在自己的工作区/项目空间看不到任何历史对话）。归属不同时必须重建本工作区会话。
+    if (existing.workspaceId !== input.workspaceId) {
+      const conversationId = crypto.randomUUID()
+      await prisma.conversation.create({
+        data: {
+          id: conversationId,
+          workspaceId: input.workspaceId,
+          userId: input.userId,
+          title: `IM ${input.channel} · ${input.chatId.slice(0, 14)}`,
+        },
+      })
+      const moved = await prisma.imChatMapping.update({
+        where: { id: existing.id },
+        data: {
+          workspaceId: input.workspaceId,
+          bindingId: input.bindingId,
+          conversationId,
+          projectId: null,
+          lastActiveAt: new Date(),
+        },
+      })
+      logger.info("[im/chat-mappings] 跨工作区会话映射已重建", {
+        fromWorkspaceId: existing.workspaceId,
+        toWorkspaceId: input.workspaceId,
+        oldConversationId: existing.conversationId,
+        conversationId,
+        chatId: input.chatId,
+      })
+      return { mapping: moved, created: true }
+    }
+
     // 同一聊天换绑（如旧绑定被吊销后重新绑定）时刷新归属
     const needsRebind = existing.bindingId !== input.bindingId
     const updated = await prisma.imChatMapping.update({
@@ -114,13 +147,14 @@ export interface GetOrCreateProjectExternalChatInput {
   chatId: string
   senderId: string
   senderName?: string | null
+  /** 已绑定本工作区的发送者（项目成员直聊时归属到本人；外部客户为 null） */
+  senderUserId?: string | null
 }
 
 /**
- * 获取或建立「外部客户聊天 ↔ 项目客服会话」映射（渠道账号绑定项目后，
- * 未绑定平台的客户消息免 /bind 直路由进项目空间）：
- * - 会话挂 projectId（出现在项目空间），userId=null（非个人私有）
- * - agentAutoReply='always'（客服会话：客户每条消息都由接待 Agent 即答；
+ * 获取或建立「IM 聊天 ↔ 项目会话」映射（渠道账号绑定项目后，消息免 /bind 直路由进项目空间）：
+ * - 会话挂 projectId（出现在项目空间的渠道会话面板），userId=null（外部客户）/ 成员 userId
+ * - agentAutoReply='always'（客服会话：每条消息都由接待 Agent 即答；
  *   真人接管 active 时由 project-chat-agent-service 静默闸拦下）
  * - bindingId 合成约定 external:<channel>:<senderId>（同客户跨聊天不串线）
  */
@@ -131,6 +165,30 @@ export async function getOrCreateProjectExternalChatMapping(
     where: { channel_chatId: { channel: input.channel, chatId: input.chatId } },
   })
   if (existing) {
+    // 工作区/项目漂移（2026-11-06）：同一 IM 聊天曾被别的项目或工作区占用时，
+    // 直接复用会把消息继续写进旧项目（本项目的渠道会话面板永远是空的）。
+    if (existing.workspaceId !== input.workspaceId || existing.projectId !== input.projectId) {
+      const conversationId = await createProjectConversation(input)
+      const moved = await prisma.imChatMapping.update({
+        where: { id: existing.id },
+        data: {
+          workspaceId: input.workspaceId,
+          projectId: input.projectId,
+          conversationId,
+          bindingId: `${EXTERNAL_BINDING_PREFIX}${input.channel}:${input.senderId}`,
+          lastActiveAt: new Date(),
+        },
+      })
+      logger.info("[im/chat-mappings] 项目会话映射已重建（工作区/项目漂移）", {
+        fromWorkspaceId: existing.workspaceId,
+        toWorkspaceId: input.workspaceId,
+        fromProjectId: existing.projectId,
+        toProjectId: input.projectId,
+        oldConversationId: existing.conversationId,
+        conversationId,
+      })
+      return { mapping: moved, created: true }
+    }
     const updated = await prisma.imChatMapping.update({
       where: { id: existing.id },
       data: { lastActiveAt: new Date(), projectId: input.projectId },
@@ -138,19 +196,8 @@ export async function getOrCreateProjectExternalChatMapping(
     return { mapping: updated, created: false }
   }
 
-  const displayName = input.senderName?.trim() || `客户${input.senderId.slice(0, 6)}`
-  const conversationId = crypto.randomUUID()
+  const conversationId = await createProjectConversation(input)
   try {
-    await prisma.conversation.create({
-      data: {
-        id: conversationId,
-        workspaceId: input.workspaceId,
-        userId: null,
-        title: `客服 ${displayName}（${input.channel}）`.slice(0, 60),
-        projectId: input.projectId,
-        agentAutoReply: "always",
-      },
-    })
     const mapping = await prisma.imChatMapping.create({
       data: {
         workspaceId: input.workspaceId,
@@ -167,6 +214,7 @@ export async function getOrCreateProjectExternalChatMapping(
       channel: input.channel,
       chatId: input.chatId,
       senderId: input.senderId,
+      senderUserId: input.senderUserId ?? null,
       conversationId,
     })
     return { mapping, created: true }
@@ -184,4 +232,26 @@ export async function getOrCreateProjectExternalChatMapping(
     }
     throw err
   }
+}
+
+/** 建立项目侧会话（外部客户 userId=null；项目成员直聊时归属本人） */
+async function createProjectConversation(
+  input: GetOrCreateProjectExternalChatInput,
+): Promise<string> {
+  const conversationId = crypto.randomUUID()
+  const displayName = input.senderName?.trim() || `客户${input.senderId.slice(0, 6)}`
+  await prisma.conversation.create({
+    data: {
+      id: conversationId,
+      workspaceId: input.workspaceId,
+      userId: input.senderUserId ?? null,
+      title: (input.senderUserId
+        ? `项目会话 ${displayName}`
+        : `客服 ${displayName}（${input.channel}）`
+      ).slice(0, 60),
+      projectId: input.projectId,
+      agentAutoReply: "always",
+    },
+  })
+  return conversationId
 }

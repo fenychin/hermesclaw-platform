@@ -251,6 +251,26 @@ export async function activateBindingFromOAuth(input: {
   })
   if (existingPlatformRow && existingPlatformRow.status === "active") {
     if (existingPlatformRow.userId === input.userId) {
+      // 同一用户在新工作区重新扫码：把绑定迁到当前工作区（唯一键 [channel, platformUserId]
+      // 全平台唯一；不迁移会导致新工作区的消息被判定为「未绑定」或路由回旧工作区）
+      if (existingPlatformRow.workspaceId !== input.workspaceId) {
+        const moved = await prisma.imUserBinding.update({
+          where: { id: existingPlatformRow.id },
+          data: {
+            workspaceId: input.workspaceId,
+            workspaceRole: input.workspaceRole,
+            platformName: input.platformName ?? existingPlatformRow.platformName,
+            boundAt: new Date(),
+          },
+        })
+        logger.info("[im/binding-codes] OAuth 绑定迁移到当前工作区", {
+          bindingId: moved.id,
+          fromWorkspaceId: existingPlatformRow.workspaceId,
+          toWorkspaceId: input.workspaceId,
+          userId: input.userId,
+        })
+        return toSummary(moved)
+      }
       return toSummary(existingPlatformRow)
     }
     throw new BindCodeError("ALREADY_BOUND", "该 IM 账号已绑定其他用户，请先在 Web 端解绑")

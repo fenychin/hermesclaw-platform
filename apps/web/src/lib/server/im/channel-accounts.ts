@@ -323,13 +323,27 @@ export async function resolveChannelCredentials(
 
 export type IngressAccountResolution =
   | { kind: "account"; account: ImChannelAccountRow }
-  | { kind: "ambiguous"; enabledCount: number }
+  | {
+      kind: "ambiguous"
+      enabledCount: number
+      /** 冲突工作区（排障用：同一应用凭据被多个工作区重复配置时，直接指明需清理的对象） */
+      workspaces?: string[]
+    }
   | { kind: "not_found" }
 
 /** 入站 webhook payload 消歧线索（无 workspaceId 提示时按凭据字段匹配） */
 export interface IngressAccountHints {
   appId?: string | null
   verificationToken?: string | null
+  /**
+   * 发送者平台身份（飞书 open_id）。
+   *
+   * 同一飞书应用被多个工作区重复配置时，appId 线索会同时命中多条渠道账号
+   * （2026-11-06 生产事故：用户在自己的工作区新增飞书渠道后，default 工作区的
+   * 同应用账号与其并存，appId 无法区分 → 入站全部 409）。此时用发送者已生效的
+   * ImUserBinding 反查所属工作区，即可唯一定位应使用的账号。
+   */
+  senderId?: string | null
 }
 
 /**
@@ -356,8 +370,29 @@ export function extractIngressAccountHints(
           : typeof obj.app_id === "string"
             ? obj.app_id
             : null
-      const token = typeof obj.token === "string" ? obj.token : null
-      return { appId, verificationToken: token }
+      // token：v1/url_verification 在 body.token，v2.0 普通事件在 header.token
+      const token =
+        typeof header?.token === "string"
+          ? header.token
+          : typeof obj.token === "string"
+            ? obj.token
+            : null
+      // 发送者 open_id：v2.0 事件在 event.sender.sender_id.open_id
+      // （url_verification 无 event，返回 null）
+      const event =
+        obj.event && typeof obj.event === "object" && !Array.isArray(obj.event)
+          ? (obj.event as Record<string, unknown>)
+          : null
+      const sender =
+        event?.sender && typeof event.sender === "object" && !Array.isArray(event.sender)
+          ? (event.sender as Record<string, unknown>)
+          : null
+      const senderIdObj =
+        sender?.sender_id && typeof sender.sender_id === "object" && !Array.isArray(sender.sender_id)
+          ? (sender.sender_id as Record<string, unknown>)
+          : null
+      const senderId = typeof senderIdObj?.open_id === "string" ? senderIdObj.open_id : null
+      return { appId, verificationToken: token, senderId }
     }
     return {}
   } catch {
@@ -408,12 +443,34 @@ export async function findAccountForIngress(
   if (rows.length === 0) return { kind: "not_found" }
   if (rows.length > 1) {
     // 未指定工作区时，优先用 webhook payload 内的凭据线索（appId/verificationToken）消歧；
-    // 线索缺失或匹配到多个（如多工作区重复配置同一应用）时仍返回 ambiguous
+    // 线索缺失或匹配到多个（如多工作区重复配置同一应用）时，再用发送者身份反查其
+    // 已生效的 ImUserBinding 所属工作区。仍无法唯一确定时返回 ambiguous（路由层 409）。
     if (hints) {
       const matched = await filterAccountsByHints(channel, rows, hints)
       if (matched.length === 1) return { kind: "account", account: matched[0] }
+      if (matched.length > 1 && hints.senderId) {
+        const binding = await prisma.imUserBinding
+          .findUnique({
+            where: {
+              channel_platformUserId: {
+                channel,
+                platformUserId: hints.senderId,
+              },
+            },
+            select: { workspaceId: true, status: true },
+          })
+          .catch(() => null)
+        if (binding?.status === "active") {
+          const byWorkspace = matched.find((row) => row.workspaceId === binding.workspaceId)
+          if (byWorkspace) return { kind: "account", account: byWorkspace }
+        }
+      }
     }
-    return { kind: "ambiguous", enabledCount: rows.length }
+    return {
+      kind: "ambiguous",
+      enabledCount: rows.length,
+      workspaces: rows.map((row) => row.workspaceId),
+    }
   }
   return { kind: "account", account: rows[0] }
 }

@@ -81,6 +81,8 @@ export type RouteInboundAction =
       agentId: string | null
       conversationId: string
       chatCreated: boolean
+      /** 已绑定本工作区的发送者（项目成员直聊时用于消息归属；外部客户为 null） */
+      senderUserId?: string | null
       reply: string
     }
   | {
@@ -130,7 +132,20 @@ export async function routeInboundMessage(
     },
   })
 
-  if (!binding || binding.status !== "active") {
+  // 跨工作区隔离（2026-11-06 生产事故根因）：ImUserBinding 的唯一键是
+  // [channel, platformUserId] 全平台唯一，同一个 IM 账号在 A 工作区绑定后，
+  // 在 B 工作区的渠道账号收到的消息也会命中这条绑定，从而被错误路由进 A 工作区
+  // （表现为「消息进了别人的工作区 / 项目空间里收不到消息」）。
+  // 入站携带渠道账号时必须按账号所属工作区复核绑定，跨工作区的绑定一律视为未绑定。
+  const accountWorkspaceId = input.account?.workspaceId ?? null
+  const scopedBinding =
+    binding &&
+    binding.status === "active" &&
+    (!accountWorkspaceId || binding.workspaceId === accountWorkspaceId)
+      ? binding
+      : null
+
+  if (!scopedBinding) {
     // 2026-10-18 M3：渠道账号绑定了项目空间 → 外部客户免 /bind 直接路由进项目客服会话
     // （智能客服场景：产品用户在 WhatsApp/飞书提问 → 指定 Agent 即答 → 真人随时接管）
     if (input.account?.projectId) {
@@ -158,6 +173,7 @@ export async function routeInboundMessage(
         agentId: input.account.agentId,
         conversationId: mapping.conversationId,
         chatCreated: created,
+        senderUserId: null,
         reply: PROJECT_CHAT_ACK_TEXT,
       }
     }
@@ -170,14 +186,16 @@ export async function routeInboundMessage(
     return { kind: "bind_prompt", reply: BIND_PROMPT_TEXT }
   }
 
+  const bindingUserId = scopedBinding.userId
+
   // P3：审批指令（在会话映射之前处理，指令型消息不产生对话记录）
   const approveMatch = APPROVE_COMMAND_RE.exec(text)
   if (approveMatch) {
     return {
       kind: "approval_decision",
-      bindingId: binding.id,
-      workspaceId: binding.workspaceId,
-      userId: binding.userId,
+      bindingId: scopedBinding.id,
+      workspaceId: scopedBinding.workspaceId,
+      userId: bindingUserId,
       checkpointId: approveMatch[1],
       decision: "approved",
       reply: APPROVAL_ACK_TEXT,
@@ -188,9 +206,9 @@ export async function routeInboundMessage(
   if (rejectMatch) {
     return {
       kind: "approval_decision",
-      bindingId: binding.id,
-      workspaceId: binding.workspaceId,
-      userId: binding.userId,
+      bindingId: scopedBinding.id,
+      workspaceId: scopedBinding.workspaceId,
+      userId: bindingUserId,
       checkpointId: rejectMatch[1],
       decision: "rejected",
       reply: APPROVAL_ACK_TEXT,
@@ -206,34 +224,83 @@ export async function routeInboundMessage(
     }
     return {
       kind: "task_dispatch",
-      bindingId: binding.id,
-      workspaceId: binding.workspaceId,
-      userId: binding.userId,
+      bindingId: scopedBinding.id,
+      workspaceId: scopedBinding.workspaceId,
+      userId: bindingUserId,
       taskText,
       reply: TASK_ACK_TEXT,
     }
   }
 
+  // 项目成员直聊（2026-11-06）：渠道账号绑定了项目空间，且发送者是该项目成员时，
+  // 消息进入项目会话（项目空间群聊/渠道会话面板可见），而不是落到个人私聊 ——
+  // 这是「在项目空间里通过 IM 直接下达指令并查看历史对话」的链路。
+  // 非成员（外部客户）走上方的 project_chat_routed 外部客服路径。
+  if (input.account?.projectId && accountWorkspaceId) {
+    const member = await prisma.projectMember.findFirst({
+      where: {
+        projectId: input.account.projectId,
+        workspaceId: accountWorkspaceId,
+        memberType: "USER",
+        userId: bindingUserId,
+      },
+      select: { id: true, role: true },
+    })
+    if (member) {
+      // 展示名优先取 IM 侧昵称；飞书事件不带昵称，回退绑定时记录的 platformName
+      const senderName = input.senderName ?? scopedBinding.platformName ?? null
+      const { mapping, created } = await getOrCreateProjectExternalChatMapping({
+        workspaceId: accountWorkspaceId,
+        projectId: input.account.projectId,
+        channel: input.channel,
+        chatId: input.chatId,
+        senderId: input.senderId,
+        senderName,
+        senderUserId: bindingUserId,
+      })
+      logger.info("[im/im-router] 项目成员消息路由到项目会话", {
+        channel: input.channel,
+        chatId: input.chatId,
+        senderId: input.senderId,
+        userId: bindingUserId,
+        projectId: input.account.projectId,
+        conversationId: mapping.conversationId,
+        chatCreated: created,
+        traceId: input.traceId ?? null,
+      })
+      return {
+        kind: "project_chat_routed",
+        workspaceId: accountWorkspaceId,
+        projectId: input.account.projectId,
+        agentId: input.account.agentId,
+        conversationId: mapping.conversationId,
+        chatCreated: created,
+        senderUserId: bindingUserId,
+        reply: PROJECT_CHAT_ACK_TEXT,
+      }
+    }
+  }
+
   const { mapping, created } = await getOrCreateChatMapping({
-    workspaceId: binding.workspaceId,
-    bindingId: binding.id,
-    userId: binding.userId,
+    workspaceId: scopedBinding.workspaceId,
+    bindingId: scopedBinding.id,
+    userId: bindingUserId,
     channel: input.channel,
     chatId: input.chatId,
   })
   logger.info("[im/im-router] 消息已路由到会话", {
     channel: input.channel,
     chatId: input.chatId,
-    bindingId: binding.id,
+    bindingId: scopedBinding.id,
     conversationId: mapping.conversationId,
     chatCreated: created,
     traceId: input.traceId ?? null,
   })
   return {
     kind: "chat_routed",
-    bindingId: binding.id,
-    workspaceId: binding.workspaceId,
-    userId: binding.userId,
+    bindingId: scopedBinding.id,
+    workspaceId: scopedBinding.workspaceId,
+    userId: bindingUserId,
     conversationId: mapping.conversationId,
     chatCreated: created,
     reply: CHAT_ACK_TEXT,

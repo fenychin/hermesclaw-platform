@@ -150,7 +150,8 @@ export async function runInboundPipeline(
             await skipInboundMessage(inboundId, "缺少回执凭据，无法执行对话回合")
           }
         } else if (action.kind === "project_chat_routed") {
-          // 2026-10-18 M3：外部客户消息 → 项目客服会话（接待 Agent 即答 + 渠道出站 + 房间广播）
+          // 2026-10-18 M3：项目绑定渠道的消息 → 项目会话（接待 Agent 即答 + 渠道出站 + 房间广播）
+          // 2026-11-06：项目成员直聊时携带 senderUserId，消息在项目空间归属到本人
           if (input.replyCredentials) {
             dispatchProjectChatTurnAsync({
               inboundId,
@@ -166,6 +167,7 @@ export async function runInboundPipeline(
               conversationId: action.conversationId,
               senderId: input.senderId,
               senderName: input.senderName ?? null,
+              senderUserId: action.senderUserId ?? null,
               text: input.text ?? "",
             })
           } else {

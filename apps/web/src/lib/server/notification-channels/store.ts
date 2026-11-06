@@ -524,11 +524,22 @@ async function loadFromDb(workspaceId: string): Promise<void> {
     const raw = settings?.notificationChannels;
     if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, ChannelBinding>;
+    const valid = new Set<NotificationChannelType>();
     for (const [type, b] of Object.entries(parsed)) {
       // 只恢复 connected 态；pending 是临时会话（TTL 5 分钟）不持久化
       if (b?.status === "connected" && (CHANNEL_TYPES as readonly string[]).includes(type)) {
         bindings.set(key(workspaceId, type as NotificationChannelType), b);
+        valid.add(type as NotificationChannelType);
       }
+    }
+    // 反向同步：DB 已断开（可能在另一实例操作）时清除本实例的 connected 残留。
+    // 60s 内的新连接视为「写穿透尚未落库」的竞态窗口，不被旧快照覆盖。
+    for (const t of CHANNEL_TYPES as readonly NotificationChannelType[]) {
+      const cur = bindings.get(key(workspaceId, t));
+      if (cur?.status !== "connected" || valid.has(t)) continue;
+      const connectedAt = cur.connectedAt ? Date.parse(cur.connectedAt) : NaN;
+      const isFresh = Number.isFinite(connectedAt) && Date.now() - connectedAt < 60_000;
+      if (!isFresh) bindings.delete(key(workspaceId, t));
     }
   } catch (err) {
     logger.warn("[notification-channels] DB 加载失败，回退内存态", {
@@ -549,11 +560,12 @@ async function loadFromDb(workspaceId: string): Promise<void> {
  * （用户曾授权成功的绑定不应因一次未完成的重新授权而丢失）。
  */
 export async function ensureLoaded(workspaceId: string): Promise<void> {
-  const cleaned = cleanupExpired(workspaceId);
-  if (loadedWorkspaces.has(workspaceId)) {
-    if (cleaned) await loadFromDb(workspaceId);
-    return;
-  }
+  cleanupExpired(workspaceId);
+  // 2026-11-06 修复（生产事故：定时任务 successCount=0，报「workspace 未配置
+  // feishuWebhookUrl/webhookUrl」）：此前 loadedWorkspaces 命中即直接返回，内存态
+  // 一旦在该工作区完成飞书扫码授权之前被加载过（或授权回调落到另一实例），本实例
+  // 会永久停留在 disconnected，后续推送全部被降级/丢弃。读路径改为每次回读 DB
+  // （单行索引查询），内存只作为 pending 会话的运行时缓存。
   loadedWorkspaces.add(workspaceId);
   await loadFromDb(workspaceId);
 }
