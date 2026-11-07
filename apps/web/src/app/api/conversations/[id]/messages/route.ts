@@ -103,6 +103,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       });
     }
 
+    // 2026-11-07：Web → IM 反向中继（personal 入口会话）
+    // 飞书来源会话在 Web 端继续对话时，把 assistant 回复回投到同一 IM 私聊；
+    // 仅对 conversation.userId 非空的个人助手会话生效（项目客服会话由项目链路中继）。
+    if (body.role === "assistant" && conversation.userId) {
+      void import("@/lib/server/im/web-relay")
+        .then(({ relayAssistantReplyToIm }) =>
+          relayAssistantReplyToIm({
+            workspaceId: ctx.workspaceId,
+            conversationId,
+            content: body.content,
+          }),
+        )
+        .catch((relayErr) => {
+          logger.warn("[messages] Web→IM 反向中继失败（不影响消息落库）", {
+            error: relayErr instanceof Error ? relayErr.message : String(relayErr),
+            conversationId,
+          })
+        })
+    }
+
     if (body.trace?.traceId) {
       // ReasoningTrace.traceId 是 @unique；同 traceId 在多轮持久化（pending 重放 / SSE 重连重发）
       // 中可能重复到达，改用 upsert 保证幂等，避免唯一键冲突导致整条消息丢失。
