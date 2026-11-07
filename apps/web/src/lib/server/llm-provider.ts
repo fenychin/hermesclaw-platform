@@ -2191,9 +2191,11 @@ async function streamOpenAICompatShared({
 
   // 稳定性修复（2026-11-04）：429/5xx 在首字节前可安全重试——限流/瞬断时自动退避重试，
   // 不再直接把 "AI 服务暂时繁忙" 抛给用户。仅重试请求阶段错误（流已开始则绝不重试）。
-  // 最多 2 次重试；优先尊重 Retry-After 响应头，否则指数退避 3s/6s。
+  // 最多 3 次重试（2026-11-07：DeepSeek 上游 500 呈间歇性，实测 3 次采样 1 次 500；
+  // 2 次重试仍有约 3% 概率连续命中，用户侧表现为「已收到…→ 处理失败」）。
+  // 优先尊重 Retry-After，否则指数退避 3s/6s/10s + ±20% 抖动（避免多实例同步重试）。
   const STREAM_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504])
-  const STREAM_MAX_RETRIES = 2
+  const STREAM_MAX_RETRIES = 3
   let res: Response | null = null
   for (let attempt = 0; ; attempt++) {
     res = await fetch(endpoint, {
@@ -2207,9 +2209,10 @@ async function streamOpenAICompatShared({
     })
     if (res.ok || !STREAM_RETRYABLE_STATUSES.has(res.status) || attempt >= STREAM_MAX_RETRIES) break
     const retryAfterSec = Number(res.headers.get("retry-after"))
+    const baseDelayMs = 3000 * (attempt + 1) + (attempt >= 2 ? 1000 : 0) // 3s / 6s / 10s
     const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
       ? Math.min(Math.max(retryAfterSec * 1000, 3000), 30_000)
-      : 3000 * (attempt + 1)
+      : baseDelayMs + Math.round(baseDelayMs * 0.2 * Math.random())
     console.warn(
       `[streamOpenAICompat] ${providerName} ${res.status}（第 ${attempt + 1}/${STREAM_MAX_RETRIES} 次重试，${Math.round(delayMs / 1000)}s 后）`,
     )
