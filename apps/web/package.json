@@ -8,7 +8,7 @@
     "dev:sandbox": "tsx --tsconfig tsconfig.sandbox.json src/lib/server/sandbox/server.ts",
     "start-db": "tsx scripts/start-db.ts",
     "stop-db": "tsx scripts/stop-db.ts",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate --schema=../../prisma/schema.prisma",
