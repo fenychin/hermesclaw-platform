@@ -3,7 +3,7 @@
 > 版本: V3.44.08-dev
 > 项目: HermesClaw
 > 状态: 生效中
-> 最后更新: 2026-11-06（§13.9 第 5 条构建窗口纪律 + §13.12 镜像获取与零构建部署通道，Workspace ADMIN 指令入章）
+> 最后更新: 2026-11-07（§13.12 镜像获取与零构建部署通道 + §13.12.4 本地构建可复现配方与五轮复盘，Workspace ADMIN 指令入章）
 
 ***
 
@@ -1948,20 +1948,78 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 - **磁盘闸门**：下载 + 组装峰值约 3G，`docker load` 完成后必须立即 `rm -rf` 工作目录（本轮曾触及 92% 水位）。docker load 期间若水位 ≥95%，先删 `layer-*.tar` 保 archive。
 - **禁止**使用第三方 GHCR 镜像代理/加速站（镜像完整性不可控）。
 
-#### 13.12.4 服务器本地构建的硬闸门（仅 13.12.1 第 3 条场景；2026-11-07 实证修订）
+#### 13.12.4 服务器本地构建的可复现配方（2026-11-07 五次实证；**这是唯一被验证成功的本地构建参数组合**）
 
-> **实证结论（2026-11-07，4 次尝试全部失败，禁止再试）**：7.3G 生产机在**活跃色持有网关**时
-> （app ≈2.1G + postgres ≈0.9G + 宿主 ≈0.5G）本地构建不可行——
-> ① Turbopack 峰值 RSS ≈4.9G，`next build` 阶段可把可用内存打到 544MB 并引发用户态饥饿；
-> ② `vm.swappiness=60` 的 4G swap 兜底无效（换页过慢，公网仍 000，需控制台重启）；
-> ③ `next build --webpack` 在 Next 16.2.12 直接报内部错误（`WebpackError is not a constructor`）；
-> ④ 唯一一次编译成功（5m26s）也被 layer export 阶段的内存尖峰 kill。
-> **本机此后只能由 CI / 构建机 / ACR 产出镜像；本地构建需先停活跃色（=全站停机），不在常规路径内。**
+> **结论先行**：7.3G 生产机**可以**完成本地构建，但只在下面这组参数下成立——
+> **不 prune BuildKit 缓存 + 停 sidecar 与闲置候选色 + 看门狗 128MB + 保住活跃色**。
+> 该组合于 2026-11-07 06:0x 一次成功：`pnpm build` 5m23s、layer export 168.7s、
+> 镜像 4.12GB，全程公网 health 保持 200，未发生整机饥饿。
 
-- **内存预检**：停 sidecar + 闲置候选色后 `MemAvailable` 必须 **≥ 5.5G**，否则禁止启动（2026-11-06 事故为 2.0G 启动）；若活跃色持有网关（app ≥2G），视为不满足，直接判定需构建机。
-- **cgroup 上限**：必须 `DOCKER_BUILDKIT=0 docker build --memory=5g --memory-swap=5g`，超限只 OOM 构建容器，不拖垮宿主。
-- **恢复兜底**：构建脚本必须 `trap` 在成功/失败/中断时都恢复 sidecar 并验证 orchestrator `/health`。
-- **窗口纪律**：仍受 §13.9.5 约束（22:00–08:00 低峰或提前公告），不得在用户活跃时段静默启动。
+**一、成功参数（必须逐条满足）**
+
+| 参数 | 要求 | 理由 |
+| --- | --- | --- |
+| BuildKit 缓存 | **禁止无谓 prune** | 热缓存是增量构建；prune 后变冷构建，layer 导出要重写全部 4GB，内存/磁盘尖峰显著放大（第 2、4 次失败的直接诱因） |
+| 磁盘闸门 | 构建前 `df /` ≥ 10G；**满足即可，不要为了凑数 prune 缓存** | 缓存本身就是磁盘占用，清了会反噬 |
+| 停用对象 | 停 6 个非核心 sidecar（cron/research/vision/browser×3）+ **闲置候选色**；**活跃色全程不动** | 释放约 1.4G；活跃色是服务主体，不可停 |
+| 内存闸门 | 停上述对象后 `MemAvailable` ≥ **4.0G**（实测成功值 ≈5.3G） | Turbopack 峰值 RSS ≈4.9G |
+| 看门狗阈值 | `MemAvailable < 128MB` 才 kill 构建 | **关键教训**：600MB/256MB 阈值会在 layer export 的写回尖峰处误杀已编译成功的构建（第 4 次就死在这里） |
+| swappiness | 保持 **0**（不要临时调 60） | 4G swap 兜底实测无效：换页过慢，公网仍 000（第 1 次整机饥饿） |
+| 缓存挂载 | 保留 Dockerfile 的 `RUN --mount=type=cache`（pnpm store / .next/cache） | 冷构建会让 pnpm install 从零下载，时间与内存双增 |
+| 执行方式 | 前台 SSH 会话（本工具用 `run_in_background` 保持连接亦可），禁止 `nohup/&` | §13.9 |
+| 恢复兜底 | `trap` 在成功/失败/中断时恢复 sidecar + 校验 orchestrator `/health` | §13.9.5 |
+
+**二、2026-11-07 五次尝试复盘（照抄教训，勿重复踩坑）**
+
+| # | 参数组合 | 结果 | 根因 |
+| --- | --- | --- | --- |
+| 1 | prune 缓存 + `swappiness=60` + 无看门狗 | **整机饥饿，公网 000，需控制台重启** | 冷构建 + swap 换页过慢，内核直接回收抖动（§13.10 同型） |
+| 2 | prune 缓存 + 看门狗 600MB | 544MB 处中止，公网保持 200 | 阈值过高，误杀 |
+| 3 | `next build --webpack`（改 package.json） | 立即失败 | Next 16.2.12 webpack 管线内部错误 `WebpackError is not a constructor`；已回退，**禁止再用 webpack 构建** |
+| 4 | 不 prune（但缓存已被清空）+ 看门狗 256MB | 编译成功 5m26s，**export 阶段被 kill** | 导出写回尖峰把可用内存压到 256MB 以下，看门狗误杀 |
+| 5 | **不 prune + 停 sidecar/候选 + 看门狗 128MB** | **完全成功**（`BUILD a65cf0d DONE`） | 正确组合 |
+
+**三、执行顺序（可直接照做）**
+
+```bash
+# 0) 先看磁盘；≥10G 才继续。不要 prune 缓存！
+df -h /
+# 1) 停 sidecar + 闲置候选色（活跃色绝不动）
+docker stop -t 5 docker-cron-1 docker-research-service-1 docker-vision-ocr-service-1 \
+  docker-browser-vnc-1 docker-browser-use-svc-1 docker-browser-orchestrator-1
+docker stop -t 5 hermesclaw-app-<候选色>
+# 2) 闸门：MemAvailable ≥ 4.0G
+awk '/MemAvailable/{printf "%.1fG\n", $2/1048576}' /proc/meminfo
+# 3) 看门狗（128MB，超 60 分钟自停）
+( end=$((SECONDS+3600)); while [ $SECONDS -lt $end ]; do
+    a=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
+    [ "$a" -lt 131072 ] && { pkill -9 -f "next build"; pkill -9 -f "docker build"; break; }
+    sleep 3; done ) &
+# 4) 构建（保留 cache mount；GIT_SHA=短SHA 用于 /api/version）
+docker build --progress=plain \
+  --build-arg GIT_SHA=<sha7> --build-arg NEXT_PUBLIC_GIT_SHA=<sha7> \
+  --build-arg NEXT_PUBLIC_APP_URL=https://os.acadai.cn \
+  --build-arg VNC_PASSWORD="$(grep -m1 '^VNC_PASSWORD=' /opt/hermesclaw/env/production.env | cut -d= -f2-)" \
+  -t ghcr.io/fenychin/hermesclaw-app:<sha7> -f docker/Dockerfile .
+# 5) 无论成败：恢复 sidecar（trap/手动），校验 orchestrator /health
+```
+
+**四、构建成功后立即做 ACR 留存（防本地镜像被清理）**
+
+```bash
+ACR=crpi-3e480b9v9irpdz87-vpc.cn-shanghai.personal.cr.aliyuncs.com   # 生产在 VPC 内，用 -vpc 地址最快
+echo "$ACR_PASSWORD" | docker login --username="$ACR_USERNAME" --password-stdin "$ACR"
+docker tag ghcr.io/fenychin/hermesclaw-app:<sha7> "$ACR/orrix-os/orrix-os1102:<sha7>"
+docker push "$ACR/orrix-os/orrix-os1102:<sha7>"
+# 校验（匿名 token + manifest 200 即可确认已落库）
+```
+
+**五、仍然禁止的做法**
+
+- **停活跃色做构建**（=全站停机，管理员 2026-11-07 明确否决）；
+- `next build --webpack`（Next 16.2.12 内部错误）；
+- 用第三方 GHCR 镜像代理；
+- 构建中途拉起 browser sidecar「抢修」（§13.9.5，会复演 OOM）。
 
 #### 13.12.5 验收与留痕（与 §13.7 衔接）
 
