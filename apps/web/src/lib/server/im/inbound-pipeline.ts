@@ -166,7 +166,7 @@ export async function runInboundPipeline(
               agentId: action.agentId,
               conversationId: action.conversationId,
               senderId: input.senderId,
-              senderName: input.senderName ?? null,
+              senderName: action.senderName ?? input.senderName ?? null,
               senderUserId: action.senderUserId ?? null,
               text: input.text ?? "",
             })

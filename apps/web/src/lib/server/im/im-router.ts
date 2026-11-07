@@ -83,6 +83,8 @@ export type RouteInboundAction =
       chatCreated: boolean
       /** 已绑定本工作区的发送者（项目成员直聊时用于消息归属；外部客户为 null） */
       senderUserId?: string | null
+      /** 发送者展示名（IM 昵称 / 绑定快照 platformName） */
+      senderName?: string | null
       reply: string
     }
   | {
@@ -149,13 +151,14 @@ export async function routeInboundMessage(
     // 2026-10-18 M3：渠道账号绑定了项目空间 → 外部客户免 /bind 直接路由进项目客服会话
     // （智能客服场景：产品用户在 WhatsApp/飞书提问 → 指定 Agent 即答 → 真人随时接管）
     if (input.account?.projectId) {
+      const senderName = input.senderName ?? null
       const { mapping, created } = await getOrCreateProjectExternalChatMapping({
         workspaceId: input.account.workspaceId,
         projectId: input.account.projectId,
         channel: input.channel,
         chatId: input.chatId,
         senderId: input.senderId,
-        senderName: input.senderName,
+        senderName,
       })
       logger.info("[im/im-router] 外部客户消息路由到项目客服会话", {
         channel: input.channel,
@@ -174,6 +177,7 @@ export async function routeInboundMessage(
         conversationId: mapping.conversationId,
         chatCreated: created,
         senderUserId: null,
+        senderName: senderName,
         reply: PROJECT_CHAT_ACK_TEXT,
       }
     }
@@ -276,6 +280,7 @@ export async function routeInboundMessage(
         conversationId: mapping.conversationId,
         chatCreated: created,
         senderUserId: bindingUserId,
+        senderName,
         reply: PROJECT_CHAT_ACK_TEXT,
       }
     }
