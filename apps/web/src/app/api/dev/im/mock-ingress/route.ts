@@ -75,20 +75,35 @@ export async function POST(req: Request): Promise<Response> {
       return NextResponse.json({ success: false, error: "无法解析 workspaceId，请在 body 显式传入" }, { status: 400 })
     }
 
-    // 渠道账号：不存在时自动创建 mock 账号（确保链路可跑通）
+    // 渠道账号：传 projectId 走 project_cs（客服入口），否则走 personal（个人入口）。
+    // 2026-11-07 入口隔离：dev mock 也必须按用途分开，不能再用单账号兼两个入口。
+    const mockPurpose = input.projectId ? "project_cs" : "personal"
     let account = await prisma.imChannelAccount.findUnique({
-      where: { workspaceId_channel: { workspaceId, channel: input.channel } },
+      where: {
+        workspaceId_channel_purpose: {
+          workspaceId,
+          channel: input.channel,
+          purpose: mockPurpose,
+        },
+      },
     })
     if (!account && (input.ensureAccount ?? true)) {
       await upsertChannelAccount({
         workspaceId,
         channel: input.channel as "feishu" | "wecom" | "telegram" | "whatsapp" | "discord",
-        displayName: `Mock ${input.channel}`,
+        purpose: mockPurpose,
+        displayName: `Mock ${input.channel}${mockPurpose === "project_cs" ? "（客服）" : ""}`,
         credentials: MOCK_CREDENTIALS[input.channel],
         enabled: true,
       })
       account = await prisma.imChannelAccount.findUnique({
-        where: { workspaceId_channel: { workspaceId, channel: input.channel } },
+        where: {
+          workspaceId_channel_purpose: {
+            workspaceId,
+            channel: input.channel,
+            purpose: mockPurpose,
+          },
+        },
       })
     }
     if (!account) {
@@ -106,9 +121,12 @@ export async function POST(req: Request): Promise<Response> {
       })
     }
     if (input.agentId !== undefined && account.agentId !== input.agentId) {
-      await updateChannelAccount(workspaceId, input.channel as "feishu", {
-        agentId: input.agentId,
-      })
+      await updateChannelAccount(
+        workspaceId,
+        input.channel as "feishu",
+        { agentId: input.agentId },
+        mockPurpose,
+      )
     }
 
     // 模拟客户身份（稳定生成，保证同客户连续会话映射到同一会话）

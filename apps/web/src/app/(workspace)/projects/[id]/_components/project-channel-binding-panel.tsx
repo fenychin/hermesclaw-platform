@@ -21,6 +21,8 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectList, SelectIt
 interface ChannelAccount {
   id: string;
   channel: string;
+  /** personal | project_cs（2026-11-07 入口隔离） */
+  purpose: "personal" | "project_cs";
   displayName: string | null;
   enabled: boolean;
   projectId: string | null;
@@ -75,13 +77,18 @@ export function ProjectChannelBindingPanel() {
     .map((m) => m.agent!)
     .filter((a): a is { id: string; name: string } => Boolean(a));
 
+  // 2026-11-07 入口隔离：只有 project_cs（项目客服入口）才能绑定项目；
+  // 个人入口（personal）不参与项目绑定，避免个人 DM 与项目沙箱混用。
+  const csChannels = (channels ?? []).filter((c) => c.purpose === "project_cs");
   // 已绑定本项目的渠道 + 待选接待 Agent
-  const boundChannels = (channels ?? []).filter((c) => c.projectId === projectId);
+  const boundChannels = csChannels.filter((c) => c.projectId === projectId);
   const [bindChannel, setBindChannel] = useState("");
   const [bindAgentId, setBindAgentId] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const unboundChannels = (channels ?? []).filter((c) => c.projectId !== projectId);
+  const unboundChannels = csChannels.filter((c) => c.projectId !== projectId);
+  const hasPersonalOnly =
+    (channels ?? []).some((c) => c.purpose !== "project_cs") && csChannels.length === 0;
 
   /** 绑定/解绑成功后刷新渠道账号缓存（缺失失效曾导致解绑后下拉列表仍为空的假象） */
   const refreshAccounts = () => {
@@ -92,7 +99,7 @@ export function ProjectChannelBindingPanel() {
     if (!bindChannel || saving) return;
     setSaving(true);
     try {
-      const res = await fetchWithWorkspace(`/api/im/channels/${bindChannel}`, {
+      const res = await fetchWithWorkspace(`/api/im/channels/${bindChannel}?purpose=project_cs`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -115,7 +122,7 @@ export function ProjectChannelBindingPanel() {
 
   const handleUnbind = async (channel: string) => {
     try {
-      const res = await fetchWithWorkspace(`/api/im/channels/${channel}`, {
+      const res = await fetchWithWorkspace(`/api/im/channels/${channel}?purpose=project_cs`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ projectId: null, agentId: null }),
@@ -142,7 +149,13 @@ export function ProjectChannelBindingPanel() {
       {/* 已绑定渠道 */}
       <div className="space-y-1">
         {boundChannels.length === 0 && !channelsLoading && (
-          <p className="text-[10px] text-hint">尚未绑定渠道。</p>
+          <p className="text-[10px] text-hint">尚未绑定客服渠道。</p>
+        )}
+        {hasPersonalOnly && (
+          <p className="text-[10px] text-warning leading-relaxed">
+            当前只有「个人入口」渠道。个人入口与项目客服入口必须使用不同的飞书应用：
+            请到「设置 → IM 渠道」新建一个用途为「项目客服入口」的账号（独立 App ID）后再绑定。
+          </p>
         )}
         {boundChannels.map((c) => {
           const reception = agents.find((a) => a.id === c.agentId);

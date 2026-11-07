@@ -95,13 +95,17 @@ const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: s
 };
 
 /** 宁可少不可错：列表只展示脱敏提示，真正明文绝不下发前端 */
+type ChannelPurpose = "personal" | "project_cs";
+
 interface ChannelAccountSummary {
   id: string;
   channel: ImChannel;
+  purpose: ChannelPurpose;
   displayName: string | null;
   ingressMode: string;
   enabled: boolean;
   credentialHint: string | null;
+  projectId: string | null;
   lastEventAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -147,18 +151,21 @@ function formatRelativeTime(dateStr?: string): string {
 
 function ChannelUpsertDialog({
   presetChannel,
+  presetPurpose = "personal",
   isExisting,
   oauthMeta,
   onOpenChange,
   onSaved,
 }: {
   presetChannel: ImChannel | null;
+  presetPurpose?: ChannelPurpose;
   isExisting: boolean;
   oauthMeta: ImOAuthMeta | null;
   onOpenChange: (v: boolean) => void;
   onSaved: () => void;
 }) {
   const [channel, setChannel] = useState<ImChannel>(presetChannel ?? "feishu");
+  const [purpose, setPurpose] = useState<ChannelPurpose>(presetPurpose);
   const [displayName, setDisplayName] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState(true);
@@ -173,13 +180,16 @@ function ChannelUpsertDialog({
     setFields({});
   };
 
-  // 沿用模式：自动化 OAuth 已配置 → 应用级密钥由后端 env 补齐，表单仅收剩余必填
+  // 沿用模式：自动化 OAuth 已配置 → 应用级密钥由后端 env 补齐，表单仅收剩余必填。
+  // 2026-11-07 入口隔离：项目客服入口必须使用独立应用，禁止沿用个人入口的应用凭据。
   const oauthReuse =
-    channel === "feishu"
-      ? oauthMeta?.feishu.oauthConfigured === true
-      : channel === "wecom"
-        ? oauthMeta?.wecom.oauthConfigured === true
-        : false;
+    purpose === "project_cs"
+      ? false
+      : channel === "feishu"
+        ? oauthMeta?.feishu.oauthConfigured === true
+        : channel === "wecom"
+          ? oauthMeta?.wecom.oauthConfigured === true
+          : false;
 
   // 沿用模式下展示的字段（飞书仅 Verification Token，可留空自动捕获；企微零字段）
   const visibleFields: typeof CHANNEL_CREDENTIAL_FIELDS[ImChannel] =
@@ -211,6 +221,7 @@ function ChannelUpsertDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           channel,
+          purpose,
           displayName: displayName.trim() || undefined,
           credentials,
           enabled,
@@ -220,9 +231,12 @@ function ChannelUpsertDialog({
       if (!res.ok || !json.success) {
         throw new Error(json.error ?? `HTTP ${res.status}`);
       }
-      toast.success(`${CHANNEL_LABELS[channel]} 凭据已保存（已加密落库）`);
+      toast.success(
+        `${CHANNEL_LABELS[channel]}${purpose === "project_cs" ? "（项目客服入口）" : "（个人入口）"}凭据已保存（已加密落库）`,
+      );
       onSaved();
-      if (isIMChannel) {
+      // 项目客服入口不做个人扫码绑定（它服务外部客户，不产生平台身份）
+      if (isIMChannel && purpose === "personal") {
         // 飞书/企微：不关弹窗，同弹窗进入"扫码授权"阶段，一站式完成绑定
         setPhase("qr");
       } else {
@@ -329,6 +343,38 @@ function ChannelUpsertDialog({
                   );
                 })}
               </div>
+            )}
+          </div>
+
+          {/* 渠道用途（2026-11-07 入口隔离） */}
+          <div>
+            <label className="block text-xs font-medium text-foreground mb-1.5">渠道用途</label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {([
+                { value: "personal" as const, label: "个人入口", hint: "定时任务 + 个人助手" },
+                { value: "project_cs" as const, label: "项目客服入口", hint: "外部客户客服（独立应用）" },
+              ]).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={isExisting}
+                  onClick={() => setPurpose(opt.value)}
+                  className={cn(
+                    "rounded-lg border px-2 py-2 text-left transition-colors disabled:opacity-60",
+                    purpose === opt.value
+                      ? "border-primary/50 bg-primary/5"
+                      : "border-border hover:border-primary/30",
+                  )}
+                >
+                  <span className="block text-[11px] font-medium text-foreground">{opt.label}</span>
+                  <span className="block text-[9px] text-hint mt-0.5">{opt.hint}</span>
+                </button>
+              ))}
+            </div>
+            {purpose === "project_cs" && (
+              <p className="mt-1.5 text-[10px] text-warning leading-relaxed">
+                项目客服入口必须使用**独立飞书应用**（与个人入口不同的 App ID）；保存后到项目空间「智能客服渠道」绑定项目。
+              </p>
             )}
           </div>
 
@@ -467,11 +513,14 @@ function ChannelEditDialog({
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetchWithWorkspace(`/api/im/channels/${encodeURIComponent(account.channel)}`, {
+      const res = await fetchWithWorkspace(
+        `/api/im/channels/${encodeURIComponent(account.channel)}?purpose=${account.purpose}`,
+        {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ displayName: displayName.trim() || null, enabled }),
-      });
+        },
+      );
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error ?? `HTTP ${res.status}`);
@@ -562,6 +611,7 @@ export default function ImChannelsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [upsertOpen, setUpsertOpen] = useState(false);
   const [presetChannel, setPresetChannel] = useState<ImChannel | null>(null);
+  const [presetPurpose, setPresetPurpose] = useState<ChannelPurpose>("personal");
   const [presetExisting, setPresetExisting] = useState(false);
   const [editAccount, setEditAccount] = useState<ChannelAccountSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChannelAccountSummary | null>(null);
@@ -608,7 +658,10 @@ export default function ImChannelsPage() {
   const handleDelete = async (account: ChannelAccountSummary) => {
     setMutatingId(account.id);
     try {
-      const res = await fetchWithWorkspace(`/api/im/channels/${encodeURIComponent(account.channel)}`, { method: "DELETE" });
+      const res = await fetchWithWorkspace(
+        `/api/im/channels/${encodeURIComponent(account.channel)}?purpose=${account.purpose}`,
+        { method: "DELETE" },
+      );
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error ?? `HTTP ${res.status}`);
@@ -633,7 +686,10 @@ export default function ImChannelsPage() {
     );
   }
 
-  const configuredChannels = new Map(accounts.map((a) => [a.channel, a]));
+  // 2026-11-07 入口隔离：渠道卡片网格只代表「个人入口」；项目客服入口单独成区
+  const personalAccounts = accounts.filter((a) => a.purpose !== "project_cs");
+  const csAccounts = accounts.filter((a) => a.purpose === "project_cs");
+  const configuredChannels = new Map(personalAccounts.map((a) => [a.channel, a]));
 
   return (
     <PageTransition>
@@ -654,7 +710,7 @@ export default function ImChannelsPage() {
             <RefreshCw className={cn("size-3.5 mr-1", loading && "animate-spin")} />刷新
           </ButtonText>
           {canWrite && (
-            <ButtonText type="button" variant="primary" disabled={loading} onClick={() => { setPresetChannel(null); setPresetExisting(false); setUpsertOpen(true); }}>
+            <ButtonText type="button" variant="primary" disabled={loading} onClick={() => { setPresetChannel(null); setPresetPurpose("personal"); setPresetExisting(false); setUpsertOpen(true); }}>
               <Plus className="size-3.5 mr-1" />接入渠道
             </ButtonText>
           )}
@@ -672,6 +728,7 @@ export default function ImChannelsPage() {
                 type="button"
                 onClick={() => {
                   setPresetChannel(c);
+                  setPresetPurpose("personal");
                   setPresetExisting(!!account);
                   setUpsertOpen(true);
                 }}
@@ -702,6 +759,79 @@ export default function ImChannelsPage() {
               </button>
             );
           })}
+        </div>
+
+        {/* 项目客服入口（独立应用，服务外部客户；与个人入口物理隔离） */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-semibold text-foreground">项目客服入口（{csAccounts.length}）</h3>
+              <p className="text-[10px] text-hint mt-0.5">
+                独立飞书应用，只服务外部客户；不参与个人绑定，消息只进项目客服会话。创建后到项目空间「智能客服渠道」绑定项目。
+              </p>
+            </div>
+            {canWrite && (
+              <ButtonText
+                type="button"
+                variant="ghost"
+                disabled={loading}
+                onClick={() => {
+                  setPresetChannel(null);
+                  setPresetPurpose("project_cs");
+                  setPresetExisting(false);
+                  setUpsertOpen(true);
+                }}
+              >
+                <Plus className="size-3.5 mr-1" />接入客服渠道
+              </ButtonText>
+            )}
+          </div>
+          {csAccounts.length === 0 ? (
+            <p className="text-[10px] text-hint bg-card border border-border rounded-lg px-3 py-2.5">
+              尚未配置项目客服入口。个人入口不能代替客服入口（服务端会拒绝个人入口绑定项目）。
+            </p>
+          ) : (
+            <div className="bg-card border border-border rounded-lg divide-y divide-border">
+              {csAccounts.map((a) => {
+                const meta = CHANNEL_META[a.channel];
+                const Icon = meta.icon;
+                const deleting = mutatingId === a.id;
+                return (
+                  <div key={a.id} className="px-4 py-3 flex items-center gap-3">
+                    <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", meta.accent)}>
+                      <Icon className="size-4.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-foreground">{CHANNEL_LABELS[a.channel]}</span>
+                        <span className="inline-flex items-center rounded-md border border-info/30 bg-info/10 px-1.5 py-0.5 text-[10px] font-medium text-info">项目客服入口</span>
+                        {a.displayName && <span className="text-xs text-hint truncate">{a.displayName}</span>}
+                        <span className="text-[10px] text-hint">
+                          {a.projectId ? "已绑定项目" : "未绑定项目"}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] mt-0.5">
+                        {a.credentialHint && <span className="font-mono text-hint">{a.credentialHint}</span>}
+                        <span className="text-hint">最近事件 {formatRelativeTime(a.lastEventAt ?? undefined)}</span>
+                      </div>
+                    </div>
+                    {canWrite && (
+                      <div className="shrink-0 flex items-center gap-1">
+                        <button type="button" onClick={() => setEditAccount(a)} title="编辑" aria-label="编辑"
+                          className="p-2 text-muted-foreground hover:text-foreground transition-colors">
+                          <KeyRound className="size-4" />
+                        </button>
+                        <button type="button" onClick={() => setDeleteTarget(a)} disabled={deleting} title="删除" aria-label="删除"
+                          className="p-2 text-muted-foreground hover:text-danger transition-colors disabled:opacity-50 disabled:cursor-wait">
+                          {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* 已接入渠道详情 */}
@@ -740,6 +870,14 @@ export default function ImChannelsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-medium text-foreground">{CHANNEL_LABELS[a.channel]}</span>
+                        <span className={cn(
+                          "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium",
+                          a.purpose === "project_cs"
+                            ? "border-info/30 bg-info/10 text-info"
+                            : "border-border bg-muted/50 text-muted-foreground",
+                        )}>
+                          {a.purpose === "project_cs" ? "项目客服入口" : "个人入口"}
+                        </span>
                         {a.displayName && <span className="text-xs text-hint truncate">{a.displayName}</span>}
                         <IngressModePill mode={a.ingressMode} />
                       </div>
@@ -776,6 +914,7 @@ export default function ImChannelsPage() {
         {upsertOpen && (
           <ChannelUpsertDialog
             presetChannel={presetChannel}
+            presetPurpose={presetPurpose}
             isExisting={presetExisting}
             oauthMeta={oauthMeta}
             onOpenChange={(v) => { if (!v) setUpsertOpen(false); }}

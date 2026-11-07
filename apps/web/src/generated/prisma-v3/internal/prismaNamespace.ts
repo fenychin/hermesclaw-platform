@@ -18105,6 +18105,7 @@ export const ImChannelAccountScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
   channel: 'channel',
+  purpose: 'purpose',
   displayName: 'displayName',
   ingressMode: 'ingressMode',
   enabled: 'enabled',

@@ -21,10 +21,29 @@ export class ChannelCredentialsError extends Error {
   }
 }
 
+/**
+ * 渠道用途（2026-11-07 入口隔离）：
+ * - personal   ：用户个人入口（定时任务推送 + 个人助手；经 /project 选择后承载单个项目会话）
+ * - project_cs ：项目智能客服入口（外部客户；必须独立平台应用，禁止与个人入口复用 appId）
+ */
+export const CHANNEL_PURPOSES = ["personal", "project_cs"] as const
+export type ChannelPurpose = (typeof CHANNEL_PURPOSES)[number]
+export const ImChannelPurposeSchema = z.enum(CHANNEL_PURPOSES)
+export const DEFAULT_CHANNEL_PURPOSE: ChannelPurpose = "personal"
+
+export class ChannelPurposeError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "ChannelPurposeError"
+  }
+}
+
 export interface ChannelAccountSummary {
   id: string
   workspaceId: string
   channel: ImChannel
+  /** personal | project_cs（入口隔离维度） */
+  purpose: ChannelPurpose
   displayName: string | null
   ingressMode: string
   enabled: boolean
@@ -38,10 +57,11 @@ export interface ChannelAccountSummary {
   updatedAt: Date
 }
 
-interface ImChannelAccountRow {
+export interface ImChannelAccountRow {
   id: string
   workspaceId: string
   channel: string
+  purpose: string
   displayName: string | null
   ingressMode: string
   enabled: boolean
@@ -137,6 +157,9 @@ function toSummary(row: ImChannelAccountRow): ChannelAccountSummary {
     id: row.id,
     workspaceId: row.workspaceId,
     channel: row.channel as ImChannel,
+    purpose: (CHANNEL_PURPOSES as readonly string[]).includes(row.purpose)
+      ? (row.purpose as ChannelPurpose)
+      : DEFAULT_CHANNEL_PURPOSE,
     displayName: row.displayName,
     ingressMode: row.ingressMode,
     enabled: row.enabled,
@@ -149,20 +172,24 @@ function toSummary(row: ImChannelAccountRow): ChannelAccountSummary {
   }
 }
 
-export async function listChannelAccounts(workspaceId: string): Promise<ChannelAccountSummary[]> {
+export async function listChannelAccounts(
+  workspaceId: string,
+  purpose?: ChannelPurpose,
+): Promise<ChannelAccountSummary[]> {
   const rows = await prisma.imChannelAccount.findMany({
-    where: { workspaceId },
-    orderBy: { createdAt: "asc" },
+    where: { workspaceId, ...(purpose ? { purpose } : {}) },
+    orderBy: [{ purpose: "asc" }, { createdAt: "asc" }],
   })
   return rows.map(toSummary)
 }
 
 export async function getChannelAccount(
   workspaceId: string,
-  channel: ImChannel
+  channel: ImChannel,
+  purpose: ChannelPurpose = DEFAULT_CHANNEL_PURPOSE,
 ): Promise<ChannelAccountSummary | null> {
   const row = await prisma.imChannelAccount.findUnique({
-    where: { workspaceId_channel: { workspaceId, channel } },
+    where: { workspaceId_channel_purpose: { workspaceId, channel, purpose } },
   })
   return row ? toSummary(row) : null
 }
@@ -173,23 +200,70 @@ export async function getChannelAccount(
  */
 export async function getChannelAccountWithCredentials(
   workspaceId: string,
-  channel: ImChannel
-): Promise<{ id: string; channel: ImChannel; encryptedCredentials: string } | null> {
+  channel: ImChannel,
+  purpose: ChannelPurpose = DEFAULT_CHANNEL_PURPOSE,
+): Promise<{ id: string; channel: ImChannel; purpose: ChannelPurpose; encryptedCredentials: string } | null> {
   const row = await prisma.imChannelAccount.findUnique({
-    where: { workspaceId_channel: { workspaceId, channel } },
-    select: { id: true, channel: true, encryptedCredentials: true },
+    where: { workspaceId_channel_purpose: { workspaceId, channel, purpose } },
+    select: { id: true, channel: true, purpose: true, encryptedCredentials: true },
   })
   if (!row) return null
   return {
     id: row.id,
     channel: row.channel as ImChannel,
+    purpose: (CHANNEL_PURPOSES as readonly string[]).includes(row.purpose)
+      ? (row.purpose as ChannelPurpose)
+      : DEFAULT_CHANNEL_PURPOSE,
     encryptedCredentials: row.encryptedCredentials,
+  }
+}
+
+/**
+ * 跨用途的应用凭据唯一性校验（2026-11-07 入口隔离）。
+ *
+ * 个人入口与项目客服入口必须使用**不同平台应用**：若两者复用同一 appId，
+ * 飞书入站按 app_id 消歧时会同时命中两条账号 → 无法判定该消息属于个人还是客服
+ * （这正是 2026-11-06 生产 409 事故的同型根因）。保存时直接拒绝。
+ */
+async function assertDistinctAppIdentity(input: {
+  workspaceId: string
+  channel: ImChannel
+  purpose: ChannelPurpose
+  credentials: ImChannelCredentials
+}): Promise<void> {
+  const others = await prisma.imChannelAccount.findMany({
+    where: { workspaceId: input.workspaceId, channel: input.channel, purpose: { not: input.purpose } },
+    select: { id: true, purpose: true, encryptedCredentials: true },
+    take: 10,
+  })
+  if (others.length === 0) return
+  const pick = (creds: ImChannelCredentials): string | null => {
+    if (input.channel === "feishu") return typeof creds.appId === "string" ? creds.appId : null
+    if (input.channel === "wecom") return typeof creds.corpId === "string" ? creds.corpId : null
+    if (input.channel === "telegram" || input.channel === "discord") {
+      return typeof creds.botToken === "string" ? creds.botToken : null
+    }
+    return typeof creds.phone === "string" ? creds.phone : null
+  }
+  const mine = pick(input.credentials)
+  if (!mine) return
+  for (const other of others) {
+    const creds = await decryptChannelCredentials(other)
+    if (!creds) continue
+    if (pick(creds) === mine) {
+      throw new ChannelPurposeError(
+        `该应用凭据已被${other.purpose === "project_cs" ? "项目客服入口" : "个人入口"}使用；` +
+          "个人入口与项目客服入口必须使用不同的平台应用（独立 App ID）",
+      )
+    }
   }
 }
 
 export interface UpsertChannelAccountInput {
   workspaceId: string
   channel: ImChannel
+  /** 默认 personal（个人入口）；project_cs 为项目客服入口 */
+  purpose?: ChannelPurpose
   displayName?: string | null
   credentials: ImChannelCredentials
   enabled?: boolean
@@ -198,19 +272,27 @@ export interface UpsertChannelAccountInput {
 export async function upsertChannelAccount(
   input: UpsertChannelAccountInput
 ): Promise<ChannelAccountSummary> {
+  const purpose = input.purpose ?? DEFAULT_CHANNEL_PURPOSE
   const validated = validateChannelCredentials(input.channel, input.credentials)
   if (!validated.ok) {
     throw new ChannelCredentialsError(`渠道凭据不合法: ${validated.message}`)
   }
+  await assertDistinctAppIdentity({
+    workspaceId: input.workspaceId,
+    channel: input.channel,
+    purpose,
+    credentials: validated.data,
+  })
   const encrypted = await encryptCredential(JSON.stringify(validated.data))
   const hint = buildCredentialHint(validated.data)
   const row = await prisma.imChannelAccount.upsert({
     where: {
-      workspaceId_channel: { workspaceId: input.workspaceId, channel: input.channel },
+      workspaceId_channel_purpose: { workspaceId: input.workspaceId, channel: input.channel, purpose },
     },
     create: {
       workspaceId: input.workspaceId,
       channel: input.channel,
+      purpose,
       displayName: input.displayName ?? null,
       encryptedCredentials: encrypted,
       credentialHint: hint,
@@ -229,7 +311,10 @@ export async function upsertChannelAccount(
 export interface UpdateChannelAccountInput {
   displayName?: string | null
   enabled?: boolean
-  /** 2026-10-18 M3：绑定项目空间（null 解绑）——外部客户消息直路由进项目客服会话 */
+  /**
+   * 项目绑定（仅 project_cs 允许）：外部客户消息直路由进该项目客服会话。
+   * personal 用途传入任何非 null 值都会被拒绝（个人入口不得进入任何项目沙盒）。
+   */
   projectId?: string | null
   /** 接待 Agent（null 回退项目第一个 AGENT 成员解析） */
   agentId?: string | null
@@ -238,8 +323,15 @@ export interface UpdateChannelAccountInput {
 export async function updateChannelAccount(
   workspaceId: string,
   channel: ImChannel,
-  data: UpdateChannelAccountInput
+  data: UpdateChannelAccountInput,
+  purpose: ChannelPurpose = DEFAULT_CHANNEL_PURPOSE,
 ): Promise<ChannelAccountSummary | null> {
+  // 入口隔离硬约束（2026-11-07）：个人入口禁止绑定项目，防止个人 DM 与项目沙盒混用
+  if (purpose === "personal" && data.projectId !== undefined && data.projectId !== null) {
+    throw new ChannelPurposeError(
+      "个人入口不得绑定项目空间；项目客服请使用独立的「项目客服入口」（project_cs）",
+    )
+  }
   // 项目绑定校验：项目与 Agent 必须属本 workspace（防跨租户绑定）
   if (data.projectId) {
     const project = await prisma.project.findFirst({
@@ -270,7 +362,7 @@ export async function updateChannelAccount(
   }
   const row = await prisma.imChannelAccount
     .update({
-      where: { workspaceId_channel: { workspaceId, channel } },
+      where: { workspaceId_channel_purpose: { workspaceId, channel, purpose } },
       data: {
         displayName: data.displayName !== undefined ? data.displayName : undefined,
         enabled: data.enabled,
@@ -284,10 +376,11 @@ export async function updateChannelAccount(
 
 export async function deleteChannelAccount(
   workspaceId: string,
-  channel: ImChannel
+  channel: ImChannel,
+  purpose: ChannelPurpose = DEFAULT_CHANNEL_PURPOSE,
 ): Promise<boolean> {
   const row = await prisma.imChannelAccount
-    .delete({ where: { workspaceId_channel: { workspaceId, channel } } })
+    .delete({ where: { workspaceId_channel_purpose: { workspaceId, channel, purpose } } })
     .catch(() => null)
   return row !== null
 }
@@ -312,10 +405,11 @@ export async function decryptChannelCredentials(account: {
 
 export async function resolveChannelCredentials(
   workspaceId: string,
-  channel: ImChannel
+  channel: ImChannel,
+  purpose: ChannelPurpose = DEFAULT_CHANNEL_PURPOSE,
 ): Promise<ImChannelCredentials | null> {
   const row = await prisma.imChannelAccount.findUnique({
-    where: { workspaceId_channel: { workspaceId, channel } },
+    where: { workspaceId_channel_purpose: { workspaceId, channel, purpose } },
   })
   if (!row || !row.enabled) return null
   return decryptChannelCredentials(row)
@@ -424,55 +518,84 @@ async function filterAccountsByHints(
   return matched
 }
 
+/**
+ * 入站账号解析（2026-11-07 入口隔离增强）。
+ *
+ * 同一工作区同一渠道现在最多两条账号：personal（个人入口）与 project_cs（项目客服入口），
+ * 二者必须使用**不同平台应用**，因此正常情况下 webhook 的 app_id 线索即可唯一命中。
+ * 兜底顺序：
+ *   1. workspaceId 提示（x-workspace-id / ?workspaceId=）精确锁定工作区；
+ *   2. appId / verificationToken 线索；
+ *   3. 发送者已生效的 ImUserBinding 所属工作区（同一人只在个人入口绑定）；
+ *   4. 仍多义 → ambiguous（路由层 409，绝不猜测账号）。
+ */
 export async function findAccountForIngress(
   channel: ImChannel,
   workspaceIdHint?: string | null,
   hints?: IngressAccountHints | null
 ): Promise<IngressAccountResolution> {
   if (workspaceIdHint) {
-    const row = await prisma.imChannelAccount.findUnique({
-      where: { workspaceId_channel: { workspaceId: workspaceIdHint, channel } },
+    const rows = await prisma.imChannelAccount.findMany({
+      where: { workspaceId: workspaceIdHint, channel, enabled: true },
+      take: 10,
     })
-    if (!row || !row.enabled) return { kind: "not_found" }
-    return { kind: "account", account: row }
-  }
-  const rows = await prisma.imChannelAccount.findMany({
-    where: { channel, enabled: true },
-    take: 10,
-  })
-  if (rows.length === 0) return { kind: "not_found" }
-  if (rows.length > 1) {
-    // 未指定工作区时，优先用 webhook payload 内的凭据线索（appId/verificationToken）消歧；
-    // 线索缺失或匹配到多个（如多工作区重复配置同一应用）时，再用发送者身份反查其
-    // 已生效的 ImUserBinding 所属工作区。仍无法唯一确定时返回 ambiguous（路由层 409）。
+    if (rows.length === 0) return { kind: "not_found" }
+    if (rows.length === 1) return { kind: "account", account: rows[0] }
     if (hints) {
       const matched = await filterAccountsByHints(channel, rows, hints)
       if (matched.length === 1) return { kind: "account", account: matched[0] }
       if (matched.length > 1 && hints.senderId) {
         const binding = await prisma.imUserBinding
           .findUnique({
-            where: {
-              channel_platformUserId: {
-                channel,
-                platformUserId: hints.senderId,
-              },
-            },
-            select: { workspaceId: true, status: true },
+            where: { channel_platformUserId: { channel, platformUserId: hints.senderId } },
+            select: { status: true, workspaceId: true },
           })
           .catch(() => null)
-        if (binding?.status === "active") {
-          const byWorkspace = matched.find((row) => row.workspaceId === binding.workspaceId)
-          if (byWorkspace) return { kind: "account", account: byWorkspace }
+        if (binding?.status === "active" && binding.workspaceId === workspaceIdHint) {
+          // 已绑定用户 → 个人入口（绑定只存在于 personal 账号语义下）
+          const personal = matched.find((row) => row.purpose === "personal")
+          if (personal) return { kind: "account", account: personal }
         }
+        const cs = matched.find((row) => row.purpose === "project_cs")
+        if (cs) return { kind: "account", account: cs }
       }
     }
     return {
       kind: "ambiguous",
       enabledCount: rows.length,
-      workspaces: rows.map((row) => row.workspaceId),
+      workspaces: [workspaceIdHint],
     }
   }
-  return { kind: "account", account: rows[0] }
+
+  const rows = await prisma.imChannelAccount.findMany({
+    where: { channel, enabled: true },
+    take: 10,
+  })
+  if (rows.length === 0) return { kind: "not_found" }
+  if (rows.length === 1) return { kind: "account", account: rows[0] }
+  if (hints) {
+    const matched = await filterAccountsByHints(channel, rows, hints)
+    if (matched.length === 1) return { kind: "account", account: matched[0] }
+    if (matched.length > 1 && hints.senderId) {
+      const binding = await prisma.imUserBinding
+        .findUnique({
+          where: { channel_platformUserId: { channel, platformUserId: hints.senderId } },
+          select: { workspaceId: true, status: true },
+        })
+        .catch(() => null)
+      if (binding?.status === "active") {
+        const inWorkspace = matched.filter((row) => row.workspaceId === binding.workspaceId)
+        const personal = inWorkspace.find((row) => row.purpose === "personal")
+        if (personal) return { kind: "account", account: personal }
+        if (inWorkspace.length === 1) return { kind: "account", account: inWorkspace[0] }
+      }
+    }
+  }
+  return {
+    kind: "ambiguous",
+    enabledCount: rows.length,
+    workspaces: rows.map((row) => row.workspaceId),
+  }
 }
 
 export async function touchChannelAccount(accountId: string): Promise<void> {

@@ -5438,6 +5438,11 @@ model ImChannelAccount {
   id                   String    @id @default(cuid())
   workspaceId          String
   channel              String // feishu | wecom | telegram | whatsapp | discord
+  /// 渠道用途（2026-11-07 入口隔离，Workspace ADMIN 指令）：
+  /// - personal   ：用户个人入口（定时任务推送 + 个人助手；经 /project 选择后承载单个项目会话）
+  /// - project_cs ：项目智能客服入口（外部客户；必须使用独立平台应用/独立 App ID）
+  /// 两个用途必须各自持有独立应用凭据，禁止复用同一 appId（服务层与入站消歧双重校验）。
+  purpose              String    @default("personal")
   displayName          String? // 管理页展示名（如 "飞书外贸主应用"）
   /// 入站接入模式：webhook = 平台回调 Hermes 原生适配器（飞书/企微）；
   /// gateway_ws = 经 OpenClaw Gateway WebSocket 事件桥（telegram/whatsapp/discord）；
@@ -5450,7 +5455,8 @@ model ImChannelAccount {
   /// 凭据掩码（如 appId 尾 4 位），仅供管理页识别，不含敏感信息
   credentialHint       String?
   /// 2026-10-18 AI 智能客服（M3）：渠道绑定到项目空间 —— 该渠道的客户消息免 /bind
-  /// 直接路由进项目共享会话（软引用，不加外键，对齐同文件 IM 模型范式）
+  /// 直接路由进项目共享会话（软引用，不加外键，对齐同文件 IM 模型范式）。
+  /// 2026-11-07：仅 project_cs 用途允许非空；personal 用途必须为 null（个人入口不得进入任何项目沙盒）。
   projectId            String?
   /// 接待 Agent：该渠道消息由指定 Agent 即答（优先级高于 workspace 默认解析）
   agentId              String?
@@ -5458,7 +5464,7 @@ model ImChannelAccount {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  @@unique([workspaceId, channel])
+  @@unique([workspaceId, channel, purpose])
   @@index([channel, enabled])
   @@index([projectId])
   @@index([agentId])

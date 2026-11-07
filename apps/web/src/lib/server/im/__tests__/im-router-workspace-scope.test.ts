@@ -1,29 +1,45 @@
 /**
- * IM 入站路由回归测试（2026-11-06 生产事故）
+ * IM 入站路由回归测试（2026-11-07 入口隔离模型）
  *
- * 事故：ImUserBinding 的唯一键是 [channel, platformUserId] 全平台唯一，用户在
- * default 工作区被误绑定后，自己工作区的飞书渠道账号收到的消息仍命中那条绑定，
- * 被路由进 default 工作区的私人会话 —— 项目空间里既收不到指令、也看不到历史。
- *
- * 修复：绑定必须与入站渠道账号同工作区才生效；项目绑定渠道 + 项目成员直聊时
- * 进入项目会话（project_chat_routed），外部客户仍走原有客服路径。
+ * 安全模型（Workspace ADMIN 指令）：
+ * - 个人入口（personal）：定时任务 + 个人助手；项目上下文必须经 /project 显式选择，
+ *   且每条消息都按 ProjectMember 重新授权；未选择项目时绝不进入任何项目沙盒。
+ * - 项目客服入口（project_cs）：外部客户专用；不查询/不使用 ImUserBinding，
+ *   所有消息只进该项目客服会话。
+ * - 绑定必须与入站渠道账号同工作区，跨工作区绑定不得劫持消息。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const findUniqueBinding = vi.fn()
+const findUniqueMapping = vi.fn()
 const findFirstMember = vi.fn()
-const getOrCreateChatMapping = vi.fn()
+const findManyMember = vi.fn()
+const findFirstProject = vi.fn()
+const findManyProject = vi.fn()
+const getOrCreatePersonalChatMapping = vi.fn()
 const getOrCreateProjectExternalChatMapping = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    imUserBinding: { findUnique: (...args: unknown[]) => findUniqueBinding(...args) },
-    projectMember: { findFirst: (...args: unknown[]) => findFirstMember(...args) },
+    imUserBinding: { findUnique: (...a: unknown[]) => findUniqueBinding(...a) },
+    imChatMapping: { findUnique: (...a: unknown[]) => findUniqueMapping(...a) },
+    projectMember: {
+      findFirst: (...a: unknown[]) => findFirstMember(...a),
+      findMany: (...a: unknown[]) => findManyMember(...a),
+    },
+    project: {
+      findFirst: (...a: unknown[]) => findFirstProject(...a),
+      findMany: (...a: unknown[]) => findManyProject(...a),
+    },
   },
 }))
 
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}))
+
+vi.mock("@/lib/server/audit", () => ({
+  writeAuditLog: vi.fn(async () => undefined),
 }))
 
 vi.mock("../binding-codes", () => {
@@ -36,29 +52,46 @@ vi.mock("../binding-codes", () => {
 })
 
 vi.mock("../chat-mappings", () => ({
-  getOrCreateChatMapping: (...args: unknown[]) => getOrCreateChatMapping(...args),
-  getOrCreateProjectExternalChatMapping: (...args: unknown[]) =>
-    getOrCreateProjectExternalChatMapping(...args),
+  getOrCreatePersonalChatMapping: (...a: unknown[]) => getOrCreatePersonalChatMapping(...a),
+  getOrCreateProjectExternalChatMapping: (...a: unknown[]) =>
+    getOrCreateProjectExternalChatMapping(...a),
 }))
 
 import { routeInboundMessage } from "../im-router"
 
-const BASE_INPUT = {
+const SENDER = "ou_07133724538792cae7e56ad069532cd2"
+
+const BASE = {
   channel: "feishu",
   messageId: "om_1",
   chatId: "oc_1",
-  senderId: "ou_07133724538792cae7e56ad069532cd2",
+  senderId: SENDER,
   msgType: "text",
-  text: "帮我在项目里建一个任务",
 }
 
-const BOUND_IN_DEFAULT = {
+const PERSONAL_ACCOUNT = {
+  id: "acc-personal",
+  workspaceId: "ws-1",
+  purpose: "personal",
+  projectId: null,
+  agentId: null,
+}
+
+const CS_ACCOUNT = {
+  id: "acc-cs",
+  workspaceId: "ws-1",
+  purpose: "project_cs",
+  projectId: "proj-1",
+  agentId: "agent-cs",
+}
+
+const BINDING = {
   id: "bind-1",
-  workspaceId: "default",
+  workspaceId: "ws-1",
   channel: "feishu",
-  platformUserId: BASE_INPUT.senderId,
-  platformName: null,
-  userId: "user-admin",
+  platformUserId: SENDER,
+  platformName: "用户896678",
+  userId: "user-1",
   workspaceRole: "OWNER",
   status: "active",
   bindCode: null,
@@ -68,103 +101,214 @@ const BOUND_IN_DEFAULT = {
   updatedAt: new Date(),
 }
 
-const USER_ACCOUNT = {
-  id: "acc-user",
-  workspaceId: "ws-user-dfb8200c",
-  projectId: "proj-1",
-  agentId: null,
+const PERSONAL_MAPPING_RESULT = {
+  mapping: { id: "map-1", conversationId: "conv-personal", projectId: null },
+  created: true,
+}
+
+const PROJECT_MAPPING_RESULT = {
+  mapping: { id: "map-1", conversationId: "conv-project", projectId: "proj-1" },
+  created: true,
 }
 
 beforeEach(() => {
-  findUniqueBinding.mockReset()
-  findFirstMember.mockReset()
-  getOrCreateChatMapping.mockReset()
-  getOrCreateProjectExternalChatMapping.mockReset()
-  getOrCreateChatMapping.mockResolvedValue({
-    mapping: { conversationId: "conv-personal" },
-    created: false,
+  vi.clearAllMocks()
+  getOrCreatePersonalChatMapping.mockResolvedValue(PERSONAL_MAPPING_RESULT)
+  getOrCreateProjectExternalChatMapping.mockResolvedValue(PROJECT_MAPPING_RESULT)
+  findManyMember.mockResolvedValue([{ projectId: "proj-1", role: "OWNER" }])
+  findManyProject.mockResolvedValue([{ id: "proj-1", name: "外贸事业部", status: "active" }])
+  findFirstProject.mockResolvedValue({ id: "proj-1", name: "外贸事业部" })
+})
+
+describe("个人入口：默认绝不进入项目沙盒", () => {
+  it("已绑定成员、无项目上下文 → 个人助手会话（chat_routed），不调用项目映射", async () => {
+    findUniqueBinding.mockResolvedValue(BINDING)
+    findUniqueMapping.mockResolvedValue(null)
+
+    const action = await routeInboundMessage({ ...BASE, text: "你好", account: PERSONAL_ACCOUNT })
+
+    expect(action.kind).toBe("chat_routed")
+    expect(getOrCreatePersonalChatMapping).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: "ws-1", userId: "user-1" }),
+    )
+    expect(getOrCreateProjectExternalChatMapping).not.toHaveBeenCalled()
   })
-  getOrCreateProjectExternalChatMapping.mockResolvedValue({
-    mapping: { conversationId: "conv-project" },
-    created: true,
+
+  it("历史遗留：映射仍指向项目会话（projectId 非空）→ 重建个人会话", async () => {
+    findUniqueBinding.mockResolvedValue(BINDING)
+    findUniqueMapping.mockResolvedValue({
+      id: "map-1",
+      workspaceId: "ws-1",
+      projectId: "proj-legacy",
+      conversationId: "conv-legacy-project",
+    })
+    // 遗留映射的 projectId 视为"上下文"；成员校验失败 → 强制回个人
+    findFirstMember.mockResolvedValue(null)
+
+    const action = await routeInboundMessage({ ...BASE, text: "测试", account: PERSONAL_ACCOUNT })
+
+    expect(action.kind).toBe("command_reply")
+    expect(getOrCreatePersonalChatMapping).toHaveBeenCalled()
+    if (action.kind === "command_reply") {
+      expect(action.reply).toContain("已切回个人助手")
+    }
+  })
+
+  it("绑定属于其它工作区 → 绑定引导（不得跨工作区劫持）", async () => {
+    findUniqueBinding.mockResolvedValue({ ...BINDING, workspaceId: "ws-other" })
+
+    const action = await routeInboundMessage({ ...BASE, text: "你好", account: PERSONAL_ACCOUNT })
+
+    expect(action.kind).toBe("bind_prompt")
+    expect(getOrCreatePersonalChatMapping).not.toHaveBeenCalled()
   })
 })
 
-describe("routeInboundMessage 跨工作区隔离", () => {
-  it("绑定属于其它工作区 + 本工作区渠道账号未绑定项目 → 返回绑定引导，不串到别人的会话", async () => {
-    findUniqueBinding.mockResolvedValue(BOUND_IN_DEFAULT)
+describe("个人入口：/project 显式切换 + 逐消息授权", () => {
+  it("/projects 列出我参与的项目", async () => {
+    findUniqueBinding.mockResolvedValue(BINDING)
 
-    const action = await routeInboundMessage({
-      ...BASE_INPUT,
-      account: { id: "acc-a", workspaceId: "ws-user-other", projectId: null, agentId: null },
-    })
+    const action = await routeInboundMessage({ ...BASE, text: "/projects", account: PERSONAL_ACCOUNT })
 
-    expect(action.kind).toBe("bind_prompt")
-    expect(getOrCreateChatMapping).not.toHaveBeenCalled()
-  })
-
-  it("绑定属于其它工作区 + 渠道账号绑定项目 → 作为外部客户进入项目会话", async () => {
-    findUniqueBinding.mockResolvedValue(BOUND_IN_DEFAULT)
-
-    const action = await routeInboundMessage({
-      ...BASE_INPUT,
-      account: USER_ACCOUNT,
-    })
-
-    expect(action.kind).toBe("project_chat_routed")
-    if (action.kind === "project_chat_routed") {
-      expect(action.workspaceId).toBe("ws-user-dfb8200c")
-      expect(action.projectId).toBe("proj-1")
-      expect(action.senderUserId).toBeNull()
+    expect(action.kind).toBe("command_reply")
+    if (action.kind === "command_reply") {
+      expect(action.reply).toContain("外贸事业部")
     }
   })
 
-  it("绑定属于本工作区但发送者不是项目成员 → 个人会话（行为不变）", async () => {
-    findUniqueBinding.mockResolvedValue({ ...BOUND_IN_DEFAULT, workspaceId: "ws-user-dfb8200c" })
+  it("/project 外贸事业部 → 写入项目上下文（归属本人）", async () => {
+    findUniqueBinding.mockResolvedValue(BINDING)
+
+    const action = await routeInboundMessage({
+      ...BASE,
+      text: "/project 外贸事业部",
+      account: PERSONAL_ACCOUNT,
+    })
+
+    expect(action.kind).toBe("command_reply")
+    expect(getOrCreateProjectExternalChatMapping).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "proj-1", senderUserId: "user-1" }),
+    )
+    expect(getOrCreatePersonalChatMapping).not.toHaveBeenCalled()
+  })
+
+  it("/project 未参与的项目 → 拒绝并给出可用列表", async () => {
+    findUniqueBinding.mockResolvedValue(BINDING)
+
+    const action = await routeInboundMessage({
+      ...BASE,
+      text: "/project 不存在的项目",
+      account: PERSONAL_ACCOUNT,
+    })
+
+    expect(action.kind).toBe("command_reply")
+    expect(getOrCreateProjectExternalChatMapping).not.toHaveBeenCalled()
+    if (action.kind === "command_reply") {
+      expect(action.reply).toContain("未找到")
+    }
+  })
+
+  it("已有项目上下文且仍是成员 → project_chat_routed（归属本人）", async () => {
+    findUniqueBinding.mockResolvedValue(BINDING)
+    findUniqueMapping.mockResolvedValue({
+      id: "map-1",
+      workspaceId: "ws-1",
+      projectId: "proj-1",
+      conversationId: "conv-project",
+    })
+    findFirstMember.mockResolvedValue({ id: "pm-1" })
+
+    const action = await routeInboundMessage({ ...BASE, text: "查一下本周订单", account: PERSONAL_ACCOUNT })
+
+    expect(action.kind).toBe("project_chat_routed")
+    if (action.kind === "project_chat_routed") {
+      expect(action.projectId).toBe("proj-1")
+      expect(action.senderUserId).toBe("user-1")
+      expect(action.senderName).toBe("用户896678")
+    }
+  })
+
+  it("项目上下文失效（成员被移出）→ 强制回个人助手", async () => {
+    findUniqueBinding.mockResolvedValue(BINDING)
+    findUniqueMapping.mockResolvedValue({
+      id: "map-1",
+      workspaceId: "ws-1",
+      projectId: "proj-1",
+      conversationId: "conv-project",
+    })
     findFirstMember.mockResolvedValue(null)
 
-    const action = await routeInboundMessage({
-      ...BASE_INPUT,
-      account: USER_ACCOUNT,
-    })
+    const action = await routeInboundMessage({ ...BASE, text: "查一下本周订单", account: PERSONAL_ACCOUNT })
 
-    expect(action.kind).toBe("chat_routed")
-    expect(getOrCreateChatMapping).toHaveBeenCalledWith(
-      expect.objectContaining({ workspaceId: "ws-user-dfb8200c", userId: "user-admin" }),
-    )
+    expect(action.kind).toBe("command_reply")
+    expect(getOrCreatePersonalChatMapping).toHaveBeenCalled()
+    expect(getOrCreateProjectExternalChatMapping).not.toHaveBeenCalled()
   })
 
-  it("绑定属于本工作区且发送者是项目成员 → 项目会话并归属本人", async () => {
-    findUniqueBinding.mockResolvedValue({ ...BOUND_IN_DEFAULT, workspaceId: "ws-user-dfb8200c" })
-    findFirstMember.mockResolvedValue({ id: "pm-1", role: "OWNER" })
+  it("/personal → 退出项目上下文", async () => {
+    findUniqueBinding.mockResolvedValue(BINDING)
 
+    const action = await routeInboundMessage({ ...BASE, text: "/personal", account: PERSONAL_ACCOUNT })
+
+    expect(action.kind).toBe("command_reply")
+    expect(getOrCreatePersonalChatMapping).toHaveBeenCalled()
+  })
+})
+
+describe("项目客服入口：与个人入口物理隔离", () => {
+  it("外部客户消息 → 项目客服会话，且完全不查询 ImUserBinding", async () => {
     const action = await routeInboundMessage({
-      ...BASE_INPUT,
-      account: USER_ACCOUNT,
+      ...BASE,
+      senderId: "ou_customer_unknown",
+      text: "请问报价多少",
+      account: CS_ACCOUNT,
     })
 
     expect(action.kind).toBe("project_chat_routed")
     if (action.kind === "project_chat_routed") {
-      expect(action.senderUserId).toBe("user-admin")
-      expect(action.agentId).toBeNull()
+      expect(action.projectId).toBe("proj-1")
+      expect(action.senderUserId).toBeNull()
+      expect(action.agentId).toBe("agent-cs")
     }
-    expect(getOrCreateProjectExternalChatMapping).toHaveBeenCalledWith(
-      expect.objectContaining({
-        workspaceId: "ws-user-dfb8200c",
-        projectId: "proj-1",
-        senderUserId: "user-admin",
-      }),
-    )
+    expect(findUniqueBinding).not.toHaveBeenCalled()
+    expect(getOrCreatePersonalChatMapping).not.toHaveBeenCalled()
   })
 
-  it("未绑定 + 渠道未绑定项目 → 原有绑定引导", async () => {
-    findUniqueBinding.mockResolvedValue(null)
-
+  it("客服入口禁止 /bind（不得产生平台身份）", async () => {
     const action = await routeInboundMessage({
-      ...BASE_INPUT,
-      account: { id: "acc-a", workspaceId: "ws-user-other", projectId: null, agentId: null },
+      ...BASE,
+      text: "/bind 123456",
+      account: CS_ACCOUNT,
     })
 
-    expect(action.kind).toBe("bind_prompt")
+    expect(action.kind).toBe("command_reply")
+    if (action.kind === "command_reply") {
+      expect(action.reply).toContain("不支持绑定")
+    }
+    expect(findUniqueBinding).not.toHaveBeenCalled()
+    expect(getOrCreateProjectExternalChatMapping).not.toHaveBeenCalled()
+  })
+
+  it("客服入口未绑定项目 → 直接拒绝，不落任何项目数据", async () => {
+    const action = await routeInboundMessage({
+      ...BASE,
+      text: "你好",
+      account: { ...CS_ACCOUNT, projectId: null },
+    })
+
+    expect(action.kind).toBe("command_reply")
+    expect(getOrCreateProjectExternalChatMapping).not.toHaveBeenCalled()
+  })
+
+  it("已绑定平台的用户从客服入口发消息 → 仍按外部客户处理（个人会话不可达）", async () => {
+    findUniqueBinding.mockResolvedValue(BINDING)
+
+    const action = await routeInboundMessage({ ...BASE, text: "你好", account: CS_ACCOUNT })
+
+    expect(action.kind).toBe("project_chat_routed")
+    if (action.kind === "project_chat_routed") {
+      expect(action.senderUserId).toBeNull()
+    }
+    expect(findUniqueBinding).not.toHaveBeenCalled()
   })
 })

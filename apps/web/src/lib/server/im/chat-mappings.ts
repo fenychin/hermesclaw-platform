@@ -255,3 +255,92 @@ async function createProjectConversation(
   })
   return conversationId
 }
+
+// ─── 2026-11-07：个人入口会话（严禁进入任何项目沙盒）────────────────────────────
+
+/**
+ * 获取/建立「IM 聊天 ↔ 个人助手会话」映射。
+ *
+ * 与 getOrCreateChatMapping 的差别：本函数是**个人入口专用**，并且会主动修复历史遗留：
+ * - 映射的 conversation 若带有 projectId（旧版「成员 DM 自动进项目」产物）→ 重建个人会话；
+ * - 映射属于其它工作区 → 重建本工作区会话；
+ * - 映射当前处于项目上下文（mapping.projectId 非空）→ 视为未选择项目，重建个人会话。
+ *
+ * 这是「个人 IM 入口与项目沙盒隔离」的服务端最后一道防线：
+ * 即使用户在飞书里直接发消息（未执行 /project），也只会落到个人助手会话，
+ * 绝不会读写任何项目会话。
+ */
+export async function getOrCreatePersonalChatMapping(input: {
+  workspaceId: string
+  bindingId: string
+  userId: string
+  channel: string
+  chatId: string
+}): Promise<GetOrCreateChatMappingResult> {
+  const existing = await prisma.imChatMapping.findUnique({
+    where: { channel_chatId: { channel: input.channel, chatId: input.chatId } },
+  })
+  if (existing) {
+    const conv = await prisma.conversation
+      .findUnique({ where: { id: existing.conversationId }, select: { projectId: true } })
+      .catch(() => null)
+    const isPersonal =
+      existing.workspaceId === input.workspaceId &&
+      existing.projectId === null &&
+      (conv?.projectId ?? null) === null
+    if (isPersonal) {
+      const updated = await prisma.imChatMapping.update({
+        where: { id: existing.id },
+        data: { lastActiveAt: new Date(), bindingId: input.bindingId },
+      })
+      return { mapping: updated, created: false }
+    }
+    return rebuildPersonalMapping(input, existing.id)
+  }
+  return rebuildPersonalMapping(input, null)
+}
+
+/** 建立全新个人会话并把映射指过去（mappingId 为空时新建映射） */
+async function rebuildPersonalMapping(
+  input: { workspaceId: string; bindingId: string; userId: string; channel: string; chatId: string },
+  mappingId: string | null,
+): Promise<GetOrCreateChatMappingResult> {
+  const conversationId = crypto.randomUUID()
+  await prisma.conversation.create({
+    data: {
+      id: conversationId,
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+      title: `IM ${input.channel} · 个人助手`,
+    },
+  })
+  if (mappingId) {
+    const moved = await prisma.imChatMapping.update({
+      where: { id: mappingId },
+      data: {
+        workspaceId: input.workspaceId,
+        bindingId: input.bindingId,
+        conversationId,
+        projectId: null,
+        lastActiveAt: new Date(),
+      },
+    })
+    logger.info("[im/chat-mappings] 已重建个人助手会话（隔离项目沙盒）", {
+      fromConversationId: conversationId,
+      workspaceId: input.workspaceId,
+      chatId: input.chatId,
+    })
+    return { mapping: moved, created: true }
+  }
+  const created = await prisma.imChatMapping.create({
+    data: {
+      workspaceId: input.workspaceId,
+      bindingId: input.bindingId,
+      channel: input.channel,
+      chatId: input.chatId,
+      conversationId,
+      projectId: null,
+    },
+  })
+  return { mapping: created, created: true }
+}

@@ -8,7 +8,10 @@ import {
   upsertChannelAccount,
   mergeOAuthCredentials,
   ImChannelSchema,
+  ImChannelPurposeSchema,
+  DEFAULT_CHANNEL_PURPOSE,
   ChannelCredentialsError,
+  ChannelPurposeError,
 } from "@/lib/server/im/channel-accounts"
 import {
   prepareTelegramCredentials,
@@ -17,6 +20,8 @@ import {
 
 const UpsertChannelSchema = z.object({
   channel: ImChannelSchema,
+  /** 渠道用途：personal=个人入口（默认）；project_cs=项目客服入口（必须独立应用） */
+  purpose: ImChannelPurposeSchema.optional(),
   displayName: z.string().min(1).max(100).nullish(),
   credentials: z.record(z.string(), z.unknown()),
   enabled: z.boolean().optional(),
@@ -25,7 +30,10 @@ const UpsertChannelSchema = z.object({
 export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
-    const channels = await listChannelAccounts(ctx.workspaceId)
+    const purposeParam = new URL(request.url).searchParams.get("purpose")
+    const purpose = purposeParam ? ImChannelPurposeSchema.safeParse(purposeParam) : null
+    if (purpose && !purpose.success) return errorResponse("purpose 仅支持 personal / project_cs", 400)
+    const channels = await listChannelAccounts(ctx.workspaceId, purpose?.data)
     return successResponse({ channels })
   } catch (e) {
     logger.error("[im/channels] GET 获取渠道列表失败", {
@@ -57,6 +65,7 @@ export async function POST(request: Request) {
     const account = await upsertChannelAccount({
       workspaceId: ctx.workspaceId,
       channel: parsed.data.channel,
+      purpose: parsed.data.purpose ?? DEFAULT_CHANNEL_PURPOSE,
       displayName: parsed.data.displayName ?? undefined,
       // P5：飞书/企微可一键沿用自动化 OAuth 应用凭据（env 补齐 appId/appSecret 等）
       credentials: mergeOAuthCredentials(parsed.data.channel, credentials),
@@ -68,7 +77,7 @@ export async function POST(request: Request) {
       action: "im.channel.upserted",
       targetType: "ImChannelAccount",
       targetId: account.id,
-      detail: `配置 IM 渠道: ${account.channel}${account.enabled ? "" : "（已停用）"}`,
+      detail: `配置 IM 渠道: ${account.channel}（${account.purpose === "project_cs" ? "项目客服入口" : "个人入口"}）${account.enabled ? "" : "（已停用）"}`,
       riskLevel: "medium",
       workspaceId: ctx.workspaceId,
     }).catch((err) => {
@@ -81,6 +90,7 @@ export async function POST(request: Request) {
   } catch (e) {
     if (e instanceof ForbiddenError) return errorResponse(e.message, 403)
     if (e instanceof ChannelCredentialsError) return errorResponse(e.message, 400)
+    if (e instanceof ChannelPurposeError) return errorResponse(e.message, 400)
     if (e instanceof TelegramWebhookError) {
       return errorResponse(`${e.message}（${e.reason}）${e.nextStep}`, 400)
     }

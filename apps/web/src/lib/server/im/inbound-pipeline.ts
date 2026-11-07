@@ -80,11 +80,11 @@ export async function runInboundPipeline(
     } else {
       await markInboundProcessing(inboundId)
       // 2026-10-18 M3：加载渠道账号项目绑定信息（外部客户直路由判定）
-      let account: { id: string; workspaceId: string; projectId: string | null; agentId: string | null } | null = null
+      let account: { id: string; workspaceId: string; purpose: string; projectId: string | null; agentId: string | null } | null = null
       if (input.accountId) {
         const acc = await prisma.imChannelAccount.findUnique({
           where: { id: input.accountId },
-          select: { id: true, workspaceId: true, projectId: true, agentId: true, enabled: true },
+          select: { id: true, workspaceId: true, purpose: true, projectId: true, agentId: true, enabled: true },
         })
         if (acc?.enabled) account = acc
       }

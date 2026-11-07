@@ -251,8 +251,21 @@ async function handleHumanTakeoverAndRelay(input: {
   if (!mapping) return
   const { sendChannelReply } = await import("@/lib/server/im/outbound")
   const { decryptChannelCredentials } = await import("@/lib/server/im/channel-accounts")
+  // 2026-11-07 入口隔离：成员直聊（conversation.userId 非空）走 personal 入口凭据；
+  // 外部客户（userId 为空）走 project_cs 客服入口凭据。二者是不同平台应用，不可混用。
+  const relayOwner = await prisma.conversation.findUnique({
+    where: { id: input.conversationId },
+    select: { userId: true },
+  })
+  const relayPurpose = relayOwner?.userId ? "personal" : "project_cs"
   const account = await prisma.imChannelAccount.findUnique({
-    where: { workspaceId_channel: { workspaceId: input.workspaceId, channel: mapping.channel } },
+    where: {
+      workspaceId_channel_purpose: {
+        workspaceId: input.workspaceId,
+        channel: mapping.channel,
+        purpose: relayPurpose,
+      },
+    },
   })
   if (!account) return
   const credentials = await decryptChannelCredentials(account)

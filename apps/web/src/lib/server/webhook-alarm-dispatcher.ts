@@ -350,14 +350,21 @@ export function createWebhookAlarmDispatcher(
         })
         if (imBinding) {
           const [mapping, account] = await Promise.all([
+            // 2026-11-07 入口隔离：定时任务结果只允许投递到**个人入口**的私聊会话
+            // —— 过滤掉项目上下文映射（projectId 非空），否则任务结果会落进项目客服会话，
+            //    造成"个人日程数据出现在项目空间"的跨域泄漏。
             prisma.imChatMapping.findFirst({
-              where: { bindingId: imBinding.id, channel: "feishu" },
+              where: { bindingId: imBinding.id, channel: "feishu", projectId: null },
               orderBy: { lastActiveAt: "desc" },
               select: { chatId: true },
             }),
             prisma.imChannelAccount.findUnique({
               where: {
-                workspaceId_channel: { workspaceId: input.workspaceId, channel: "feishu" },
+                workspaceId_channel_purpose: {
+                  workspaceId: input.workspaceId,
+                  channel: "feishu",
+                  purpose: "personal",
+                },
               },
             }),
           ])
