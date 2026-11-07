@@ -5484,6 +5484,10 @@ model ImUserBinding {
   status           String    @default("pending") // pending | active | revoked
   bindCode         String? // 6 位时效绑定码
   bindCodeExpireAt DateTime?
+  /// 2026-11-07 项目沙盒开关（仅 Web 端控制）：用户在飞书个人入口当前打开的项目。
+  /// 非空 = 该用户的 IM 消息进入此项目会话；null = 只进个人助手。
+  /// 单字段天然保证「同一时刻只能打开一个项目」；default off。
+  activeProjectId  String?
   boundAt          DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

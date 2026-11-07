@@ -21,7 +21,10 @@ const getOrCreateProjectExternalChatMapping = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    imUserBinding: { findUnique: (...a: unknown[]) => findUniqueBinding(...a) },
+    imUserBinding: {
+      findUnique: (...a: unknown[]) => findUniqueBinding(...a),
+      update: vi.fn(async () => ({})),
+    },
     imChatMapping: { findUnique: (...a: unknown[]) => findUniqueMapping(...a) },
     projectMember: {
       findFirst: (...a: unknown[]) => findFirstMember(...a),
@@ -94,6 +97,7 @@ const BINDING = {
   userId: "user-1",
   workspaceRole: "OWNER",
   status: "active",
+  activeProjectId: null as string | null,
   bindCode: null,
   bindCodeExpireAt: null,
   boundAt: new Date(),
@@ -134,7 +138,7 @@ describe("个人入口：默认绝不进入项目沙盒", () => {
     expect(getOrCreateProjectExternalChatMapping).not.toHaveBeenCalled()
   })
 
-  it("历史遗留：映射仍指向项目会话（projectId 非空）→ 重建个人会话", async () => {
+  it("历史遗留 mapping.projectId 不再决定归属（activeProjectId 为空 → 个人助手）", async () => {
     findUniqueBinding.mockResolvedValue(BINDING)
     findUniqueMapping.mockResolvedValue({
       id: "map-1",
@@ -142,16 +146,12 @@ describe("个人入口：默认绝不进入项目沙盒", () => {
       projectId: "proj-legacy",
       conversationId: "conv-legacy-project",
     })
-    // 遗留映射的 projectId 视为"上下文"；成员校验失败 → 强制回个人
-    findFirstMember.mockResolvedValue(null)
 
     const action = await routeInboundMessage({ ...BASE, text: "测试", account: PERSONAL_ACCOUNT })
 
-    expect(action.kind).toBe("command_reply")
+    expect(action.kind).toBe("chat_routed")
     expect(getOrCreatePersonalChatMapping).toHaveBeenCalled()
-    if (action.kind === "command_reply") {
-      expect(action.reply).toContain("已切回个人助手")
-    }
+    expect(getOrCreateProjectExternalChatMapping).not.toHaveBeenCalled()
   })
 
   it("绑定属于其它工作区 → 绑定引导（不得跨工作区劫持）", async () => {
@@ -208,8 +208,8 @@ describe("个人入口：/project 显式切换 + 逐消息授权", () => {
     }
   })
 
-  it("已有项目上下文且仍是成员 → project_chat_routed（归属本人）", async () => {
-    findUniqueBinding.mockResolvedValue(BINDING)
+  it("Web 开关打开（activeProjectId）且仍是成员 → project_chat_routed（归属本人）", async () => {
+    findUniqueBinding.mockResolvedValue({ ...BINDING, activeProjectId: "proj-1" })
     findUniqueMapping.mockResolvedValue({
       id: "map-1",
       workspaceId: "ws-1",
@@ -228,8 +228,8 @@ describe("个人入口：/project 显式切换 + 逐消息授权", () => {
     }
   })
 
-  it("项目上下文失效（成员被移出）→ 强制回个人助手", async () => {
-    findUniqueBinding.mockResolvedValue(BINDING)
+  it("开关指向的项目失效（成员被移出）→ 强制回个人助手", async () => {
+    findUniqueBinding.mockResolvedValue({ ...BINDING, activeProjectId: "proj-1" })
     findUniqueMapping.mockResolvedValue({
       id: "map-1",
       workspaceId: "ws-1",

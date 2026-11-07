@@ -14,7 +14,7 @@ const TASK_COMMAND_RE = /^\/task(?:\s+([\s\S]+))?$/i
 const APPROVE_COMMAND_RE = /^\/(?:approve|批准)\s+([A-Za-z0-9_-]+)\s*$/
 const REJECT_COMMAND_RE = /^\/(?:reject|拒绝)\s+([A-Za-z0-9_-]+)\s*$/i
 // 2026-11-07 入口隔离：个人入口的项目上下文切换
-const PROJECTS_COMMAND_RE = /^\/(?:projects|项目列表)\s*$/i
+const PROJECTS_COMMAND_RE = /^\/(?:projects|项目列表)(?:\s+[\s\S]*)?$/i
 const PROJECT_COMMAND_RE = /^\/(?:project|项目)\s+([\s\S]+?)\s*$/i
 const PERSONAL_COMMAND_RE = /^\/(?:personal|退出项目|个人)\s*$/i
 
@@ -344,7 +344,7 @@ async function listProjectsReply(binding: { workspaceId: string; userId: string 
 
 /** /project <编号|名称> —— 切换当前 IM 会话的项目上下文（逐次校验成员身份） */
 async function switchProject(
-  binding: { id: string; workspaceId: string; userId: string; platformName: string | null },
+  binding: { id: string; workspaceId: string; userId: string; platformName: string | null; activeProjectId: string | null },
   input: RouteInboundInput,
   needle: string,
 ): Promise<RouteInboundAction> {
@@ -373,6 +373,10 @@ async function switchProject(
     }
   }
 
+  await prisma.imUserBinding.update({
+    where: { id: binding.id },
+    data: { activeProjectId: matched.id },
+  })
   const { mapping } = await getOrCreateProjectExternalChatMapping({
     workspaceId: binding.workspaceId,
     projectId: matched.id,
@@ -422,6 +426,9 @@ async function resetToPersonal(
   binding: { id: string; workspaceId: string; userId: string },
   input: RouteInboundInput,
 ): Promise<RouteInboundAction> {
+  await prisma.imUserBinding
+    .update({ where: { id: binding.id }, data: { activeProjectId: null } })
+    .catch(() => undefined)
   const { mapping } = await getOrCreatePersonalChatMapping({
     workspaceId: binding.workspaceId,
     bindingId: binding.id,
@@ -452,15 +459,16 @@ async function resetToPersonal(
  * - 无项目上下文 → 个人助手会话（个人入口绝不自动进入项目）。
  */
 async function routePersonalMessage(
-  binding: { id: string; workspaceId: string; userId: string; platformName: string | null },
+  binding: { id: string; workspaceId: string; userId: string; platformName: string | null; activeProjectId: string | null },
   input: RouteInboundInput,
 ): Promise<RouteInboundAction> {
   const existing = await prisma.imChatMapping.findUnique({
     where: { channel_chatId: { channel: input.channel, chatId: input.chatId } },
     select: { id: true, workspaceId: true, projectId: true, conversationId: true },
   })
-  const contextProjectId =
-    existing && existing.workspaceId === binding.workspaceId ? existing.projectId : null
+  // 2026-11-07 权威来源改为 ImUserBinding.activeProjectId（Web 端项目页开关，单字段=同时只能开一个项目）。
+  // mapping.projectId 只作为「该 IM 会话当前指向的会话」，不再决定归属。
+  const contextProjectId = binding.activeProjectId ?? null
 
   if (contextProjectId) {
     const member = await prisma.projectMember.findFirst({

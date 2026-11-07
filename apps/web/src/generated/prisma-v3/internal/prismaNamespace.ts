@@ -18132,6 +18132,7 @@ export const ImUserBindingScalarFieldEnum = {
   status: 'status',
   bindCode: 'bindCode',
   bindCodeExpireAt: 'bindCodeExpireAt',
+  activeProjectId: 'activeProjectId',
   boundAt: 'boundAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
