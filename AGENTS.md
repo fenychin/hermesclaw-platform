@@ -1948,9 +1948,17 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 - **磁盘闸门**：下载 + 组装峰值约 3G，`docker load` 完成后必须立即 `rm -rf` 工作目录（本轮曾触及 92% 水位）。docker load 期间若水位 ≥95%，先删 `layer-*.tar` 保 archive。
 - **禁止**使用第三方 GHCR 镜像代理/加速站（镜像完整性不可控）。
 
-#### 13.12.4 服务器本地构建的硬闸门（仅 13.12.1 第 3 条场景）
+#### 13.12.4 服务器本地构建的硬闸门（仅 13.12.1 第 3 条场景；2026-11-07 实证修订）
 
-- **内存预检**：停 sidecar + 闲置候选色后 `MemAvailable` 必须 **≥ 5.5G**，否则禁止启动（2026-11-06 事故为 2.0G 启动）。
+> **实证结论（2026-11-07，4 次尝试全部失败，禁止再试）**：7.3G 生产机在**活跃色持有网关**时
+> （app ≈2.1G + postgres ≈0.9G + 宿主 ≈0.5G）本地构建不可行——
+> ① Turbopack 峰值 RSS ≈4.9G，`next build` 阶段可把可用内存打到 544MB 并引发用户态饥饿；
+> ② `vm.swappiness=60` 的 4G swap 兜底无效（换页过慢，公网仍 000，需控制台重启）；
+> ③ `next build --webpack` 在 Next 16.2.12 直接报内部错误（`WebpackError is not a constructor`）；
+> ④ 唯一一次编译成功（5m26s）也被 layer export 阶段的内存尖峰 kill。
+> **本机此后只能由 CI / 构建机 / ACR 产出镜像；本地构建需先停活跃色（=全站停机），不在常规路径内。**
+
+- **内存预检**：停 sidecar + 闲置候选色后 `MemAvailable` 必须 **≥ 5.5G**，否则禁止启动（2026-11-06 事故为 2.0G 启动）；若活跃色持有网关（app ≥2G），视为不满足，直接判定需构建机。
 - **cgroup 上限**：必须 `DOCKER_BUILDKIT=0 docker build --memory=5g --memory-swap=5g`，超限只 OOM 构建容器，不拖垮宿主。
 - **恢复兜底**：构建脚本必须 `trap` 在成功/失败/中断时都恢复 sidecar 并验证 orchestrator `/health`。
 - **窗口纪律**：仍受 §13.9.5 约束（22:00–08:00 低峰或提前公告），不得在用户活跃时段静默启动。
