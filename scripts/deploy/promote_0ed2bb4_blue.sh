@@ -38,15 +38,19 @@ echo '=== 1. prepare + test nginx three switch points -> blue(3002)（不 reload
 grep -n 'server 127.0.0.1:300[12]' "$NGINX" | head -4
 grep -q 'server 127.0.0.1:3001 max_fails=0;' "$NGINX" || { echo 'ABORT: 未找到 green primary(3001) 切流点'; exit 1; }
 grep -q 'server 127.0.0.1:3002 backup;' "$NGINX" || { echo 'ABORT: 未找到 blue backup(3002) 切流点'; exit 1; }
-api_count=$(grep -c 'set \$api_backend "127.0.0.1:3001";' "$NGINX" || true)
-[ "$api_count" = "2" ] || { echo "ABORT: 期望 2 个硬编码 API 切流点，实际 $api_count"; exit 1; }
+# 只统计/替换「默认行」（行首空格 + set $api_backend），绝不能动 if 预览头行：
+#   if ($http_x_hermes_preview = "green") { set $api_backend "127.0.0.1:3001"; }
+# 否则回退预览头会被错切到 blue，管理员将无法通过 green 头验收旧色。
+api_count=$(grep -c '^ *set \$api_backend "127.0.0.1:3001";' "$NGINX" || true)
+[ "$api_count" = "2" ] || { echo "ABORT: 期望 2 个硬编码 API 默认切流点，实际 $api_count"; exit 1; }
 cp "$NGINX" "$NGINX.bak-$SHA"
 cp "$UPSTREAM" "$UPSTREAM.bak-$SHA"
 sed -i 's|server 127.0.0.1:3001 max_fails=0;|server 127.0.0.1:3002 max_fails=0;|; s|server 127.0.0.1:3002 backup;|server 127.0.0.1:3001 backup;|' "$NGINX"
-sed -i 's|set \$api_backend "127.0.0.1:3001";|set $api_backend "127.0.0.1:3002";|g' "$NGINX"
+sed -i 's|^\( *\)set \$api_backend "127.0.0.1:3001";|\1set $api_backend "127.0.0.1:3002";|g' "$NGINX"
 sed -i '/HERMESCLAW_ACTIVE_PORT-BEGIN/,/HERMESCLAW_ACTIVE_PORT-END/ s|127.0.0.1:3001|127.0.0.1:3002|' "$UPSTREAM"
 grep -n 'server 127.0.0.1:300[12]' "$NGINX" | head -4
 grep -n 'set \$api_backend' "$NGINX"
+grep -q 'if ($http_x_hermes_preview = "green") { set $api_backend "127.0.0.1:3001"; }' "$NGINX" || { echo 'ABORT: green 预览头被误改'; cp "$NGINX.bak-$SHA" "$NGINX"; cp "$UPSTREAM.bak-$SHA" "$UPSTREAM"; exit 1; }
 if ! nginx -t; then
   echo 'nginx -t FAILED, rolling back configs'
   cp "$NGINX.bak-$SHA" "$NGINX"
