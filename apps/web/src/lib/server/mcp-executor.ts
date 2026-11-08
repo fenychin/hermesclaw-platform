@@ -175,6 +175,17 @@ export async function getMcpToolsManifest(
   return manifest
 }
 
+/**
+ * 同步读取 MCP 工具清单缓存（2026-11-08）。
+ *
+ * 用途：简单问答不应在首个 SSE 帧之前现场发现 MCP 工具（一次冷发现上限 3.5s）。
+ * 有缓存就直接用（即使略过期也优于拖慢首帧）；无缓存返回空数组，
+ * 本轮按「无 MCP 工具」继续，下一次任务型请求再走完整发现。
+ */
+export function getCachedMcpToolsManifest(workspaceId: string): McpServerToolManifest[] {
+  return manifestCache.get(workspaceId)?.manifest ?? []
+}
+
 /** 清空清单缓存（测试用） */
 export function clearMcpManifestCache(): void {
   manifestCache.clear()

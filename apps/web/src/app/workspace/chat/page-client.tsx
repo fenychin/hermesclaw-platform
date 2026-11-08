@@ -284,6 +284,7 @@ function ChatTopicView({ topicId }: { topicId: string }) {
     streamingContent,
     streamingReasoning,
     streamPhase,
+    streamStages,
     error,
     conversationId,
     sendMessage,
@@ -1390,6 +1391,7 @@ function ChatTopicView({ topicId }: { topicId: string }) {
                   streamingContent={streamingContent}
                   streamingReasoning={streamingReasoning}
                   streamPhase={streamPhase}
+                  streamStages={streamStages}
                   currentTrace={currentTrace}
                   conversationId={conversationId}
                   onClearMessages={clearMessages}

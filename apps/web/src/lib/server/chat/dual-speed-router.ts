@@ -101,3 +101,150 @@ export function routeDualSpeed(
     decisionUs: Number(process.hrtime.bigint() - t0) / 1000,
   }
 }
+
+// ═══════════════════════════════════════════════════════════════════
+// 对话预检（2026-11-08 简单问题快路径）
+// ═══════════════════════════════════════════════════════════════════
+// 问题根因：旧链路对所有请求无差别执行「外部联网检索 → MCP 工具发现 →
+// 能力目录装配 → 项目上下文 → 记忆召回」，其中最慢的两项（联网搜索 3-15s、
+// MCP 发现上限 3.5s）都在首个 SSE 帧之前同步执行。用户问「你好」也要等完整
+// 预处理 + 推理模型思考，体感极慢。
+//
+// 预检只做纯规则判定（0ms / 零 I/O），把请求分为：
+//   - simple：无工具、无检索、无挂载能力的日常问答 → 跳过联网/MCP/能力目录
+//   - task：需要技能/连接器/交付物 → 保留能力目录与工具注入
+//   - research：显式深度研究/搜索 → 保留慢道与检索
+// 宁可少检索不可乱检索：业务名词（报价/汇率/政策）本身不再触发联网，
+// 必须出现显式搜索动词或「时间词 + 时效话题」组合才检索。
+
+export interface ChatPreflightSignals {
+  /** 简单问答：跳过外部检索、MCP 发现与能力目录装配（仍保留项目上下文/记忆） */
+  simple: boolean
+  /** 需要外部联网检索（显式搜索意图 / URL / 时间敏感话题） */
+  needsWebSearch: boolean
+  /** 需要深度研究（显式模式或关键词） */
+  needsDeepResearch: boolean
+  /** 需要技能/连接器能力目录与工具注入 */
+  needsCapabilityCatalog: boolean
+  /** 需要 MCP Server 工具发现（未命中时只用缓存，不阻塞首帧） */
+  needsMcp: boolean
+  /** 需要记忆召回（始终 true，保持跨会话续接；保留字段便于后续按场景裁剪） */
+  needsMemory: boolean
+  /** 判定理由（写入结构化日志，便于回查为什么快/慢） */
+  reason: string
+}
+
+export interface ChatPreflightContext {
+  frontendPrimary?: string
+  agentId?: string
+  mountedSkillIds?: string[]
+  selectedConnectorIds?: string[]
+  hasImages?: boolean
+  liveBrowserSessionId?: string
+  projectId?: string
+}
+
+/** 显式搜索动词：只有用户明确要求「去查/搜索/上网」才触发联网 */
+const EXPLICIT_SEARCH_RE =
+  /搜索|搜一下|搜一搜|搜下|搜一次|帮我搜|查一下|帮我查|查查|查下|查一遍|查一次|再查|查找|检索|联网|上网|google|web\s*search|search\s+(for|the|online)|look\s*up|browse\s+the\s+web/i
+
+/** 时效话题（必须与时间词同现才检索，避免「报价」「汇率」单独触发） */
+const TIMELY_TOPIC_RE =
+  /新闻|消息|动态|行情|价格|报价|汇率|关税|运费|政策|法规|制裁|展会|发布|上市|财报|股价|天气|赛事|news|price|rate|tariff|market|stock|weather|release/i
+
+/** 显式时间词（与时效话题组合使用） */
+const TIME_WORD_RE =
+  /今天|今日|现在|当前|目前|实时|最新|近期|最近|刚刚|本周|本月|今年|本季度|today|now|current|latest|recent|real.?time|this\s+(week|month|quarter|year)/i
+
+/** 任务型意图：需要能力目录/工具（技能、连接器、交付物、代码等） */
+const TASK_INTENT_RE =
+  /帮我|请帮|生成|写一|写个|写封|撰写|做一|做个|创建|实现|开发|分析|对比|比较|总结|归纳|翻译|润色|改写|报价|方案|报告|计划|表格|PPT|幻灯片|HTML|网页|代码|脚本|技能|插件|连接器|发送|邮件|安装|卸载|调用|查询|统计|整理|研究|调研|爬取|抓取|监控|自动化/i
+
+/** MCP 显式意图（其余请求只用已缓存清单，不在首帧前现场发现） */
+const MCP_EXPLICIT_RE = /mcp|模型上下文协议|model\s+context\s+protocol|服务器工具/i
+
+/**
+ * 构建对话预检信号（纯函数，0ms，零 I/O）。
+ *
+ * @param userQuery 最后一条用户消息文本
+ * @param ctx 前端模式 / 挂载能力 / 多模态 / 项目等上下文信号
+ */
+export function buildChatPreflight(
+  userQuery: string,
+  ctx: ChatPreflightContext = {},
+): ChatPreflightSignals {
+  const query = (userQuery ?? "").trim()
+  const hasUrl = /https?:\/\/\S+/i.test(query)
+  const deepResearch =
+    ctx.frontendPrimary === "deep_research" ||
+    /深度研究|深入研究|全面调研|详细调研|调研一下|deep\s*research/i.test(query)
+  const searchMode = ctx.frontendPrimary === "search"
+  // 深度模式（L1 显式开启知识增强）：即使输入很短也不能走简单问答快路径，
+  // 否则会跳过能力目录/工具，与用户主动升档的预期不符。
+  const explicitDeepMode = ctx.frontendPrimary === "deep_mode"
+  const explicitSearch = EXPLICIT_SEARCH_RE.test(query)
+  const temporalTopic = TIMELY_TOPIC_RE.test(query) && TIME_WORD_RE.test(query)
+  // 深度研究本身就是「检索 + 综合」链路，needsWebSearch 必须为 true；
+  // 简化成 !deepResearch 会让埋点/审计误以为深研不检索。
+  const needsWebSearch =
+    deepResearch || searchMode || explicitSearch || hasUrl || temporalTopic
+
+  const hasMountedSkills = (ctx.mountedSkillIds?.length ?? 0) > 0
+  const hasSelectedConnectors = (ctx.selectedConnectorIds?.length ?? 0) > 0
+  const hasSlashCommand = /^\s*\/[a-zA-Z0-9_-]+/.test(query)
+  const hasAgent = Boolean(ctx.agentId)
+  const hasImages = Boolean(ctx.hasImages)
+  const hasBrowser = Boolean(ctx.liveBrowserSessionId)
+  const taskIntent = TASK_INTENT_RE.test(query)
+  const longQuery = query.length >= 120
+
+  const needsMcp = MCP_EXPLICIT_RE.test(query)
+
+  const needsCapabilityCatalog =
+    hasMountedSkills ||
+    hasSelectedConnectors ||
+    hasSlashCommand ||
+    hasAgent ||
+    hasImages ||
+    hasBrowser ||
+    taskIntent ||
+    deepResearch ||
+    explicitDeepMode
+
+  const simple =
+    !needsWebSearch &&
+    !deepResearch &&
+    !explicitDeepMode &&
+    !needsCapabilityCatalog &&
+    !needsMcp &&
+    !longQuery &&
+    query.length > 0
+
+  const reasonParts: string[] = []
+  if (deepResearch) reasonParts.push("深研模式")
+  else if (searchMode) reasonParts.push("搜索模式")
+  else if (explicitSearch) reasonParts.push("显式搜索动词")
+  else if (hasUrl) reasonParts.push("含URL")
+  else if (temporalTopic) reasonParts.push("时效话题+时间词")
+  if (needsCapabilityCatalog) {
+    if (hasMountedSkills) reasonParts.push("显式挂载技能")
+    else if (hasSelectedConnectors) reasonParts.push("选中连接器")
+    else if (hasSlashCommand) reasonParts.push("斜杠命令")
+    else if (hasAgent) reasonParts.push("指定智能体")
+    else if (hasImages) reasonParts.push("含图片")
+    else if (hasBrowser) reasonParts.push("动态浏览器")
+    else if (taskIntent) reasonParts.push("任务型意图")
+  }
+  if (needsMcp) reasonParts.push("显式MCP意图")
+  if (longQuery) reasonParts.push("长请求")
+
+  return {
+    simple,
+    needsWebSearch,
+    needsDeepResearch: deepResearch,
+    needsCapabilityCatalog,
+    needsMcp,
+    needsMemory: true,
+    reason: reasonParts.length > 0 ? reasonParts.join(" · ") : "日常问答（快路径）",
+  }
+}

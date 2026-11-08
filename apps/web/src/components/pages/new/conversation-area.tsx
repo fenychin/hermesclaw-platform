@@ -23,8 +23,11 @@ import {
   Info,
   Telescope,
   Brain,
+  AlertCircle,
+  Activity,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
+import { ThinkingBlock } from "@/components/common/thinking-block";
 import { ConversationProjectionRenderer } from "@/components/conversation/conversation-blocks-renderer";
 import { ChartRichContent, hasChartBlocks } from "@/components/pages/new/chart-block";
 import { DeliveryReportCard } from "@/components/pages/new/delivery-report-card";
@@ -54,7 +57,7 @@ import { isLegacyDeepResearchReport } from "@/lib/ppt-generation";
 import { DeepResearchLiveCard } from "./deep-research-live-card";
 // PR-2：把 message metadata 扁平化到 ExistingExecutionTrace（no-op when undefined）
 import { mapMessageToTrace } from "@/types/research-report-v2-ui";
-import type { Message } from "@/hooks/useChat";
+import type { Message, StreamStage } from "@/hooks/useChat";
 // HermesClaw V3 第 3 批：Answer Runtime UI 投影
 import type { ConversationRenderableMessage } from "@/types/answer-ui";
 import { AnswerMessageCard } from "@/components/conversation/answer/answer-message-card";
@@ -87,9 +90,12 @@ interface ExecutionTraceStep {
   id?: string;
   name?: string;
   label?: string;
+  type?: string;
   status?: string;
   detail?: string;
   output?: string;
+  /** 模型推理过程（流式期间由前端追加，持久化后可回放） */
+  reasoning?: string;
   dataSources?: TraceDataSource[];
 }
 
@@ -292,6 +298,12 @@ interface ConversationAreaProps {
    * 流式气泡渲染动态状态行（label+detail+耗时计时），让用户区分「装配中」与「卡死」。
    */
   streamPhase?: { label: string; detail?: string; at: number } | null;
+  /**
+   * 实时执行阶段时间线（2026-11-08 对话透明化）：由 SSE stage 帧驱动。
+   * 与 streamPhase 的分工：streamPhase 面向「终稿装配」长窗口，
+   * streamStages 面向「分析 → 工具 → 成文」全过程。二者可同时出现。
+   */
+  streamStages?: StreamStage[];
   /** 当前的推理追踪（如果正在流式输出中） */
   currentTrace?: unknown;
   /** 当前持久化对话 ID（用于创建项目时关联对话） */
@@ -409,6 +421,8 @@ function legacyMessageRowPropsEqual(prev: LegacyMessageRowProps, next: LegacyMes
     prev.message.content === next.message.content &&
     prev.message.timestamp === next.message.timestamp &&
     prev.message.trace === next.message.trace &&
+    // 思考过程参与渲染（ThinkingBlock），必须纳入浅比较，否则补发的 reasoning 不会重绘
+    prev.message.reasoning === next.message.reasoning &&
     prev.message.contentType === next.message.contentType &&
     prev.message.taskId === next.message.taskId &&
     prev.message.workflowRunId === next.message.workflowRunId &&
@@ -618,6 +632,57 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
               <span className="text-[10px] text-muted-foreground font-medium">{agentSenderName}</span>
             </div>
           )}
+          {/* 关键执行节点（2026-11-08）：完成态也常驻展示「调用了什么」，
+              避免用户必须展开「查看 AI 推理过程」才能知道 AI 做过哪些动作。 */}
+          {(() => {
+            const keySteps = (msgTrace?.steps ?? []).filter(
+              (s) =>
+                s.label &&
+                s.label !== "模型推理与生成" &&
+                s.type !== "model.route",
+            );
+            if (keySteps.length === 0) return null;
+            return (
+              <div
+                data-testid="ai-message-keysteps"
+                className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground"
+              >
+                <span className="shrink-0">执行节点</span>
+                {keySteps.slice(0, 6).map((s, idx) => (
+                  <span
+                    key={s.id || `${s.label}-${idx}`}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5",
+                      s.status === "error"
+                        ? "border-danger/30 bg-danger/10 text-danger"
+                        : "border-border/60 bg-muted/30 text-foreground/80",
+                    )}
+                  >
+                    {s.label}
+                  </span>
+                ))}
+                {keySteps.length > 6 && <span>+{keySteps.length - 6}</span>}
+              </div>
+            );
+          })()}
+
+          {/* 第〇层：思考过程回放（2026-11-08 推理透明化） */}
+          {/* 流式结束后不再丢弃 reasoning：完成消息与历史消息都能展开查看， */}
+          {/* 历史回放时从持久化 trace 的 llm.generate 步骤 reasoning 字段还原。 */}
+          {(() => {
+            const reasoning = extractMessageReasoning(msg);
+            if (!reasoning) return null;
+            return (
+              <div data-testid="ai-message-thinking">
+                <ThinkingBlock
+                  thinking={reasoning}
+                  isStreaming={false}
+                  storageKey={`msg-${msg.id}`}
+                />
+              </div>
+            );
+          })()}
+
           {/* 第一层：最终答案正文（默认展开，视觉权重最高） */}
           <div data-testid="ai-message-content" data-message-id={msg.id} className="relative">
             {msg.content ? (
@@ -850,6 +915,105 @@ function StreamingPhaseStatus({
 }
 
 /**
+ * 实时执行时间线（2026-11-08 对话透明化）：
+ * 对齐 Claude Code / Codex / ZCode 的「可见执行过程」——用户看到的不再只是一个转圈，
+ * 而是「确定策略 → 分析问题 → 加载技能 → 调用工具 → 生成答复」的逐节点进展与关键结论。
+ *
+ * 设计约束：
+ * - 只展示内核主动下发的真实阶段（stage 帧），不伪造进度；
+ * - 运行中节点显示旋转 + 秒级计时，完成节点显示耗时与结论摘要；
+ * - 默认常驻（不折叠），让「黑箱」在首 token 之前就消失。
+ */
+function ChatStageTimeline({ stages }: { stages: StreamStage[] }) {
+  const hasRunning = stages.some((s) => s.status === "running");
+  const [now, setNow] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (!hasRunning) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [hasRunning]);
+
+  if (stages.length === 0) return null;
+
+  return (
+    <div
+      data-testid="chat-stage-timeline"
+      className="rounded-lg border border-border/60 bg-muted/15 px-3 py-2 text-xs"
+    >
+      <div className="mb-1.5 flex items-center gap-1.5 text-muted-foreground">
+        <Activity className="size-3" aria-hidden="true" />
+        <span className="font-medium">执行过程</span>
+        <span className="ml-auto tabular-nums">
+          {stages.filter((s) => s.status === "passed").length}/{stages.length}
+        </span>
+      </div>
+      <ol className="space-y-1">
+        {stages.map((stage) => {
+          const elapsed =
+            stage.durationMs != null
+              ? Math.max(1, Math.round(stage.durationMs / 1000))
+              : stage.status === "running"
+                ? Math.max(0, Math.round((now - stage.at) / 1000))
+                : null;
+          return (
+            <li
+              key={stage.id}
+              data-testid="chat-stage-row"
+              data-status={stage.status}
+              className="flex items-start gap-2 min-w-0"
+            >
+              <span className="mt-0.5 shrink-0">
+                {stage.status === "running" ? (
+                  <Loader2 className="size-3 text-info animate-spin" aria-label="进行中" />
+                ) : stage.status === "error" ? (
+                  <AlertCircle className="size-3 text-danger" aria-label="失败" />
+                ) : (
+                  <CheckCircle2 className="size-3 text-success" aria-label="完成" />
+                )}
+              </span>
+              <span
+                className={cn(
+                  "shrink-0 font-medium",
+                  stage.status === "error" ? "text-danger" : "text-foreground/85",
+                )}
+              >
+                {stage.label}
+              </span>
+              {stage.detail ? (
+                <span className="min-w-0 truncate text-muted-foreground" title={stage.detail}>
+                  · {stage.detail}
+                </span>
+              ) : null}
+              {elapsed != null && (
+                <span className="ml-auto shrink-0 tabular-nums text-[10px] text-muted-foreground/70">
+                  {elapsed}s
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/**
+ * 从已完成消息中回放思考过程：
+ * - 新消息：msg.reasoning（流式结束前累积）
+ * - 历史消息：持久化 trace 的 llm.generate 步骤 reasoning 字段
+ */
+function extractMessageReasoning(msg: Message): string {
+  if (msg.reasoning && msg.reasoning.trim()) return msg.reasoning;
+  const trace = msg.trace as ExecutionTrace | undefined;
+  if (!trace?.steps?.length) return "";
+  const llmSteps = trace.steps.filter((s) => s.type === "llm.generate" || s.reasoning);
+  return llmSteps
+    .map((s) => s.reasoning || "")
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/**
  * 对话区域组件
  * —— 展示用户与 AI 的对话气泡，支持流式输出光标动画，
  *    对话结束后提供沉淀/创建项目/清空操作栏。
@@ -861,6 +1025,7 @@ export function ConversationArea({
   streamingContent,
   streamingReasoning,
   streamPhase,
+  streamStages,
   currentTrace,
   conversationId,
   onClearMessages,
@@ -1443,13 +1608,28 @@ export function ConversationArea({
                   />
                 ) : null}
 
+                {/* 第〇·五层：实时执行时间线（2026-11-08 对话透明化） */}
+                {/* 内核 stage 帧驱动：确定策略 → 分析问题 → 工具节点 → 生成答复。 */}
+                {/* 关键修复：时间线在首 token 之前就渲染，用户不再只看到无内容的转圈。 */}
+                {streamStages && streamStages.length > 0 ? (
+                  <ChatStageTimeline stages={streamStages} />
+                ) : null}
+
                 {/* 第一层：流式答案正文（正文流式输出模式） */}
                 {/* 使用 MarkdownRenderer 实时渲染，避免流结束后整版突现造成视觉冲击 */}
                 {/* 渲染管线：stripInternalReasoningHeaders 内容安全 → Streamdown 流式渲染 */}
                 {/* Streamdown 内置 remend 处理未闭合语法，无需自研格式猜测 */}
-                {streamingContent ? (
+                {/* 2026-11-08 修复：reasoning 先于正文到达时也必须渲染 ThinkingBlock
+                    （旧实现只在 streamingContent 非空时挂载 MarkdownRenderer，
+                    导致推理模型的思考过程被完全隐藏，用户只看到「正在思考…」） */}
+                {streamingContent || streamingReasoning ? (
                   <div data-testid="streaming-content" className="relative">
                     <MarkdownRenderer content={streamingContent} isStreaming={true} reasoning={streamingReasoning} />
+                    {!streamingContent && streamingReasoning ? (
+                      <p className="mt-1 text-xs text-muted-foreground/80 animate-pulse">
+                        思考进行中，结论即将开始输出…
+                      </p>
+                    ) : null}
                     {/* 光标已内联化：由 StreamdownRenderer 尾段 .streaming-tail 的
                         CSS ::after 伪元素渲染，随文本增长自然移动，不再有外置
                         span 随 markdown DOM 重建产生的行高跳动 */}
@@ -1460,7 +1640,7 @@ export function ConversationArea({
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-info opacity-75" aria-hidden="true" />
                       <Sparkles className="relative h-4 w-4 text-info" aria-hidden="true" />
                     </span>
-                    <span>ORIX 正在思考…</span>
+                    <span>{streamStages?.length ? "正在准备思考过程…" : "ORIX 正在思考…"}</span>
                     {streamPhase ? <span className="text-xs text-info/80">{streamPhase.label}</span> : null}
                   </div>
                 )}

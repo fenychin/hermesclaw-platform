@@ -100,12 +100,37 @@ export interface Trace {
   steps?: TraceStep[];
 }
 
+/**
+ * 流式执行阶段（2026-11-08 对话透明化）
+ *
+ * 由内核 SSE {type:"stage"} 帧驱动：模型路由 → 分析 → 工具节点 → 成文。
+ * 与 trace 的关系：stage 是「面向用户的一句话进度」，trace 是结构化步骤；
+ * 二者并行下发，UI 用 stage 渲染实时时间线，用 trace 渲染可展开的节点详情。
+ */
+export interface StreamStage {
+  /** 稳定 ID（工具节点使用 stepId，其余使用 stage 名） */
+  id: string;
+  stage: string;
+  label: string;
+  detail?: string;
+  status: "running" | "passed" | "error";
+  /** 本地接收时间（用于计时，不依赖服务端时钟） */
+  at: number;
+  durationMs?: number;
+}
+
 export interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
   trace?: unknown; // To store the reasoning trace object directly for display
+  /**
+   * 本轮思考过程（reasoning_content 累积）。
+   * 流式结束后不再丢弃——完成消息与历史回放都能通过 ThinkingBlock 查看，
+   * 保证「推理透明化」不随流结束而消失。
+   */
+  reasoning?: string;
   /** 内容类型标记：由后端 SSE { type: "contentType" } 事件显式打标，前端只读取不做猜测 */
   contentType?: MessageContentType;
   /**
@@ -186,6 +211,12 @@ export function useChat(options?: {
    * UI 需要它区分「装配中」与「卡死」。null = 无装配阶段（普通对话或未开始）。
    */
   const [streamPhase, setStreamPhase] = useState<{ label: string; detail?: string; at: number } | null>(null);
+  /**
+   * 实时执行阶段时间线（2026-11-08）：内核 stage 帧驱动。
+   * 用户在等待首个正文 token 时即可看到「分析问题 → 加载技能 → 生成答复」，
+   * 而不是只有一个无内容的转圈。
+   */
+  const [streamStages, setStreamStages] = useState<StreamStage[]>([]);
   const [currentTrace, setCurrentTrace] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -274,6 +305,7 @@ export function useChat(options?: {
     setStreamingContent("");
     setStreamingReasoning("");
     setStreamPhase(null);
+    setStreamStages([]);
   }, []);
 
   // PERF: 同理，用 ref 持有 isStreaming 避免 sendMessage 在流式开始/结束时重建
@@ -476,6 +508,18 @@ export function useChat(options?: {
       setMessages((prev) => [...prev, userMessage]);
       setIsStreaming(true);
       clearStreamingState();
+      // 本地占位阶段（2026-11-08）：请求发出到服务端首个 stage 帧之间，
+      // 用户至少能看到「正在准备上下文」这条真实状态，而不是空转圈。
+      // 服务端阶段到达后由 stage 处理器移除该占位（id 前缀 stage:local-）。
+      setStreamStages([
+        {
+          id: "stage:local-prepare",
+          stage: "prepare",
+          label: "正在准备上下文",
+          status: "running",
+          at: Date.now(),
+        },
+      ]);
       setError(null);
       // P1-7：每次新对话开始时重置 deniedResources
       setDeniedResources(null);
@@ -729,14 +773,25 @@ export function useChat(options?: {
               scheduleStreamingFlush();
               const currentTraceObj = traceObj as Trace;
               if (currentTraceObj?.steps && currentTraceObj.steps.length > 0) {
-                // 结构共享替代 JSON 深拷贝：reasoning 只追加到最后一步，
+                // 结构共享替代 JSON 深拷贝：reasoning 只追加到「模型推理」步骤，
                 // 其余 steps/字段直接复用原引用（不可变更新，每帧 O(1) 而非 O(n)）。
-                // 新对象引用足以触发 React 渲染。
-                const lastStep = currentTraceObj.steps[currentTraceObj.steps.length - 1];
-                const newLastStep = { ...lastStep, reasoning: (lastStep.reasoning || "") + parsed.reasoning };
+                // 不能简单取最后一步：工具节点会在流式过程中追加到 steps 末尾，
+                // 若追加到工具节点，思考过程会被错误归因（2026-11-08 透明化修复）。
+                const steps = currentTraceObj.steps;
+                const targetIndex = (() => {
+                  for (let i = steps.length - 1; i >= 0; i -= 1) {
+                    if (steps[i].type === "llm.generate") return i;
+                  }
+                  return steps.length - 1;
+                })();
+                const targetStep = steps[targetIndex];
+                const newTargetStep = {
+                  ...targetStep,
+                  reasoning: (targetStep.reasoning || "") + parsed.reasoning,
+                };
                 const newTrace: Trace = {
                   ...currentTraceObj,
-                  steps: [...currentTraceObj.steps.slice(0, -1), newLastStep],
+                  steps: steps.map((s, i) => (i === targetIndex ? newTargetStep : s)),
                 };
                 traceObj = newTrace;
                 // 节流 setCurrentTrace：用 RAF 合并同一帧内的多次更新，避免密集 reasoning 事件
@@ -751,14 +806,24 @@ export function useChat(options?: {
               const newTrace = parsed.trace as Trace;
               const currentTraceObj = traceObj as Trace | undefined;
               if (currentTraceObj?.steps && newTrace.steps) {
+                // 按 id 精确匹配（2026-11-08）：工具节点会与主推理步骤同 type，
+                // 旧逻辑 `id || type` 会把 reasoning 错挂到工具步骤上。
                 newTrace.steps.forEach((newStep) => {
-                  const oldStep = currentTraceObj.steps!.find(
-                    (s) => s.id === newStep.id || s.type === newStep.type,
-                  );
-                  if (oldStep && oldStep.reasoning && !newStep.reasoning) {
+                  if (!newStep.id) return;
+                  const oldStep = currentTraceObj.steps!.find((s) => s.id === newStep.id);
+                  if (oldStep?.reasoning && !newStep.reasoning) {
                     newStep.reasoning = oldStep.reasoning;
                   }
                 });
+                // 服务端终稿 trace 的 llm.generate 步骤不含 reasoning（仅前端累积），
+                // 按 type 兜底把思考过程带过去，避免流结束时思考过程丢失。
+                const prevLlm = currentTraceObj.steps.find(
+                  (s) => s.type === "llm.generate" && s.reasoning,
+                );
+                const nextLlm = newTrace.steps.find((s) => s.type === "llm.generate");
+                if (prevLlm?.reasoning && nextLlm && !nextLlm.reasoning) {
+                  nextLlm.reasoning = prevLlm.reasoning;
+                }
               }
               traceObj = newTrace;
               // 节流：trace 事件通常较低频，但仍走节流路径保持一致性
@@ -779,6 +844,65 @@ export function useChat(options?: {
               // 直接 setState（阶段帧低频，无需节流）。
               const p = parsed as { label: string; detail?: string };
               setStreamPhase({ label: p.label, detail: typeof p.detail === "string" ? p.detail : undefined, at: Date.now() });
+            } else if (
+              parsed.type === "stage" &&
+              typeof (parsed as { label?: unknown }).label === "string"
+            ) {
+              // 执行阶段帧（2026-11-08 对话透明化）：内核逐节点下发
+              // 「确定策略 → 分析问题 → 工具节点 → 生成答复」，前端渲染实时时间线。
+              // 阶段帧低频（每轮 <10 帧），无需节流。
+              const p = parsed as {
+                stage?: string;
+                label: string;
+                detail?: unknown;
+                status?: unknown;
+                stepId?: unknown;
+                at?: unknown;
+                durationMs?: unknown;
+              };
+              const status: StreamStage["status"] =
+                p.status === "passed" || p.status === "error" ? p.status : "running";
+              const id =
+                typeof p.stepId === "string" && p.stepId
+                  ? p.stepId
+                  : `stage:${typeof p.stage === "string" ? p.stage : p.label}`;
+              const incoming: StreamStage = {
+                id,
+                stage: typeof p.stage === "string" ? p.stage : "stage",
+                label: p.label,
+                detail: typeof p.detail === "string" ? p.detail : undefined,
+                status,
+                at: Date.now(),
+                durationMs:
+                  typeof p.durationMs === "number" && Number.isFinite(p.durationMs)
+                    ? p.durationMs
+                    : undefined,
+              };
+              setStreamStages((prev) => {
+                // 服务端首个阶段到达：把本地占位收口为「上下文已准备 · Xs」，
+                // 让用户看到预处理耗时，而不是凭空消失。
+                const base =
+                  id.startsWith("stage:local-")
+                    ? prev
+                    : prev.map((s) =>
+                        s.id.startsWith("stage:local-") && s.status === "running"
+                          ? {
+                              ...s,
+                              label: "上下文已准备",
+                              status: "passed" as const,
+                              durationMs: Date.now() - s.at,
+                            }
+                          : s,
+                      );
+                const idx = base.findIndex((s) => s.id === id);
+                if (idx >= 0) {
+                  const next = [...base];
+                  // 保留首次到达时间：同一步骤从 running → passed 时用于计时
+                  next[idx] = { ...next[idx], ...incoming, at: next[idx].at };
+                  return next;
+                }
+                return [...base, incoming].slice(-40);
+              });
             } else if (parsed.type === "content" && typeof parsed.text === "string") {
               // 终稿内容替换帧（2026-11-04）：服务端对流式累积全文做加工后下发终稿
               // （如 PPT slides-only 输出拼接 guizang 模板成完整 HTML）。
@@ -1202,6 +1326,9 @@ export function useChat(options?: {
           content: fullContent,
           timestamp: new Date(),
           trace: traceObj,
+          // 思考过程随消息保留（2026-11-08）：流结束后用户仍能展开查看，
+          // 历史消息则从持久化 trace 的 reasoning 字段回放。
+          reasoning: reasoningAccumulator || undefined,
           contentType: contentTypeRef.current,
           // P0-M11: 将任务/工作流/trace 关联透传到消息级，让回放时面板可拉到真实数据
           taskId: taskId ?? null,
@@ -1234,6 +1361,7 @@ export function useChat(options?: {
             content: fullContent,
             timestamp: new Date(),
             trace: traceObj,
+            reasoning: reasoningAccumulator || undefined,
             contentType: contentTypeRef.current,
             taskId: taskId ?? null,
             workflowRunId: workflowRunId ?? null,
@@ -1674,6 +1802,8 @@ export function useChat(options?: {
      * （label + detail + 耗时），让用户区分「装配中」与「卡死」。null = 无装配阶段。
      */
     streamPhase,
+    /** 实时执行阶段时间线（stage 帧驱动），供流式气泡渲染「分析/工具/成文」进度 */
+    streamStages,
     error,
     sendMessage,
     stopStreaming,

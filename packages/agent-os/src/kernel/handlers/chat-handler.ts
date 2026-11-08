@@ -192,7 +192,15 @@ export interface ChatHandlerDeps {
   ) => any;
 
   /** 完成 trace 步骤 */
-  completeTraceStep: (step: any, update: { status: string }) => void;
+  completeTraceStep: (
+    step: any,
+    update: {
+      status: string;
+      /** 脱敏后的输出摘要（关键节点结论），随 trace 帧下发展示给用户 */
+      outputs?: Record<string, unknown>;
+      durationMs?: number;
+    },
+  ) => void;
 
   /** SSE 帧头（"data: [DONE]\n\n"） */
   readonly SSE_DONE: string;
@@ -597,6 +605,17 @@ export interface ChatInput {
     cannotDo: string[];
     role?: string;
   };
+
+  /**
+   * 关闭工具注入（2026-11-08 简单问答快路径）。
+   *
+   * 由 route 侧预检（buildChatPreflight.simple）传入：简单问答不注入任何工具
+   * （技能/连接器/MCP/插件/子代理/浏览器），system prompt 与 tools 定义同步缩减，
+   * 显著降低推理模型 TTFT，同时避免闲聊被误判成工具任务。
+   *
+   * 已挂载技能/斜杠命令/任务型意图/含图/浏览器会话一律为 false（不关闭）。
+   */
+  disableTools?: boolean;
 }
 
 // ==============================
@@ -1111,11 +1130,79 @@ const TOOL_MESSAGE_TRUNCATED_PLACEHOLDER = "[工具结果已截断以控制上�
  *  上限，长思维链会放大 SSE 带宽与前端渲染压力，故按消息累计封顶（reasoning 不持久化，
  *  仅流式转发，见 answer-stream.ts 契约注释） */
 const MAX_REASONING_TOTAL_CHARS = 64_000;
+/** 写入权威 ReasoningTrace 的思考过程上限（2026-11-08 透明化）。
+ *  流式转发仍可到 64k；入库只留 20k，避免单条消息的 trace JSON 过度膨胀，
+ *  同时保证「刷新/换设备/后台断线」后仍能看到足够的思考过程。 */
+const MAX_REASONING_PERSIST_CHARS = 20_000;
 /** 触顶后追加的一次性占位提示（前端 reasoning panel 可见，明确告知后续被省略） */
 const REASONING_CAPPED_PLACEHOLDER = "[思考过程过长，已达单条消息上限，后续内容已省略]";
 
+// ═══════════════════════════════════════════════════════════════════
+// 阶段帧 / 工具节点可视化（2026-11-08 对话透明化）
+// ═══════════════════════════════════════════════════════════════════
+// 用户反馈「对话框只看见转圈，没有思考过程与关键节点结论」。根因之一是
+// kernel 只在流开始/结束各推一次 trace，工具执行期间没有任何可见帧。
+// 这里补两类帧：
+//   {type:"stage", stage, label, status, detail?}  阶段时间线（准备/思考/工具/成文）
+//   {type:"trace", trace}                          每个工具节点开始/结束各推一次
+// 阶段帧低频（每轮 <10 帧），不参与文本合并，前端直接 setState 即可。
+
+/** 工具调用节点的展示元数据（label 面向用户，不暴露内部实现细节） */
+interface ToolStepMeta {
+  type: string;
+  label: string;
+  detail?: string;
+}
+
+function clipStageText(text: string, max = 180): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  return normalized.length > max ? `${normalized.slice(0, max - 1)}…` : normalized;
+}
+
 /**
- * 收敛 role:"tool" 消息的累计长度：当已有工具结果总量 + 即将追加的新结果长度
+ * 从工具原始返回中提炼「关键节点结论」：
+ * 优先取 message/error/result 等语义字段，其次截断原文。
+ * 只用于展示层（trace.outputs.summary），不改变回传给 LLM 的工具结果。
+ */
+/** 工具返回是否显式失败（JSON {ok:false}）：用于把步骤标红，而不是绿勾配「失败」。 */
+function isToolResultFailure(raw: unknown): boolean {
+  if (typeof raw !== "string") return false;
+  try {
+    const parsed = JSON.parse(raw) as { ok?: unknown };
+    return parsed.ok === false;
+  } catch {
+    return false;
+  }
+}
+
+function summarizeToolResult(raw: unknown): string {
+  const text = typeof raw === "string" ? raw : JSON.stringify(raw ?? "");
+  if (!text || !text.trim()) return "已完成（无返回内容）";
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    const parts: string[] = [];
+    if (parsed.ok === true) parts.push("成功");
+    if (parsed.ok === false) parts.push("失败");
+    for (const key of ["message", "error", "result", "summary", "textSummary", "text"]) {
+      const value = parsed[key];
+      if (typeof value === "string" && value.trim()) {
+        parts.push(value);
+        break;
+      }
+    }
+    if (parts.length === 0) {
+      if (Array.isArray(parsed.tools)) parts.push(`${parsed.tools.length} 个工具`);
+      else if (Array.isArray(parsed.plugins)) parts.push(`${parsed.plugins.length} 个插件`);
+      else if (Array.isArray(parsed.items)) parts.push(`${parsed.items.length} 条结果`);
+      else parts.push(text);
+    }
+    return clipStageText(parts.join(" · "));
+  } catch {
+    return clipStageText(text);
+  }
+}
+
+/** 收敛 role:"tool" 消息的累计长度：当已有工具结果总量 + 即将追加的新结果长度
  * 超过 MAX_TOOL_MESSAGES_TOTAL_CHARS 时，从最旧的工具消息开始替换为占位文本
  * （保留最近结果完整，LLM 仍可基于最新页面信息继续推理），防 30 轮工具循环
  * 中上下文无界增长推高 token 成本与延迟。
@@ -1979,6 +2066,44 @@ export async function executeChatStream(
   // 推送初始 trace
   enqueue(`data: ${JSON.stringify({ type: "trace", trace })}\n\n`);
 
+  // ── 阶段帧（2026-11-08 对话透明化）────────────────────────────────
+  // 前端据此渲染实时执行时间线：模型路由 → 思考 → 工具节点 → 成文。
+  // 任一帧发送失败都不阻断生成（客户端可能已断开）。
+  const emitStage = (
+    stage: string,
+    label: string,
+    status: "running" | "passed" | "error" = "running",
+    extra: Record<string, unknown> = {},
+  ): void => {
+    try {
+      enqueue(
+        `data: ${JSON.stringify({
+          type: "stage",
+          stage,
+          label,
+          status,
+          at: new Date().toISOString(),
+          ...extra,
+        })}\n\n`,
+      );
+    } catch {
+      /* 客户端已断开：阶段帧失败不影响生成 */
+    }
+  };
+  const emitTrace = (): void => {
+    try {
+      enqueue(`data: ${JSON.stringify({ type: "trace", trace })}\n\n`);
+    } catch {
+      /* 客户端已断开：忽略 */
+    }
+  };
+
+  emitStage("route", "已确定处理策略", "passed", {
+    detail: `${routing.provider} · ${routing.model}`,
+    durationMs: Date.now() - start,
+  });
+  emitStage("thinking", "正在分析问题", "running");
+
   // 发射 metadata 事件（G3 修复：将自动生成的真实 ID 广播回前端以建立闭环数据链）
   const rTaskId = (input as any).taskId;
   const rWorkflowRunId = (input as any).workflowRunId;
@@ -2008,6 +2133,13 @@ export async function executeChatStream(
     const forwarded = text.slice(0, remaining);
     if (forwarded) {
       reasoningTotalChars += forwarded.length;
+      // 同步写入权威 trace（2026-11-08）：客户端断开/后台续跑时，
+      // 服务端 saveReasoningTrace 仍能持久化思考过程，历史回放不丢。
+      const persisted = typeof genStep?.reasoning === "string" ? genStep.reasoning : "";
+      const persistRoom = Math.max(MAX_REASONING_PERSIST_CHARS - persisted.length, 0);
+      if (persistRoom > 0 && genStep) {
+        genStep.reasoning = persisted + forwarded.slice(0, persistRoom);
+      }
       enqueue(`data: ${JSON.stringify({ reasoning: forwarded })}\n\n`);
     }
     if (forwarded.length < text.length) {
@@ -2019,29 +2151,53 @@ export async function executeChatStream(
     }
   };
 
+  // 思考/成文阶段切换（只发一次，工具循环多轮不会重复刷屏）
+  let thinkingStageClosed = false;
+  let answerStageOpened = false;
+  const markAnswerStageStart = (): void => {
+    if (!thinkingStageClosed) {
+      thinkingStageClosed = true;
+      emitStage("thinking", "分析完成", "passed", {
+        durationMs: Date.now() - start,
+        detail: reasoningTotalChars > 0 ? `已输出 ${reasoningTotalChars} 字思考过程` : undefined,
+      });
+    }
+    if (!answerStageOpened) {
+      answerStageOpened = true;
+      emitStage("answer", "正在生成答复", "running");
+    }
+  };
+
   // ─── Phase 5.7：LLM 工具调用闭环（动态浏览器 + 外部技能安装） ───
+  // 2026-11-08 简单问答快路径：disableTools=true 时全部工具关闭。
+  // 目的：闲聊/常识问答不支付工具定义与能力协议提示词的 token 成本，
+  // 也避免模型把「你好」误判成需要调用技能/浏览器的任务。
+  const toolsDisabled = input.disableTools === true;
   // 浏览器工具：sessionId + invokeBrowserTool 同时存在时启用
-  const enableBrowserTools = Boolean(
+  const enableBrowserTools = !toolsDisabled && Boolean(
     input.liveBrowserSessionId && deps.invokeBrowserTool,
   );
   // 外部技能安装工具：注入 invokePluginTool 即启用（不依赖浏览器会话）
-  const enablePluginTools = Boolean(deps.invokePluginTool);
+  const enablePluginTools = !toolsDisabled && Boolean(deps.invokePluginTool);
   // MCP 工具：invokeMcpTool + 非空 manifest 同时存在时启用（2026-10-12 MCP 执行面立项）
   const mcpManifest = (input.mcpToolsManifest ?? []).filter(
     (m) => m.tools.length > 0,
   );
-  const enableMcpTools = Boolean(deps.invokeMcpTool) && mcpManifest.length > 0;
+  const enableMcpTools =
+    !toolsDisabled && Boolean(deps.invokeMcpTool) && mcpManifest.length > 0;
   // 技能/插件能力目录：loadSkill + 非空技能清单同时存在时启用（2026-10-30 能力调用闭环）
   const capabilitySkills = input.capabilityCatalog?.skills ?? [];
   const capabilityConnectors = input.capabilityCatalog?.connectors ?? [];
-  const enableSkillTool = Boolean(deps.loadSkill) && capabilitySkills.length > 0;
+  const enableSkillTool =
+    !toolsDisabled && Boolean(deps.loadSkill) && capabilitySkills.length > 0;
   // 连接器工具仅在存在「可执行动作」时注入；仅有连接器但无执行通道时不注入空工具
   const hasExecutableConnector = capabilityConnectors.some(
     (c) => (c.actions?.length ?? 0) > 0,
   );
-  const enableConnectorTool = Boolean(deps.invokeConnector) && hasExecutableConnector;
+  const enableConnectorTool =
+    !toolsDisabled && Boolean(deps.invokeConnector) && hasExecutableConnector;
   // 子代理工具：注入 runSubagent 即启用（2026-11-02 隔离执行，code-review 两轴评审依赖）
-  const enableSubagentTool = Boolean(deps.runSubagent);
+  const enableSubagentTool = !toolsDisabled && Boolean(deps.runSubagent);
   // 任一工具启用即进入工具循环
   const enableAnyTools =
     enableBrowserTools ||
@@ -2064,8 +2220,16 @@ export async function executeChatStream(
     { skills: capabilitySkills, connectors: capabilityConnectors },
     { enableSkillTool, enableConnectorTool },
   );
+  // 简单问答模式（2026-11-08）：与 disableTools 同源。目的不是降低质量，
+  // 而是抑制推理模型对「你好 / 什么是 X」这类问题展开与问题无关的长篇思考，
+  // 把首 token 时间压回用户可接受范围。任务型请求不受影响。
+  const SIMPLE_ANSWER_INSTRUCTION = toolsDisabled
+    ? "\n\n【简单问答模式】本轮不需要工具或外部检索：请直接回答，先给结论，再给必要的最少依据；避免与问题无关的背景铺陈和长篇自我推演。"
+    : "";
+
   const effectiveSystem =
     fullSystemWithAgent +
+    SIMPLE_ANSWER_INSTRUCTION +
     (shouldInjectHtmlGenerationPrompt(input) ? HTML_GENERATION_SYSTEM_PROMPT : "") +
     (enableBrowserTools ? BROWSER_TOOLS_SYSTEM_PROMPT : "") +
     (enablePluginTools
@@ -2147,6 +2311,7 @@ export async function executeChatStream(
                 }
               }
 
+              markAnswerStageStart();
               fullContent += text;
               enqueue(`data: ${JSON.stringify({ text })}\n\n`);
             }
@@ -2243,6 +2408,50 @@ export async function executeChatStream(
         // 子代理工具（Agent）按工具名识别：未注入执行器时返回 TOOL_DISABLED，
         // 同样不得落入浏览器工具兜底（避免把 Agent 调用误当成页面操作）。
         const isSubagentTool = SUBAGENT_TOOL_NAMES.has(tc.name);
+
+        // ── 工具节点可视化（2026-11-08）：把每个工具调用作为 trace 步骤下发 ──
+        // 用户需要看到「AI 在查什么、调用了什么、拿到了什么结论」，而不只是一个转圈。
+        const toolMeta: ToolStepMeta = isSkillTool
+          ? {
+              type: "skill.select",
+              label: `加载技能：${String(tc.arguments.skillId ?? "未知技能")}`,
+            }
+          : isConnectorTool
+            ? {
+                type: "connector.call",
+                label: `调用连接器：${String(tc.arguments.connectorId ?? "未知连接器")}${
+                  tc.arguments.action ? ` · ${String(tc.arguments.action)}` : ""
+                }`,
+              }
+            : isPluginTool
+              ? { type: "workflow.plan", label: `插件操作：${tc.name}` }
+              : isMcpTool
+                ? {
+                    type: "connector.call",
+                    label: `MCP 工具：${mcpTarget!.server}/${mcpTarget!.toolName}`,
+                  }
+                : isSubagentTool
+                  ? {
+                      type: "llm.generate",
+                      label: `子代理：${
+                        typeof tc.arguments.description === "string" && tc.arguments.description
+                          ? clipStageText(String(tc.arguments.description), 40)
+                          : "独立分析"
+                      }`,
+                    }
+                  : { type: "connector.call", label: `网页操作：${tc.name}` };
+        const toolStartedAt = Date.now();
+        const toolStep = deps.addTraceStep(trace, {
+          type: toolMeta.type,
+          label: toolMeta.label,
+          status: "running",
+        });
+        emitStage("tool", toolMeta.label, "running", {
+          stepId: toolStep?.id ?? tc.id,
+          detail: toolMeta.detail,
+        });
+        emitTrace();
+
         // Phase 5.8：推送 browser_tool_start 帧（前端据此开启呼吸边框）— 仅浏览器工具
         if (!isCapabilityTool && !isPluginTool && !isMcpTool && !isSubagentTool) {
           enqueue(`data: ${JSON.stringify({
@@ -2314,6 +2523,26 @@ export async function executeChatStream(
                       toolName: tc.name,
                       args: tc.arguments,
                     });
+
+          // 关键节点结论：技能只暴露加载体量（正文过长且已在 prompt 中），
+          // 其余工具抽取语义字段后截断展示。
+          const toolSummary = isSkillTool
+            ? `已加载技能说明（${result.length} 字）`
+            : summarizeToolResult(result);
+          const toolFailed = !isSkillTool && isToolResultFailure(result);
+          if (toolStep) {
+            deps.completeTraceStep(toolStep, {
+              status: toolFailed ? "error" : "passed",
+              outputs: { summary: toolSummary },
+            });
+          }
+          emitStage("tool", toolMeta.label, toolFailed ? "error" : "passed", {
+            stepId: toolStep?.id ?? tc.id,
+            detail: toolSummary,
+            durationMs: Date.now() - toolStartedAt,
+          });
+          emitTrace();
+
           // 工具结果长度上限（2026-09-01 上下文治理）：30 轮循环 × 多工具，
           // loopMessages 中的 role:"tool" 消息无上限增长。超过总预算时把最旧的工具
           // 结果替换为截断占位（保留最新结果完整），防上下文无界膨胀推高 token 成本。
@@ -2334,6 +2563,19 @@ export async function executeChatStream(
         } catch (toolErr) {
           // 工具执行失败 → 追加错误结果，让 LLM 知道并降级回答
           const errMsg = toolErr instanceof Error ? toolErr.message : String(toolErr);
+          const toolErrorSummary = clipStageText(errMsg);
+          if (toolStep) {
+            deps.completeTraceStep(toolStep, {
+              status: "error",
+              outputs: { summary: toolErrorSummary },
+            });
+          }
+          emitStage("tool", toolMeta.label, "error", {
+            stepId: toolStep?.id ?? tc.id,
+            detail: toolErrorSummary,
+            durationMs: Date.now() - toolStartedAt,
+          });
+          emitTrace();
           loopMessages.push({
             role: "tool",
             content: JSON.stringify({ ok: false, error: errMsg }),
@@ -2384,6 +2626,7 @@ export async function executeChatStream(
                 return;
               }
             }
+            markAnswerStageStart();
             fullContent += text;
             enqueue(`data: ${JSON.stringify({ text })}\n\n`);
           }
@@ -2436,6 +2679,11 @@ export async function executeChatStream(
 
     deps.completeTraceStep(genStep, { status: "passed" });
     enqueue(`data: ${JSON.stringify({ type: "trace", trace })}\n\n`);
+    markAnswerStageStart();
+    emitStage("answer", "答复已完成", "passed", {
+      durationMs: Date.now() - start,
+      detail: `${fullContent.length} 字`,
+    });
 
     // 内容类型检测：流结束后判定是否为"交付报告"，
     // 若是则推送 contentType 事件让前端切换到 delivery-report-card 渲染
