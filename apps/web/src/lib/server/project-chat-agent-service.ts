@@ -298,7 +298,7 @@ export async function runProjectAgentReply(target: AgentReplyTarget): Promise<Pr
       },
       "",
     ),
-    guarded("projectBrief", () => buildProjectBrief(projectId, workspaceId), ""),
+    guarded("projectBrief", () => buildProjectBrief(projectId, workspaceId, conversationId), ""),
   ])
   const industryPrompt =
     loadIndustryPrompt(personaPackId ?? ROOM_FALLBACK_PROMPT_PACK, ROOM_PROMPT_KEY) ?? ""
@@ -425,8 +425,18 @@ export async function runProjectAgentReply(target: AgentReplyTarget): Promise<Pr
 // 内部工具
 // ============================================================
 
-/** 项目上下文简报（指令 + 文件 + 技能 + 链接 + 进行中任务；比讨论引擎版更紧凑的群聊适配） */
-async function buildProjectBrief(projectId: string, workspaceId: string): Promise<string> {
+/**
+ * 项目上下文简报（指令 + 文件 + 技能 + 链接 + 进行中任务 + 历史对话摘要；
+ * 比讨论引擎版更紧凑的群聊适配）。
+ *
+ * 2026-11-07：补【项目历史对话摘要】——飞书/Web 进入项目后，Agent 能看到该项目
+ * 其它会话最近讨论过什么，回答"之前讨论/历史/进展"类问题不再只依赖当前会话。
+ */
+async function buildProjectBrief(
+  projectId: string,
+  workspaceId: string,
+  currentConversationId?: string,
+): Promise<string> {
   try {
     const ctx = await getProjectContext(projectId, workspaceId)
     const parts: string[] = []
@@ -462,6 +472,47 @@ async function buildProjectBrief(projectId: string, workspaceId: string): Promis
       logger.warn("[project-agent-reply] 任务清单加载失败（不阻断回合）", {
         projectId,
         error: taskErr instanceof Error ? taskErr.message : String(taskErr),
+      })
+    }
+    // 2026-11-07：项目历史对话摘要（跨会话可见）——最近 5 个会话各取最近 3 条消息摘要
+    try {
+      const recentConvs = await prisma.conversation.findMany({
+        where: {
+          projectId,
+          workspaceId,
+          ...(currentConversationId ? { id: { not: currentConversationId } } : {}),
+        },
+        orderBy: { updatedAt: "desc" },
+        take: 5,
+        select: { id: true, title: true, updatedAt: true },
+      })
+      const lines: string[] = []
+      for (const c of recentConvs) {
+        const msgs = await prisma.conversationMessage.findMany({
+          where: { conversationId: c.id },
+          orderBy: { createdAt: "desc" },
+          take: 3,
+          select: { role: true, content: true, senderName: true },
+        })
+        if (msgs.length === 0) continue
+        const excerpt = [...msgs]
+          .reverse()
+          .map((m) => {
+            const who = m.role === "user" ? (m.senderName || "成员") : "Agent"
+            return `${who}：${m.content.replace(/\s+/g, " ").slice(0, 120)}`
+          })
+          .join(" / ")
+        lines.push(`- 「${(c.title || "未命名会话").slice(0, 40)}」（${c.updatedAt.toISOString().slice(0, 10)}）：${excerpt}`)
+      }
+      if (lines.length > 0) {
+        parts.push(
+          `【项目历史对话摘要（该项目其它会话，回答"之前讨论/历史/进展"类问题时以此为据，勿编造）】\n${lines.join("\n")}`,
+        )
+      }
+    } catch (histErr) {
+      logger.warn("[project-agent-reply] 项目历史对话摘要加载失败（不阻断回合）", {
+        projectId,
+        error: histErr instanceof Error ? histErr.message : String(histErr),
       })
     }
     if (parts.length === 0) return ""

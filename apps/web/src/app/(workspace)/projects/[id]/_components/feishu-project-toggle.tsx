@@ -51,7 +51,7 @@ export function FeishuProjectToggle({ projectId }: { projectId: string }) {
       if (!res.ok) throw new Error(json?.error?.message || json?.message || "切换失败");
       const d = json?.data ?? json ?? {};
       setEnabled(Boolean(d.enabled));
-      toast.success(d.enabled ? "已开启：飞书消息进入本项目【聊天】" : "已关闭：飞书消息回到个人助手");
+      toast.success(d.enabled ? "已开启：IM 渠道消息进入本项目【聊天】" : "已关闭：IM 渠道消息回到个人助手");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "切换失败");
     } finally {
@@ -66,8 +66,8 @@ export function FeishuProjectToggle({ projectId }: { projectId: string }) {
       disabled={loading || saving}
       title={
         hasBinding
-          ? "飞书个人入口是否进入本项目（同时只能开一个项目，默认关）"
-          : "尚未绑定飞书：请先到「设置 → IM 渠道」扫码绑定"
+          ? "IM 渠道（飞书等）消息是否进入本项目（同时只能开一个项目，默认关）"
+          : "尚未绑定 IM 渠道：请先到「设置 → IM 渠道」扫码绑定"
       }
       className={cn(
         "flex items-center gap-2 h-8 px-2.5 rounded-lg border text-[11px] transition-colors",
@@ -78,7 +78,7 @@ export function FeishuProjectToggle({ projectId }: { projectId: string }) {
       )}
     >
       <MessageSquare className="size-3" />
-      <span>飞书进入项目</span>
+      <span>IM渠道</span>
       <span
         className={cn(
           "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors",

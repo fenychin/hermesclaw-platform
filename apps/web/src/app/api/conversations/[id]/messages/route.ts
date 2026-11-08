@@ -103,10 +103,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       });
     }
 
-    // 2026-11-07：Web → IM 反向中继（personal 入口会话）
-    // 飞书来源会话在 Web 端继续对话时，把 assistant 回复回投到同一 IM 私聊；
-    // 仅对 conversation.userId 非空的个人助手会话生效（项目客服会话由项目链路中继）。
-    if (body.role === "assistant" && conversation.userId) {
+    // 2026-11-07：Web → IM 反向中继（个人助手 + 项目会话）
+    // IM 来源会话在 Web 端继续对话时，把 assistant 回复回投到同一 IM 会话：
+    // 成员会话用 personal 凭据、外部客户会话用 project_cs 凭据（见 web-relay 注释）。
+    if (body.role === "assistant") {
       void import("@/lib/server/im/web-relay")
         .then(({ relayAssistantReplyToIm }) =>
           relayAssistantReplyToIm({
@@ -157,5 +157,56 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // CLAUDE.md §14.4：三段式错误；非生产环境暴露原始原因便于排查，生产环境隐藏内部细节。
     const isProd = process.env.NODE_ENV === "production"
     return errorResponse(isProd ? "服务器内部错误" : `服务器内部错误：${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
+ * GET /api/conversations/[id]/messages — 增量拉取（2026-11-07 实时刷新用）
+ *
+ * 用途：IM（飞书等）消息经 webhook 落库后，Web 端需要在不刷新的情况下看到新消息。
+ * 前端以 ?limit=1 轮询「最新一条消息 id」，变化时重新加载会话。
+ * 访问控制：个人会话仅本人可读；项目会话允许工作区内成员只读（与 GET /api/conversations/[id] 一致）。
+ */
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id: conversationId } = await params
+  try {
+    const ctx = await buildWorkspaceContext(request)
+    const conversation = await prisma.conversation.findFirst({
+      where: { id: conversationId, workspaceId: ctx.workspaceId },
+      select: { id: true, userId: true, projectId: true },
+    })
+    if (!conversation) return errorResponse("对话不存在或无权访问", 404)
+    if (conversation.userId && conversation.userId !== ctx.userId && !conversation.projectId) {
+      return errorResponse("对话不存在或无权访问", 404)
+    }
+    const url = new URL(request.url)
+    const limitRaw = Number(url.searchParams.get("limit") ?? "20")
+    const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? limitRaw : 20, 1), 100)
+    const sinceRaw = url.searchParams.get("since")
+    const since = sinceRaw ? new Date(sinceRaw) : null
+    const rows = await prisma.conversationMessage.findMany({
+      where: {
+        conversationId,
+        ...(since && !Number.isNaN(since.getTime()) ? { createdAt: { gt: since } } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      select: {
+        id: true,
+        role: true,
+        content: true,
+        senderUserId: true,
+        senderAgentId: true,
+        senderName: true,
+        createdAt: true,
+      },
+    })
+    return successResponse({ conversationId, messages: [...rows].reverse() })
+  } catch (error) {
+    logger.error("GET /api/conversations/[id]/messages: 失败", {
+      error: error instanceof Error ? error.message : String(error),
+      conversationId,
+    })
+    return errorResponse("服务器内部错误")
   }
 }

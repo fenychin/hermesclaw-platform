@@ -7,11 +7,14 @@
  * 回投到同一 IM 私聊，保证单会话跨端双向可见。
  *
  * 边界（安全）：
- * - 只对 **personal 入口** 会话生效（conversation.userId 非空）：
- *   项目客服会话（userId 为空）的对外中继由 project-chat-service 的
- *   真人接管中继负责，避免重复投递与越权触达客户；
- * - 只中继 assistant 消息：user 消息是用户自己在 Web 打的，回投到自己的 IM 只会重复；
- * - 必须存在 ImChatMapping 且 mapping.projectId 为空（项目上下文会话不走此路径）；
+ * - 覆盖两类会话：
+ *   a) 个人助手会话（conversation.userId 非空）→ 用 personal 入口凭据回投本人；
+ *   b) 项目会话（含经「IM渠道」开关进入的项目会话、项目客服会话）→
+ *      按 conversation.userId 选择凭据：非空（成员自己）用 personal，
+ *      为空（外部客户）用 project_cs；项目会话的**真人**消息由
+ *      project-chat-service 的接管中继负责，本模块只补 assistant 回复，避免重复；
+ * - 只中继 assistant 消息：user 消息是用户自己在 Web 打的，回投只会重复；
+ * - 必须存在 ImChatMapping（无映射的房间会话不走出站）；
  * - 任何失败只记 warn，绝不阻断 Web 端消息落库。
  */
 import { prisma } from "@/lib/prisma"
@@ -26,16 +29,23 @@ export async function relayAssistantReplyToIm(input: {
   content: string
 }): Promise<void> {
   const mapping = await prisma.imChatMapping.findFirst({
-    where: { conversationId: input.conversationId, projectId: null },
+    where: { conversationId: input.conversationId },
     select: { channel: true, chatId: true },
   })
   if (!mapping) return
+
+  const conversation = await prisma.conversation.findUnique({
+    where: { id: input.conversationId },
+    select: { userId: true },
+  })
+  // 成员自己（userId 非空）→ personal；外部客户会话（userId 为空）→ project_cs
+  const relayPurpose = conversation?.userId ? "personal" : "project_cs"
 
   const account = await prisma.imChannelAccount.findFirst({
     where: {
       workspaceId: input.workspaceId,
       channel: mapping.channel,
-      purpose: "personal",
+      purpose: relayPurpose,
       enabled: true,
     },
     select: { id: true, encryptedCredentials: true },

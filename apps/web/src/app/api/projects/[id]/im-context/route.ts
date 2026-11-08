@@ -63,7 +63,7 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
 
     const binding = await resolvePersonalBinding(ctx.workspaceId, ctx.userId ?? null)
     if (!binding) {
-      return errorResponse("尚未绑定飞书账号：请先到「设置 → IM 渠道」完成飞书扫码绑定", 409)
+      return errorResponse("尚未绑定 IM 渠道账号：请先到「设置 → IM 渠道」完成扫码绑定", 409)
     }
 
     if (parsed.enabled) {
@@ -77,7 +77,7 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
         action: "im.project.context.switched",
         targetType: "ImUserBinding",
         targetId: binding.id,
-        detail: `Web 开关打开：飞书个人入口进入项目 ${projectId}`,
+        detail: `Web 开关打开：IM 渠道个人入口进入项目 ${projectId}`,
         riskLevel: "low",
         workspaceId: ctx.workspaceId,
         contextSnapshot: {
@@ -97,7 +97,7 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
         action: "im.project.context.cleared",
         targetType: "ImUserBinding",
         targetId: binding.id,
-        detail: "Web 开关关闭：飞书个人入口回到个人助手",
+        detail: "Web 开关关闭：IM 渠道个人入口回到个人助手",
         riskLevel: "low",
         workspaceId: ctx.workspaceId,
         contextSnapshot: { projectId, channel: binding.channel, controlledFrom: "web.toggle" },

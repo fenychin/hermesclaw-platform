@@ -113,6 +113,43 @@ function ProjectChatInner({
     addUserMessage,
   } = useChat();
 
+  // ── 2026-11-07：IM 消息实时刷新 ──
+  // 飞书/企微等渠道消息经 webhook 落库后，本页面不刷新也能看到：
+  // 每 3s 拉一次「最新一条消息 id」，变化即重新加载会话（流式生成期间与页面隐藏时跳过）。
+  const lastSeenMessageIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (last?.id) lastSeenMessageIdRef.current = last.id;
+  }, [messages]);
+
+  useEffect(() => {
+    if (!conversationId) return;
+    let cancelled = false;
+    const tick = async () => {
+      if (cancelled || isStreaming) return;
+      if (typeof document !== "undefined" && document.hidden) return;
+      try {
+        const res = await fetchWithWorkspace(
+          `/api/conversations/${conversationId}/messages?limit=1`,
+        );
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        const latest = json?.data?.messages?.[0] ?? json?.messages?.[0];
+        if (latest?.id && latest.id !== lastSeenMessageIdRef.current) {
+          lastSeenMessageIdRef.current = latest.id;
+          if (!cancelled) void loadConversation(conversationId);
+        }
+      } catch {
+        /* 轮询失败静默忽略，下个周期重试 */
+      }
+    };
+    const timer = setInterval(tick, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [conversationId, isStreaming, loadConversation]);
+
   // 2026-10-29 职责重划（窗口去污染）：讨论过程/结果不再合并进本 1:1 聊天流——
   // 讨论直播与纪要统一在「群聊」Tab 的讨论直播卡呈现（数据源为讨论会话，双窗口零互写）。
   // 本 Tab 仅保留：发起入口 / 状态横幅 / 结束后行动清单转任务；最新决议仍注入聊天上下文（互通）。
