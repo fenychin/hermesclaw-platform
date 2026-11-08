@@ -357,6 +357,30 @@ describe("buildCapabilityToolsSystemPrompt", () => {
     expect(prompt).not.toContain("完成授权");
   });
 
+  it("unavailableReason：即使 actions 非空也标注不可用并禁止调用", () => {
+    const prompt = buildCapabilityToolsSystemPrompt(
+      {
+        skills: [],
+        connectors: [
+          {
+            id: "c-logistics",
+            name: "外贸物流运费跟踪器",
+            description: "查询物流",
+            actions: [
+              { name: "logistics.verify", description: "验证端点" },
+              { name: "logistics.call", description: "调用端点" },
+            ],
+            unavailableReason: "服务端点或鉴权未配置，请先在连接器页完成配置",
+          },
+        ],
+      },
+      { enableSkillTool: true, enableConnectorTool: true },
+    );
+    expect(prompt).toContain("可执行动作：不可用（服务端点或鉴权未配置");
+    expect(prompt).toContain("禁止调用 invoke_connector");
+    expect(prompt).not.toContain("FLEXPORT");
+  });
+
   it("用户勾选的连接器在协议中标注「用户已勾选，优先使用」", () => {
     const prompt = buildCapabilityToolsSystemPrompt(
       {

@@ -486,6 +486,12 @@ export interface ChatConnectorCapability {
   automationLevel?: string;
   /** 对话内可执行的动作；空数组表示该连接器暂无对话内执行通道 */
   actions?: ChatConnectorAction[];
+  /**
+   * 不可用原因（2026-11-08）：例如「服务端点或鉴权未配置」「当前账号权限不足」。
+   * 设置后即使 actions 非空也必须视为不可调用（route 侧会同时清空 actions，
+   * kernel 侧做双保险），并指示模型如实告知用户去连接器页完成配置。
+   */
+  unavailableReason?: string;
   /** 用户是否在 `+` 菜单显式勾选（本轮优先使用） */
   selected?: boolean;
 }
@@ -1709,8 +1715,10 @@ ${usage}`);
   if (connectors.length > 0) {
     const lines = connectors.map((c) => {
       const actions = (c.actions ?? []).slice(0, CAPABILITY_MAX_ACTIONS_PER_CONNECTOR);
-      const actionText =
-        actions.length > 0
+      const unavailableReason = c.unavailableReason?.trim();
+      const actionText = unavailableReason
+        ? `可执行动作：不可用（${unavailableReason}）——禁止调用 invoke_connector；如实告知用户需要先在连接器页完成配置`
+        : actions.length > 0
           ? `可执行动作：${actions.map((a) => `${a.name}（${truncateDescription(a.description)}）`).join("；")}`
           : "可执行动作：（该连接器已授权，但此类型暂未接入对话内执行器——禁止宣称其未授权，也不要引导用户重新授权；可建议改用 MCP 接入或等待执行器支持）";
       const level = c.automationLevel ? `，自动化等级 ${c.automationLevel}` : "";
@@ -1723,6 +1731,7 @@ ${usage}`);
 - 用户已勾选的连接器（标注「用户已勾选」）优先用于本次请求；
 - 自动化等级 L4 的连接器一律不得调用；L3 需人工审批；
 - 只能使用上方列出的 connectorId 与 action，禁止编造；
+- 标注「不可用」的连接器一律不得调用；直接向用户说明需要先在连接器页完成配置；
 - 工具返回 status="pending_approval" 时：把审批编号（checkpointId）与待审批动作如实告知用户，等用户明确批准后再重试（params 中带 approvalCheckpointId）；
 - 工具返回 ok=false 时：如实转述错误原因与下一步建议，禁止编造成功结果；
 - 未列出的外部服务不得假装已调用。`

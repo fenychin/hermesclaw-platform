@@ -701,6 +701,9 @@ export function useChat(options?: {
         // 但 body 实际是 JSON。若首字节为 `{`，直接读取整体并按 JSON 解析。
         // 修复 v3.00.14：peekReader 读取后必须 releaseLock，否则后续
         //   response.body.getReader() 会报 ReadableStream locked 错误。
+        // 2026-11-08：peek 出来的首块不能丢——它包含初始 trace 与 route/thinking
+        //   stage 帧；旧实现 releaseLock 后直接丢弃，导致时间线从工具阶段才开始。
+        let peekedChunk: Uint8Array | null = null;
         if (
           responseContentType.includes("text/event-stream") &&
           response.body
@@ -709,6 +712,7 @@ export function useChat(options?: {
           try {
             peekReader = response.body.getReader();
             const { value: firstChunk } = await peekReader.read();
+            peekedChunk = firstChunk ?? null;
             const firstByte = firstChunk && firstChunk.length > 0 ? firstChunk[0] : 0;
             if (firstByte === 123 /* { */) {
               const chunks: Uint8Array[] = firstChunk ? [firstChunk] : [];
@@ -936,7 +940,7 @@ export function useChat(options?: {
               abortControllerRef.current?.abort();
             }
           },
-        });
+        }, peekedChunk);
         return { kind: "stream" }; // 流正常结束
       };
 

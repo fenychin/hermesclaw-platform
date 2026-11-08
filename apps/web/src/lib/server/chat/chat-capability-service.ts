@@ -626,6 +626,61 @@ export async function buildChatCapabilityCatalog(params: {
         Number(selectedConnectors.has(b.id)) - Number(selectedConnectors.has(a.id)),
     );
 
+    // 2026-11-08 修复：自定义 API 族（logistics/customs/price-engine 等）在行业包里
+    // 只是 stub，status=connected 不代表端点/鉴权已配置。旧实现无论是否配置都向模型
+    // 宣告 logistics.verify/call 可执行，导致模型调用后在 1s 内失败（用户看到红色失败节点）。
+    // 这里先批量取 ConnectorSetup，再按「加密凭据存在 或 env 齐备」判定就绪；
+    // 未就绪的连接器保留在目录中但清空 actions 并标注 unavailableReason，让模型如实引导配置。
+    const connectorKinds = new Map(
+      sortedConnectors.map((c) => [
+        c.id,
+        inferConnectorKind({
+          registryType: readRegistryType(c.config),
+          name: c.name,
+          category: c.category,
+        }),
+      ]),
+    );
+    const customApiIds = sortedConnectors
+      .filter((c) => {
+        const kind = connectorKinds.get(c.id);
+        return Boolean(kind && kind in CUSTOM_API_KINDS);
+      })
+      .map((c) => c.id);
+    const configuredSetupIds = new Set<string>();
+    if (customApiIds.length > 0) {
+      try {
+        const setups = await prisma.connectorSetup.findMany({
+          where: {
+            workspaceId: params.workspaceId,
+            connectorId: { in: customApiIds },
+          },
+          select: { connectorId: true, encryptedCredentials: true },
+        });
+        for (const s of setups) {
+          if (s.encryptedCredentials && s.encryptedCredentials.trim()) {
+            configuredSetupIds.add(s.connectorId);
+          }
+        }
+      } catch (setupErr) {
+        logger.warn("[chat-capability] ConnectorSetup 就绪检查失败（按未配置处理）", {
+          workspaceId: params.workspaceId,
+          error: setupErr instanceof Error ? setupErr.message : String(setupErr),
+        });
+      }
+    }
+
+    const isCustomApiConfigured = (
+      kind: ChatConnectorKind,
+      connectorId: string,
+    ): boolean => {
+      if (configuredSetupIds.has(connectorId)) return true;
+      const descriptor = CUSTOM_API_KINDS[kind as keyof typeof CUSTOM_API_KINDS];
+      if (!descriptor) return false;
+      if (!process.env[descriptor.baseEnvVar]?.trim()) return false;
+      return descriptor.authEnvKeys.some((key) => Boolean(process.env[key]?.trim()));
+    };
+
     return {
       skills: sortedSkills.slice(0, MAX_CATALOG_SKILLS).map((s) => ({
         id: s.id,
@@ -635,11 +690,23 @@ export async function buildChatCapabilityCatalog(params: {
         mounted: mounted.has(s.id),
       })),
       connectors: sortedConnectors.map((c) => {
-        const kind = inferConnectorKind({
-          registryType: readRegistryType(c.config),
-          name: c.name,
-          category: c.category,
-        });
+        const kind = connectorKinds.get(c.id) ?? null;
+        const canInvoke = canInvokeConnector(params.role, kind);
+        let actions = canInvoke ? resolveExecutableActions(kind, c.config) : [];
+        let unavailableReason: string | undefined;
+        if (!kind) {
+          unavailableReason = "该连接器类型暂未接入对话内执行通道";
+        } else if (!canInvoke) {
+          unavailableReason = "当前账号权限不足，暂不可调用该连接器";
+        } else if (kind in CUSTOM_API_KINDS && !isCustomApiConfigured(kind, c.id)) {
+          actions = [];
+          unavailableReason = "服务端点或鉴权未配置，请先在连接器页完成配置";
+        } else if (actions.length === 0) {
+          unavailableReason =
+            kind === "email"
+              ? "邮件发信参数未配置，请先在连接器页完成 SMTP 配置"
+              : "该类型暂未接入对话内执行通道";
+        }
         return {
           id: c.id,
           name: c.name,
@@ -650,9 +717,8 @@ export async function buildChatCapabilityCatalog(params: {
             c.category,
             c.source,
           ),
-          actions: canInvokeConnector(params.role, kind)
-            ? resolveExecutableActions(kind, c.config)
-            : [],
+          actions,
+          unavailableReason,
           selected: selectedConnectors.has(c.id),
         };
       }),
@@ -1759,6 +1825,14 @@ export async function invokeChatConnector(
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    // 自定义 API 族的未配置错误包含环境变量名（如 FLEXPORT_BASE_URL），
+    // 按 AGENTS §6.7 不得回传对话输出；对用户改为可执行的配置指引。
+    const isCustomApiConfigError =
+      Boolean(kind && kind in CUSTOM_API_KINDS) &&
+      /端点未配置|鉴权未配置/.test(message);
+    const userMessage = isCustomApiConfigError
+      ? `连接器「${connector.name}」尚未完成服务端点或鉴权配置，请在连接器页完成配置后重试`
+      : message;
     await updateAuditEntry({
       auditId: audit.auditId,
       status: "failed",
@@ -1772,6 +1846,9 @@ export async function invokeChatConnector(
       error: message,
       durationMs: Date.now() - startedAt,
     });
-    return errorResult("CONNECTOR_EXECUTION_FAILED", message);
+    return errorResult(
+      isCustomApiConfigError ? "CONNECTOR_NOT_CONFIGURED" : "CONNECTOR_EXECUTION_FAILED",
+      userMessage,
+    );
   }
 }
