@@ -68,6 +68,41 @@ function truncateReply(channel: string, text: string): string {
 
 const FAILURE_NOTICE = "⚠️ 消息已收到，智能客服暂时无法作答，已通知人工客服接管，请稍候。"
 
+/**
+ * 项目成员的应答 Agent 解析（2026-11-07）：
+ * 1. 消息里显式 @智能体名（或 @agentId）且命中项目 AGENT 成员 → 用该 Agent（可调动全部智能体）；
+ * 2. 否则用渠道绑定接待 Agent（若是项目成员）；
+ * 3. 再否则用项目第一个 AGENT 成员；
+ * 4. 都没有 → 返回 null（由调用方给出明确错误，不静默）。
+ */
+async function resolveMemberTargetAgent(
+  projectId: string,
+  bindingAgentId: string | null,
+  text: string,
+): Promise<string> {
+  const members = await prisma.projectMember.findMany({
+    where: { projectId, memberType: "AGENT", agentId: { not: null } },
+    select: { agentId: true, agent: { select: { id: true, name: true } } },
+    orderBy: { createdAt: "asc" },
+  })
+  const agents = members
+    .map((m) => m.agent)
+    .filter((a): a is { id: string; name: string } => Boolean(a))
+  if (agents.length === 0) {
+    throw new Error("项目内没有可用的智能体成员，请先在项目空间添加智能体")
+  }
+  const mentions =
+    text.match(/@([^\s@，。,.、；;！!?？]+)/g)?.map((t) => t.slice(1)) ?? []
+  if (mentions.length > 0) {
+    const hit = agents.find((a) =>
+      mentions.some((t) => t.toLowerCase() === a.name.toLowerCase() || t === a.id),
+    )
+    if (hit) return hit.id
+  }
+  if (bindingAgentId && agents.some((a) => a.id === bindingAgentId)) return bindingAgentId
+  return agents[0].id
+}
+
 /** 解析接待 Agent：保留兼容导出（主脑路由内部已接管名单解析与兜底） */
 async function resolveReceptionAgent(projectId: string, agentId: string | null): Promise<string | null> {
   if (agentId) return agentId
@@ -125,7 +160,51 @@ export async function processProjectChatTurn(
       }),
     )
 
-    // 2. 主脑路由（W3，2026-10-29）：5s 内判定最合适的一个子 Agent 应答 +
+    // 2. 项目成员路径（2026-11-07，Workspace ADMIN 指令）
+    //    真人建设者经 IM 进入项目 ≠ 外部客户：不进入客服满意度/升级循环，
+    //    而是以项目内最高权限直接驱动项目 Agent —— 可 @点名任意项目智能体，
+    //    未点名则由渠道接待 Agent / 默认 Agent 应答；上下文含项目指令、文件、
+    //    任务与历史对话摘要（可访问项目全部资料与历史）。
+    if (input.senderUserId) {
+      const targetAgentId = await resolveMemberTargetAgent(
+        input.projectId,
+        input.agentId,
+        input.text,
+      )
+      const turn = await runProjectAgentReply({
+        projectId: input.projectId,
+        workspaceId: input.workspaceId,
+        conversationId: input.conversationId,
+        triggerMessageId: customerMessageId,
+        triggerContent: input.text,
+        triggerSenderName: displayName,
+        agentId: targetAgentId,
+      })
+      if (turn.ok) {
+        await sendBestEffort(input, turn.reply)
+        await completeInboundMessage(input.inboundId)
+        logger.info("[im/project-chat-turn] 项目成员回合完成", {
+          conversationId: input.conversationId,
+          senderUserId: input.senderUserId,
+          agentId: targetAgentId,
+          replyLength: turn.reply.length,
+          traceId: input.traceId,
+        })
+        return { ok: true, replySent: true }
+      }
+      logger.warn("[im/project-chat-turn] 项目成员回合失败", {
+        conversationId: input.conversationId,
+        senderUserId: input.senderUserId,
+        agentId: targetAgentId,
+        error: turn.error,
+        traceId: input.traceId,
+      })
+      await sendBestEffort(input, FAILURE_NOTICE)
+      await failInboundMessage(input.inboundId, new Error(turn.error ?? "agent_reply_failed"))
+      return { ok: false, replySent: true, error: turn.error }
+    }
+
+    // 3. 主脑路由（W3，2026-10-29）：5s 内判定最合适的一个子 Agent 应答 +
     //    满意度升级循环（不满意#1 主脑亲答 / #2 换人 / #3 转人工），每轮存档
     const decision = await routeCustomerTurn({
       projectId: input.projectId,

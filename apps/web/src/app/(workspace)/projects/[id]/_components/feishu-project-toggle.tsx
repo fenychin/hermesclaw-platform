@@ -15,9 +15,18 @@ import { MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 
+const CHANNEL_META: Record<string, { label: string; dot: string }> = {
+  feishu: { label: "飞书", dot: "#3370FF" },
+  wecom: { label: "企业微信", dot: "#07C160" },
+  telegram: { label: "Telegram", dot: "#229ED9" },
+  discord: { label: "Discord", dot: "#5865F2" },
+  whatsapp: { label: "WhatsApp", dot: "#25D366" },
+};
+
 export function FeishuProjectToggle({ projectId }: { projectId: string }) {
   const [enabled, setEnabled] = useState(false);
   const [hasBinding, setHasBinding] = useState(true);
+  const [channel, setChannel] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -29,6 +38,7 @@ export function FeishuProjectToggle({ projectId }: { projectId: string }) {
       const d = json?.data ?? json ?? {};
       setEnabled(Boolean(d.enabled));
       setHasBinding(d.hasBinding !== false);
+      setChannel(typeof d.channel === "string" ? d.channel : null);
     } finally {
       setLoading(false);
     }
@@ -51,6 +61,7 @@ export function FeishuProjectToggle({ projectId }: { projectId: string }) {
       if (!res.ok) throw new Error(json?.error?.message || json?.message || "切换失败");
       const d = json?.data ?? json ?? {};
       setEnabled(Boolean(d.enabled));
+      if (typeof d.channel === "string") setChannel(d.channel);
       toast.success(d.enabled ? "已开启：IM 渠道消息进入本项目【聊天】" : "已关闭：IM 渠道消息回到个人助手");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "切换失败");
@@ -93,6 +104,15 @@ export function FeishuProjectToggle({ projectId }: { projectId: string }) {
         />
       </span>
       <span className="font-medium">{enabled ? "开" : "关"}</span>
+      {channel && CHANNEL_META[channel] && (
+        <span className="flex items-center gap-1 pl-1.5 ml-0.5 border-l border-border/60">
+          <span
+            className="inline-block size-2 rounded-full"
+            style={{ backgroundColor: CHANNEL_META[channel].dot }}
+          />
+          <span className="font-medium">{CHANNEL_META[channel].label}</span>
+        </span>
+      )}
     </button>
   );
 }
