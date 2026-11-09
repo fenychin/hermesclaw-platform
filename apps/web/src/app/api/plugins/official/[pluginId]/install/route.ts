@@ -28,7 +28,7 @@ interface OfficialPluginSpec {
   serverName: string
   displayName: string
   description: string
-  channel: "feishu" | "wecom"
+  channel: "feishu" | "wecom" | "env"
   /** 校验凭据：返回 { ok, detail } */
   verify: (creds: Record<string, unknown>) => Promise<{ ok: boolean; detail: string }>
 }
@@ -56,6 +56,53 @@ const OFFICIAL_PLUGINS: Record<string, OfficialPluginSpec> = {
           return { ok: false, detail: `飞书凭据校验失败 ${json.code ?? res.status}: ${json.msg ?? ""}` }
         }
         return { ok: true, detail: "tenant_access_token 获取成功" }
+      } catch (err) {
+        return { ok: false, detail: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  },
+  "wecom-mcp": {
+    id: "wecom-mcp",
+    serverName: "orrix-wecom",
+    displayName: "企业微信官方办公应用（MCP）",
+    description: "应用消息/部门/成员读写；与飞书插件同 schema 的公共子集（mcp:orrix-wecom）",
+    channel: "wecom",
+    verify: async (creds) => {
+      const corpId = typeof creds.corpId === "string" ? creds.corpId : ""
+      const corpSecret = typeof creds.corpSecret === "string" ? creds.corpSecret : ""
+      if (!corpId || !corpSecret) return { ok: false, detail: "缺少 corpId/corpSecret" }
+      try {
+        const res = await fetch(
+          `https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=${encodeURIComponent(corpId)}&corpsecret=${encodeURIComponent(corpSecret)}`,
+        )
+        const json = (await res.json().catch(() => ({}))) as { errcode?: number; errmsg?: string; access_token?: string }
+        if (!res.ok || json.errcode !== 0 || !json.access_token) {
+          return { ok: false, detail: `企业微信凭据校验失败 ${json.errcode ?? res.status}: ${json.errmsg ?? ""}` }
+        }
+        return { ok: true, detail: "access_token 获取成功" }
+      } catch (err) {
+        return { ok: false, detail: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  },
+  "slack-mcp": {
+    id: "slack-mcp",
+    serverName: "orrix-slack",
+    displayName: "Slack 官方办公应用（MCP）",
+    description: "频道/消息/成员读写；与飞书插件同 schema 的公共子集（mcp:orrix-slack）",
+    channel: "env",
+    verify: async () => {
+      const token = process.env.SLACK_BOT_TOKEN?.trim()
+      if (!token) return { ok: false, detail: "未配置 SLACK_BOT_TOKEN（Slack 插件使用环境变量凭据）" }
+      try {
+        const res = await fetch("https://slack.com/api/auth.test", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=utf-8" },
+          body: "{}",
+        })
+        const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+        if (!res.ok || json.ok !== true) return { ok: false, detail: `Slack 凭据校验失败: ${json.error ?? res.status}` }
+        return { ok: true, detail: "auth.test 通过" }
       } catch (err) {
         return { ok: false, detail: err instanceof Error ? err.message : String(err) }
       }
@@ -137,16 +184,20 @@ export async function POST(request: Request, ctx: { params: Promise<Params> }) {
       return successResponse({ pluginId, capabilityId, installed: false })
     }
 
-    // 读取工作区已配置的渠道凭据（ImChannelAccount 优先，env 兜底）
+    // 读取工作区已配置的渠道凭据（ImChannelAccount 优先，env 兜底；env 型跳过 DB）
     let creds: Record<string, unknown> | null = null
-    const row = await getChannelAccountWithCredentials(wsCtx.workspaceId, spec.channel, "personal").catch(() => null)
-    if (row) creds = await decryptChannelCredentials(row)
-    if (!creds && spec.channel === "feishu") {
-      const cfg = getFeishuOAuthConfig()
-      if (cfg) creds = { appId: cfg.appId, appSecret: cfg.appSecret }
-    }
-    if (!creds) {
-      return errorResponse("工作区尚未配置该渠道凭据：请先到「设置 → IM 渠道」保存应用凭据", 409)
+    if (spec.channel !== "env") {
+      const row = await getChannelAccountWithCredentials(wsCtx.workspaceId, spec.channel, "personal").catch(() => null)
+      if (row) creds = await decryptChannelCredentials(row)
+      if (!creds && spec.channel === "feishu") {
+        const cfg = getFeishuOAuthConfig()
+        if (cfg) creds = { appId: cfg.appId, appSecret: cfg.appSecret }
+      }
+      if (!creds) {
+        return errorResponse("工作区尚未配置该渠道凭据：请先到「设置 → IM 渠道」保存应用凭据", 409)
+      }
+    } else {
+      creds = { source: "env" }
     }
     const started = Date.now()
     const audit = await createAuditEntry({

@@ -22,6 +22,7 @@ import {
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
+import { OfficialOfficeApps } from "./_components/official-office-apps";
 import { ConfirmModal as SharedConfirmModal } from "@/components/industry-packs/ConfirmModal";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -1266,6 +1267,8 @@ export default function PluginsPage() {
             </div>
           }
         />
+
+        <OfficialOfficeApps />
 
         {/* 公开 / 个人 分类导航 + 搜索 */}
         <div className="flex items-center gap-3 flex-wrap">

@@ -15,12 +15,12 @@ import { MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 
-const CHANNEL_META: Record<string, { label: string; dot: string }> = {
-  feishu: { label: "飞书", dot: "#3370FF" },
-  wecom: { label: "企业微信", dot: "#07C160" },
-  telegram: { label: "Telegram", dot: "#229ED9" },
-  discord: { label: "Discord", dot: "#5865F2" },
-  whatsapp: { label: "WhatsApp", dot: "#25D366" },
+const CHANNEL_META: Record<string, { label: string; dotClass: string }> = {
+  feishu: { label: "飞书", dotClass: "bg-primary" },
+  wecom: { label: "企业微信", dotClass: "bg-success" },
+  telegram: { label: "Telegram", dotClass: "bg-info" },
+  discord: { label: "Discord", dotClass: "bg-info" },
+  whatsapp: { label: "WhatsApp", dotClass: "bg-success" },
 };
 
 export function FeishuProjectToggle({ projectId }: { projectId: string }) {
@@ -107,8 +107,7 @@ export function FeishuProjectToggle({ projectId }: { projectId: string }) {
       {channel && CHANNEL_META[channel] && (
         <span className="flex items-center gap-1 pl-1.5 ml-0.5 border-l border-border/60">
           <span
-            className="inline-block size-2 rounded-full"
-            style={{ backgroundColor: CHANNEL_META[channel].dot }}
+            className={cn("inline-block size-2 rounded-full", CHANNEL_META[channel].dotClass)}
           />
           <span className="font-medium">{CHANNEL_META[channel].label}</span>
         </span>
