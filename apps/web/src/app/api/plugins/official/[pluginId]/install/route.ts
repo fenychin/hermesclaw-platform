@@ -29,6 +29,10 @@ interface OfficialPluginSpec {
   displayName: string
   description: string
   channel: "feishu" | "wecom" | "env"
+  /** 容器内 MCP server 入口（stdio 命令 node <entryPath>） */
+  entryPath: string
+  /** 凭据 → 子进程 env 映射（仅注入 spawn env，绝不入日志/审计） */
+  toEnv: (creds: Record<string, unknown>) => Record<string, string>
   /** 校验凭据：返回 { ok, detail } */
   verify: (creds: Record<string, unknown>) => Promise<{ ok: boolean; detail: string }>
 }
@@ -41,6 +45,11 @@ const OFFICIAL_PLUGINS: Record<string, OfficialPluginSpec> = {
     description:
       "会话/消息/云文档/任务读写；Web 端与飞书端 Agent 共用同一工具集（mcp:orrix-feishu）",
     channel: "feishu",
+    entryPath: "/app/packages/feishu-mcp/src/index.mjs",
+    toEnv: (creds) => ({
+      FEISHU_APP_ID: String(creds.appId ?? ""),
+      FEISHU_APP_SECRET: String(creds.appSecret ?? ""),
+    }),
     verify: async (creds) => {
       const appId = typeof creds.appId === "string" ? creds.appId : ""
       const appSecret = typeof creds.appSecret === "string" ? creds.appSecret : ""
@@ -67,6 +76,12 @@ const OFFICIAL_PLUGINS: Record<string, OfficialPluginSpec> = {
     displayName: "企业微信官方办公应用（MCP）",
     description: "应用消息/部门/成员读写；与飞书插件同 schema 的公共子集（mcp:orrix-wecom）",
     channel: "wecom",
+    entryPath: "/app/packages/wecom-mcp/src/index.mjs",
+    toEnv: (creds) => ({
+      WECOM_CORP_ID: String(creds.corpId ?? ""),
+      WECOM_CORP_SECRET: String(creds.corpSecret ?? ""),
+      WECOM_AGENT_ID: String(creds.agentId ?? ""),
+    }),
     verify: async (creds) => {
       const corpId = typeof creds.corpId === "string" ? creds.corpId : ""
       const corpSecret = typeof creds.corpSecret === "string" ? creds.corpSecret : ""
@@ -91,6 +106,8 @@ const OFFICIAL_PLUGINS: Record<string, OfficialPluginSpec> = {
     displayName: "Slack 官方办公应用（MCP）",
     description: "频道/消息/成员读写；与飞书插件同 schema 的公共子集（mcp:orrix-slack）",
     channel: "env",
+    entryPath: "/app/packages/slack-mcp/src/index.mjs",
+    toEnv: () => ({ SLACK_BOT_TOKEN: process.env.SLACK_BOT_TOKEN?.trim() ?? "" }),
     verify: async () => {
       const token = process.env.SLACK_BOT_TOKEN?.trim()
       if (!token) return { ok: false, detail: "未配置 SLACK_BOT_TOKEN（Slack 插件使用环境变量凭据）" }
@@ -121,7 +138,12 @@ interface Params {
 
 export async function GET(request: Request, ctx: { params: Promise<Params> }) {
   try {
-    const wsCtx = await buildWorkspaceContext(request)
+    let wsCtx
+    try {
+      wsCtx = await buildWorkspaceContext(request)
+    } catch {
+      return errorResponse("未登录或会话已过期", 401)
+    }
     const { pluginId } = await ctx.params
     const spec = OFFICIAL_PLUGINS[pluginId]
     if (!spec) return errorResponse(`未知官方插件: ${pluginId}`, 404)
@@ -146,7 +168,12 @@ export async function POST(request: Request, ctx: { params: Promise<Params> }) {
   if (!spec) return errorResponse(`未知官方插件: ${pluginId}`, 404)
   const capabilityId = `mcp:${spec.serverName}`
   try {
-    const wsCtx = await buildWorkspaceContext(request)
+    let wsCtx
+    try {
+      wsCtx = await buildWorkspaceContext(request)
+    } catch {
+      return errorResponse("未登录或会话已过期", 401)
+    }
     requireWritable(wsCtx.role)
     if (wsCtx.role !== "ADMIN" && wsCtx.role !== "OWNER") {
       return errorResponse("仅 ADMIN/OWNER 可安装官方插件", 403)
@@ -162,6 +189,16 @@ export async function POST(request: Request, ctx: { params: Promise<Params> }) {
           select: { version: true },
         })
         .catch(() => null)
+      try {
+        const { createGatewayClient } = await import("@/lib/server/adapters/openclaw/gateway-client")
+        const { createMCPRegistryAdapter } = await import("@/lib/server/adapters/openclaw/mcp-registry")
+        await createMCPRegistryAdapter(createGatewayClient()).removeServer(spec.serverName)
+      } catch (err) {
+        logger.warn("[plugins/official] MCP server 移除失败（继续软下架能力）", {
+          serverName: spec.serverName,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
       if (latest?.version) {
         const { deprecateCapability } = await import("@/lib/server/capability-registry")
         const actor = await actorFromSession()
@@ -215,6 +252,26 @@ export async function POST(request: Request, ctx: { params: Promise<Params> }) {
     if (!verified.ok) {
       await updateAuditEntry({ auditId: audit.auditId, status: "failed" }).catch(() => undefined)
       return errorResponse(`插件凭据校验失败：${verified.detail}`, 400)
+    }
+
+    // 执行面：登记到 OpenClaw MCP 注册表（A 套）——mcp-executor 只认这里的配置。
+    // 凭据经 env 注入子进程；任何失败立即回滚并失败审计，不留"只能看不能调"的半成品。
+    const { createGatewayClient } = await import("@/lib/server/adapters/openclaw/gateway-client")
+    const { createMCPRegistryAdapter } = await import("@/lib/server/adapters/openclaw/mcp-registry")
+    const registry = createMCPRegistryAdapter(createGatewayClient())
+    const registered = await registry.addServer(
+      {
+        name: spec.serverName,
+        transport: "stdio",
+        command: "node",
+        args: [spec.entryPath],
+        autoStart: true,
+      } as never,
+      spec.toEnv(creds),
+    )
+    if (!registered.ok) {
+      await updateAuditEntry({ auditId: audit.auditId, status: "failed" }).catch(() => undefined)
+      return errorResponse(`MCP server 注册失败：${registered.error ?? "未知原因"}`, 500)
     }
 
     const bridged = await bridgeMcpToCapability({
