@@ -14,6 +14,7 @@ import type { SearchModeValue } from "@/components/pages/new/search-popover";
 import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
 import { ConversationArea } from "@/components/pages/new/conversation-area";
+import { shouldHandleLoadParam } from "@/lib/chat-history";
 
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
@@ -197,7 +198,7 @@ function NewTopicPageInner() {
               key={topic.id}
               className={cn("absolute inset-0 flex flex-col", topic.id !== activeTopicId && "hidden")}
             >
-              <ChatTopicView topicId={topic.id} />
+              <ChatTopicView topicId={topic.id} active={topic.id === activeTopicId} />
             </div>
           ))}
         </div>
@@ -257,7 +258,7 @@ function TopicTab({
  * - topicId 隔离输入框内容与流式状态上报；
  * - 组件由父级保持挂载（隐藏时 display:none），SSE 流不中断。
  */
-function ChatTopicView({ topicId }: { topicId: string }) {
+function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }) {
   const router = useRouter();
   const [username, setUsername] = useState("管理员");
 
@@ -579,18 +580,39 @@ function ChatTopicView({ topicId }: { topicId: string }) {
 
 
   // 从 /recent 点击跳转时通过 ?load=conversationId 自动加载历史对话
+  //
+  // 2026-11-10 P0 修复（上下文丢失）：所有话题常驻挂载（display:none 保流），
+  // 该 effect 原先在**每个话题**内执行 —— 点一次最近对话会把所有话题的
+  // messages/conversationId 全部覆盖成同一条历史（旧话题上下文被清空，
+  // 若旧话题仍在流式，其回包还会写进新会话）。
+  // 现收敛为：仅活跃话题消费 ?load=，且同一 loadId 只处理一次；
+  // 加载前若本话题仍在流式，先终止旧流，避免跨会话写入。
   const searchParams = useSearchParams();
+  const handledLoadIdRef = useRef<string | null>(null);
   useEffect(() => {
     const loadId = searchParams.get("load");
-    if (loadId) {
-      loadConversation(loadId).then(() => {
-        // 关键修复：加载成功后清除 URL 中的 load 参数，防止后续 URL 变化时重复加载旧对话
-        const url = new URL(window.location.href);
-        url.searchParams.delete("load");
-        router.replace(url.pathname + url.search + url.hash);
-      });
+    if (!loadId) {
+      handledLoadIdRef.current = null;
+      return;
     }
-  }, [searchParams, loadConversation, router]);
+    if (
+      !shouldHandleLoadParam({
+        loadId,
+        active,
+        handledLoadId: handledLoadIdRef.current,
+      })
+    ) {
+      return;
+    }
+    handledLoadIdRef.current = loadId;
+    if (isStreaming) stopStreaming();
+    void loadConversation(loadId).then(() => {
+      // 关键修复：加载成功后清除 URL 中的 load 参数，防止后续 URL 变化时重复加载旧对话
+      const url = new URL(window.location.href);
+      url.searchParams.delete("load");
+      router.replace(url.pathname + url.search + url.hash);
+    });
+  }, [searchParams, loadConversation, router, active, isStreaming, stopStreaming]);
 
   // P1 修复（2026-07-26）：当前对话绑定的智能体 ID（从 URL ?agent= 读取）
   //   不仅做 cosmetic @name 前缀，还结构化传递到 /api/chat，激活：

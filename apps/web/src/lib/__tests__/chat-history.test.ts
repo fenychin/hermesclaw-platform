@@ -7,6 +7,7 @@ import {
   pruneHistoryForLlmContext,
   HISTORY_CONTENT_MAX_CHARS,
   HISTORY_TRUNCATION_MARKER,
+  shouldHandleLoadParam,
 } from "../chat-history";
 
 describe("pruneHistoryForLlmContext", () => {
@@ -48,5 +49,28 @@ describe("pruneHistoryForLlmContext", () => {
     ]);
     const second = pruneHistoryForLlmContext(first);
     expect(second[0].content).toBe(first[0].content);
+  });
+});
+
+// ============================================================
+// 2026-11-10 P0 修复回归：多话题常驻挂载下 '?load=' 历史加载门禁
+// 事故：点击最近历史对话时，所有常驻话题同时执行 loadConversation，
+//   旧话题 messages/conversationId 被同一条历史覆盖 → 对话上下文严重丢失。
+// ============================================================
+describe("shouldHandleLoadParam（活跃话题独占 ?load=）", () => {
+  it("活跃话题 + 新 loadId → 处理", () => {
+    expect(shouldHandleLoadParam({ loadId: "c1", active: true, handledLoadId: null })).toBe(true);
+  });
+
+  it("非活跃话题 → 一律不处理（防止覆盖其他话题上下文）", () => {
+    expect(shouldHandleLoadParam({ loadId: "c1", active: false, handledLoadId: null })).toBe(false);
+  });
+
+  it("同一 loadId 已处理过 → 不重复处理（effect 重入保护）", () => {
+    expect(shouldHandleLoadParam({ loadId: "c1", active: true, handledLoadId: "c1" })).toBe(false);
+  });
+
+  it("loadId 为空 → 不处理", () => {
+    expect(shouldHandleLoadParam({ loadId: null, active: true, handledLoadId: null })).toBe(false);
   });
 });

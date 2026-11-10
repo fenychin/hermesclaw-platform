@@ -40,3 +40,26 @@ export function pruneHistoryForLlmContext<T extends PrunableChatMessage>(
     };
   });
 }
+
+/**
+ * '?load=' 历史加载的消费门禁（2026-11-10 P0 修复：多话题上下文互相覆盖）
+ *
+ * 背景：/workspace/chat 的多话题全部常驻挂载，'?load=' effect 在每个话题内都会执行。
+ * 点击一次最近对话会把**所有话题**的 messages / conversationId 覆盖成同一条历史；
+ * 若某话题仍在流式，旧回包还会写进刚加载的新会话 —— 表现为"对话上下文严重丢失"。
+ *
+ * 契约（[长期红线]）：
+ *   1. 只有**活跃话题**可以消费 '?load='；
+ *   2. 同一 loadId 只能被处理一次（防止 effect 重入重复加载）。
+ */
+export function shouldHandleLoadParam(params: {
+  loadId: string | null;
+  /** 当前话题是否为活跃（可见）话题 */
+  active: boolean;
+  /** 本话题已处理过的 loadId（null = 未处理） */
+  handledLoadId: string | null;
+}): boolean {
+  if (!params.loadId) return false;
+  if (!params.active) return false;
+  return params.handledLoadId !== params.loadId;
+}
