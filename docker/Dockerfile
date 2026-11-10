@@ -5,7 +5,7 @@
 #   - Next.js .next/cache 持久化 → next build 增量构建（2-3分钟 → 30-60秒）
 #   - Playwright cache 持久化 → Chromium 不重复下载（1分钟 → 0秒）
 # 使用方式：DOCKER_BUILDKIT=1 docker compose build
-FROM node:22.20-bookworm-slim AS builder
+FROM node:24.22.1-bookworm-slim AS builder
 
 # 国内镜像加速（阿里云服务器直连海外 npm/apt 源慢）
 # apt → 阿里云 Debian 镜像；npm/pnpm/corepack → 淘宝 npmmirror
@@ -24,12 +24,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # pnpm
 RUN corepack enable && corepack prepare pnpm@11.5.2 --activate
 
-# OpenClaw 2026.6.11（冻结版本）—— 显式指定 registry，避免走海外源
+# OpenClaw 2026.11.2（冻结版本；2026-11-10 由 2026.6.11 升级）
+# —— 升级动因：官方 WhatsApp 个人号扫码插件 @openclaw/whatsapp 要求插件 API
+#    >=2026.11.2；旧版 2026.6.11 安装时被硬拒绝（"requires plugin API
+#    >=2026.11.2, but this OpenClaw runtime exposes 2026.6.11"），导致
+#    /settings/im-channels 的 WhatsApp 扫码永远拿不到二维码。
+# —— Node 24.22.1 为 2026.11.2 的运行时准入下限（>=24.16.0 <25），
+#    并满足安全补丁下限 24.22.1（eMudhra 事件）。
+# —— 回滚注意：新版本会前向迁移 openclaw_state SQLite schema（state 22 /
+#    agent 27），降级不保证兼容；蓝绿回滚前必须备份 openclaw_state 卷。
 # 修复（2026-08-04）：npm install -g 创建的是文件副本而非符号链接，
 # 导致 openclaw bin 脚本的 import("./dist/entry.js") 相对于 /usr/local/bin/ 解析，
 # 查找 /usr/local/bin/dist/entry.js 不存在。用 ln -sf 创建符号链接指向包内文件，
 # 使 import.meta.url 解析为包目录，相对路径 ./dist/entry.js 正确找到。
-RUN npm install -g openclaw@2026.6.11 --registry=https://registry.npmmirror.com && \
+RUN npm install -g openclaw@2026.11.2 --registry=https://registry.npmmirror.com && \
     ln -sf /usr/local/lib/node_modules/openclaw/openclaw.mjs /usr/local/bin/openclaw
 
 WORKDIR /build
@@ -136,8 +144,8 @@ RUN --mount=type=cache,target=/build/apps/web/.next/cache \
 # MVP 阶段镜像体积较大可接受，后续可用 pnpm deploy 或条件加载优化。
 
 # ──────────────────────────────────────────────────────────────
-# 启动镜像
-FROM node:22.20-bookworm-slim
+# 启动镜像（Node 24.22.1：OpenClaw 2026.11.2 准入下限 + 安全补丁下限）
+FROM node:24.22.1-bookworm-slim
 
 # 国内镜像加速（启动阶段同样替换 apt 源 + npm 源，corepack prepare 需下载 pnpm）
 # 修复：阿里云镜像 GPG 签名可能过期，跳过有效期检查完成切换
@@ -371,6 +379,7 @@ CMD ["sh", "-c", "\
   cd apps/web && NODE_PATH=/app/node_modules/.pnpm/node_modules:/app/node_modules:/app/apps/web/node_modules node ./node_modules/prisma/build/index.js migrate deploy --schema=../../prisma/schema.prisma && \
   cd /app && node scripts/m10-verify-tables.js && \
   (node scripts/seed-auto-workflow.js || true) && \
+  { if [ ! -f /home/hermes/.openclaw/.whatsapp-plugin-ready ]; then (cd /usr/local/lib/node_modules/openclaw && NPM_CONFIG_REGISTRY=https://registry.npmmirror.com timeout 300 openclaw plugins install @openclaw/whatsapp@2026.11.2 && touch /home/hermes/.openclaw/.whatsapp-plugin-ready) || true; fi; } && \
   (cd /usr/local/lib/node_modules/openclaw && NODE_OPTIONS='--max-old-space-size=512' openclaw gateway run --port 18789 --force --allow-unconfigured --auth token || true) & \
   sleep 2 && \
   cd apps/web && NODE_OPTIONS='--max-old-space-size=1024' exec node server.js \

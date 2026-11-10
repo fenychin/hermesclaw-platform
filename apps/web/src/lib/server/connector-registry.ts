@@ -6,6 +6,8 @@ export interface ConnectorConfig {
   description: string
   category: string
   provider: string
+  /** 执行器类型（如 whatsapp / sendgrid / zoho-crm），用于按能力而非 ID 判定 */
+  registryType?: string
   channel?: string
   authType: "none" | "apikey" | "oauth2" | "basic" | "webhook-secret"
   riskLevel: "low" | "medium" | "high"
@@ -86,6 +88,7 @@ export async function getConnectorConfig(
     description: conn.description,
     category: conn.category,
     provider: typeof configObj.provider === "string" ? configObj.provider : "unknown",
+    registryType: typeof configObj.registryType === "string" ? configObj.registryType : undefined,
     channel: typeof configObj.channel === "string" ? configObj.channel : undefined,
     authType: (typeof configObj.authType === "string" ? configObj.authType : "none") as ConnectorConfig["authType"],
     riskLevel: (typeof configObj.riskLevel === "string" ? configObj.riskLevel : "low") as ConnectorConfig["riskLevel"],

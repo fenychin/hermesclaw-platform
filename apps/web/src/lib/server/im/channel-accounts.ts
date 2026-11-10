@@ -105,8 +105,17 @@ const DiscordCredentialsSchema = z.object({
   publicKey: z.string().min(1),
 })
 
+/**
+ * WhatsApp 个人号（OpenClaw Gateway Web 会话）。
+ *
+ * 凭据不承载连接能力：真正的 WhatsApp 凭据由网关 openclaw_state 卷持有，
+ * 扫码/解绑走 `web.login.*` RPC（见 im/whatsapp-qr-login.ts）。本行只记录
+ * 展示性与归属信息，两个字段均可缺省（扫码成功后 phone 自动回填）。
+ */
 const WhatsappCredentialsSchema = z.object({
+  /** @deprecated 2026-11-10：网关 sessionKey 由插件生成，此字段不再参与路由；保留兼容旧行 */
   sessionName: z.string().min(1).optional(),
+  /** 已绑定的 E.164 手机号（扫码成功后自动回填，用于展示与入口唯一性校验） */
   phone: z.string().min(1).optional(),
 })
 
@@ -276,6 +285,12 @@ export interface UpsertChannelAccountInput {
   displayName?: string | null
   credentials: ImChannelCredentials
   enabled?: boolean
+  /**
+   * 入站接入模式（Prisma 默认 webhook）。
+   * WhatsApp 个人号必须写 `gateway`：入站由 Gateway WS 的 session.message 推送，
+   * 写成 webhook 会让管理页误显示「Webhook 入站」（2026-11-10 审查发现）。
+   */
+  ingressMode?: "webhook" | "gateway" | "gateway_ws"
 }
 
 export async function upsertChannelAccount(
@@ -306,12 +321,14 @@ export async function upsertChannelAccount(
       encryptedCredentials: encrypted,
       credentialHint: hint,
       enabled: input.enabled ?? true,
+      ...(input.ingressMode ? { ingressMode: input.ingressMode } : {}),
     },
     update: {
       displayName: input.displayName !== undefined ? input.displayName : undefined,
       encryptedCredentials: encrypted,
       credentialHint: hint,
       enabled: input.enabled,
+      ...(input.ingressMode ? { ingressMode: input.ingressMode } : {}),
     },
   })
   return toSummary(row)

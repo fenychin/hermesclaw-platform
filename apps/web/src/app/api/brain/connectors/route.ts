@@ -23,6 +23,8 @@ import { checkConnectorActivationGate } from "@/lib/server/connector-automation"
 import { REAL_CONNECTORS, buildConnectorConfigFromDef } from "@/lib/server/connectors/real-connectors";
 // 凭据表单元数据解析（行业包 requiredEnvVars → 结构化 envVars）
 import { resolveFormEnvVars } from "@/lib/server/connector-form-metadata";
+// 行业包连接器元数据自愈（生产旧行仍要求 3 个 WhatsApp 字段的根因修复）
+import { refreshPackConnectorMetadata } from "@/lib/server/pack-connector-metadata";
 import type { WorkspaceContext } from "@/lib/workspace";
 // R-04 修复（2026-07-19）：首次 seeding 后调用 registerAllConnectors
 //   将 13 个 connector（6 builtin + 7 OAuth/API Key）注册到 CapabilityRegistry
@@ -222,6 +224,14 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     // 首启 fallback：DB 无 connector 时自动按 real-connectors 元数据写入
     await ensureRealConnectorsSeeded(workspaceId);
 
+    // 2026-11-10：行业包连接器元数据自愈 —— mapping.yaml 的 UX 元数据（envVars /
+    // applyUrl / authType / healthCheckUrl）只在新装时写库，已安装旧行永不刷新，
+    // 导致生产 WhatsApp 仍要求 3 个字段。此处按当前 mapping 回写（5 分钟节流，
+    // 失败不影响页面）。
+    await refreshPackConnectorMetadata(workspaceId).catch((err) => {
+      console.warn("[brain/connectors] 行业包连接器元数据刷新失败（不影响列表）", err);
+    });
+
     // 使用富化后的连接器列表（含真实健康数据）
     const enriched = await getEnrichedConnectors(workspaceId);
 
@@ -269,7 +279,12 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
         applyUrl: (cfg?.applyUrl as string) ?? null,
         docsUrl: (cfg?.docsUrl as string) ?? null,
         applyHint: (cfg?.applyHint as string) ?? null,
-        envVars: resolveFormEnvVars(cfg),
+        // 2026-11-10：附带 envConfigured —— 服务器环境变量已配置时前端可「一键连接」，
+        // 用户无需重复粘贴同一个 Token（只暴露布尔，不暴露任何值）
+        envVars: resolveFormEnvVars(cfg).map((v) => ({
+          ...v,
+          envConfigured: Boolean(process.env[v.key]?.trim()),
+        })),
         requiredEnvVars: (cfg?.requiredEnvVars as string[] | undefined) ?? null,
         registryType: (cfg?.registryType as string) ?? null,
         credentialKind: (cfg?.credentialKind as string) ?? null,

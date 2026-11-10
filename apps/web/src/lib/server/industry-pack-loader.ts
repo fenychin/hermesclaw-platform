@@ -36,6 +36,7 @@ import {
 } from "./pack-schema-provisioner"
 import { verifyInstalledPackSignature } from "./pack-signing-service"
 import { enqueueOutbox } from "./reliability/outbox-service"
+import { sanitizeConfigTemplate } from "./pack-config-sanitizer"
 export { satisfiesSemver }
 
 export { PACK_LOADER_CONTRACT_VERSION as PACK_LOADER_VERSION } from "@/lib/server/contract-versions"
@@ -263,27 +264,6 @@ function extractRuntimeEffects(manifest: unknown): PackRuntimeEffect[] | null {
 function extractDisposerMetas(inst: IndustryPackInstallation): RuntimeDisposerMeta[] | null {
   const metas = inst.runtimeDisposers as unknown
   return Array.isArray(metas) && metas.length > 0 ? (metas as RuntimeDisposerMeta[]) : null
-}
-
-// 敏感词处理
-function sanitizeConfigTemplate(obj: unknown): unknown {
-  if (!obj || typeof obj !== 'object') return obj
-  if (Array.isArray(obj)) {
-    return obj.map(sanitizeConfigTemplate)
-  }
-  const result: Record<string, any> = {}
-  for (const [key, value] of Object.entries(obj)) {
-    const lowerKey = key.toLowerCase()
-    if (typeof value === 'string' &&
-        (lowerKey.includes('password') || lowerKey.includes('secret') || lowerKey.includes('key'))) {
-      result[key] = 'env:PLACEHOLDER'
-    } else if (typeof value === 'object') {
-      result[key] = sanitizeConfigTemplate(value)
-    } else {
-      result[key] = value
-    }
-  }
-  return result
 }
 
 // 递归依赖项解析校验

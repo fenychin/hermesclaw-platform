@@ -117,46 +117,146 @@ async function graphFetch(
   });
 }
 
+/** Meta API 调用失败（带 HTTP 状态码，供审批/回执层区分错误类型） */
+export class WhatsAppApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number | null = null,
+  ) {
+    super(message);
+    this.name = "WhatsAppApiError";
+  }
+}
+
+export interface WhatsAppDiscoveredAccount {
+  phoneNumberId: string;
+  wabaId: string | null;
+  displayPhoneNumber?: string;
+  verifiedName?: string;
+  qualityRating?: string;
+  accountMode?: string;
+}
+
+async function graphGetText(
+  url: string,
+  accessToken: string,
+): Promise<{ ok: boolean; status: number; text: string }> {
+  const resp = await fetch(url, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(WHATSAPP_API_TIMEOUT_MS),
+  });
+  return { ok: resp.ok, status: resp.status, text: await resp.text() };
+}
+
+function parseGraphList<T>(text: string, label: string): T[] {
+  try {
+    const parsed = JSON.parse(text) as { data?: T[] };
+    return Array.isArray(parsed.data) ? parsed.data : [];
+  } catch {
+    throw new WhatsAppApiError(`WhatsApp ${label}响应异常: ${text.slice(0, 150)}`);
+  }
+}
+
 /**
- * 自动发现电话号码 ID（一键化核心）：
+ * 一键化核心：用「即将保存的 Token」真实校验并自动发现账号信息。
+ *
+ * 与 verifyWhatsAppConnection 的区别：本函数不读 DB/env、不写回执，专供
+ * `POST /api/connectors/:id/setup` 在落库前校验用户刚粘贴的 Token —— 否则
+ * 保存只会写一段未验证的密文并直接标 connected（假成功）。
+ *
+ * 发现顺序：/me/whatsapp_business_accounts → /{wabaId}/phone_numbers → 号码详情。
+ * 系统用户 Token 下 /me 可能不可用；此时若用户显式提供了电话号码 ID，仍可验通。
+ */
+export async function verifyWhatsAppCredentials(
+  accessToken: string,
+  explicitPhoneNumberId?: string | null,
+): Promise<WhatsAppDiscoveredAccount> {
+  const token = accessToken.trim();
+  if (!token) {
+    throw new WhatsAppApiError(
+      "尚未配置 WhatsApp Token：请填入 WhatsApp Business 长期 Token（1 个字段即可，电话号码 ID 将自动发现）",
+    );
+  }
+  const base = graphApiBase();
+  const explicit = explicitPhoneNumberId?.trim() || null;
+
+  let wabaId: string | null = null;
+  const wabaResp = await graphGetText(
+    `${base}/me/whatsapp_business_accounts?fields=id,name&limit=5`,
+    token,
+  );
+  if (wabaResp.ok) {
+    wabaId =
+      parseGraphList<{ id?: string }>(wabaResp.text, "WABA 列表").find(
+        (w) => typeof w.id === "string",
+      )?.id ?? null;
+    if (!wabaId && !explicit) {
+      throw new WhatsAppApiError(
+        "Token 下未发现 WhatsApp Business 账户：请确认 Token 关联了 WABA，或手动填入电话号码 ID",
+      );
+    }
+  } else if (!explicit) {
+    throw new WhatsAppApiError(
+      mapMetaApiError(wabaResp.status, wabaResp.text),
+      wabaResp.status,
+    );
+  }
+
+  let phoneNumberId = explicit;
+  if (!phoneNumberId) {
+    const pnResp = await graphGetText(
+      `${base}/${wabaId}/phone_numbers?fields=id,display_phone_number&limit=5`,
+      token,
+    );
+    if (!pnResp.ok) {
+      throw new WhatsAppApiError(mapMetaApiError(pnResp.status, pnResp.text), pnResp.status);
+    }
+    phoneNumberId =
+      parseGraphList<{ id?: string }>(pnResp.text, "电话号码列表").find(
+        (p) => typeof p.id === "string",
+      )?.id ?? null;
+    if (!phoneNumberId) {
+      throw new WhatsAppApiError("WABA 下未发现电话号码：请在 Meta Business Suite 完成号码注册");
+    }
+  }
+
+  const detailResp = await graphGetText(
+    `${base}/${phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,account_mode`,
+    token,
+  );
+  if (!detailResp.ok) {
+    throw new WhatsAppApiError(
+      mapMetaApiError(detailResp.status, detailResp.text),
+      detailResp.status,
+    );
+  }
+  let raw: Record<string, unknown> = {};
+  try {
+    raw = JSON.parse(detailResp.text) as Record<string, unknown>;
+  } catch {
+    throw new WhatsAppApiError(`WhatsApp API 返回非 JSON 响应: ${detailResp.text.slice(0, 150)}`);
+  }
+  return {
+    phoneNumberId,
+    wabaId,
+    displayPhoneNumber:
+      typeof raw.display_phone_number === "string" ? raw.display_phone_number : undefined,
+    verifiedName: typeof raw.verified_name === "string" ? raw.verified_name : undefined,
+    qualityRating: typeof raw.quality_rating === "string" ? raw.quality_rating : undefined,
+    accountMode: typeof raw.account_mode === "string" ? raw.account_mode : undefined,
+  };
+}
+
+/**
+ * 自动发现电话号码 ID（保留旧导出，内部复用完整校验流程）。
  * GET /me/whatsapp_business_accounts → 首个 WABA → /{wabaId}/phone_numbers → 首个号码。
- * 系统 Token 下 /me/... 可能不可用，由调用方给出可读指引。
  */
 export async function discoverPhoneNumberId(
   auth: WhatsAppAuthContext,
 ): Promise<string> {
-  const base = graphApiBase();
-  const wabaResp = await graphFetch(`${base}/me/whatsapp_business_accounts?fields=id,name&limit=5`, { method: "GET" }, auth);
-  const wabaText = await wabaResp.text();
-  if (!wabaResp.ok) {
-    throw new Error(mapMetaApiError(wabaResp.status, wabaText));
-  }
-  let wabaList: { data?: Array<{ id?: string }> };
-  try {
-    wabaList = JSON.parse(wabaText) as { data?: Array<{ id?: string }> };
-  } catch {
-    throw new Error(`WhatsApp WABA 列表响应异常: ${wabaText.slice(0, 150)}`);
-  }
-  const wabaId = wabaList.data?.find((w) => typeof w.id === "string")?.id;
-  if (!wabaId) {
-    throw new Error(
-      "Token 下未发现 WhatsApp Business 账户：请确认 Token 关联了 WABA，或手动在连接器配置页填入电话号码 ID",
-    );
-  }
-  const pnResp = await graphFetch(`${base}/${wabaId}/phone_numbers?fields=id,display_phone_number&limit=5`, { method: "GET" }, auth);
-  const pnText = await pnResp.text();
-  if (!pnResp.ok) {
-    throw new Error(mapMetaApiError(pnResp.status, pnText));
-  }
-  let pnList: { data?: Array<{ id?: string }> };
-  try {
-    pnList = JSON.parse(pnText) as { data?: Array<{ id?: string }> };
-  } catch {
-    throw new Error(`WhatsApp 电话号码列表响应异常: ${pnText.slice(0, 150)}`);
-  }
-  const pid = pnList.data?.find((p) => typeof p.id === "string")?.id;
-  if (!pid) throw new Error("WABA 下未发现电话号码：请在 Meta Business Suite 完成号码注册");
-  return pid;
+  const account = await verifyWhatsAppCredentials(auth.accessToken, auth.phoneNumberId);
+  return account.phoneNumberId;
 }
 
 // ============================================================
@@ -186,46 +286,36 @@ export async function verifyWhatsAppConnection(
   input: WhatsAppCommonInput,
 ): Promise<WhatsAppVerifyResult> {
   const auth = await loadWhatsAppAuth(input.workspaceId, input.connectorId);
-  let discovered = false;
-  let phoneNumberId = auth.phoneNumberId;
-  if (!phoneNumberId) {
-    phoneNumberId = await discoverPhoneNumberId(auth);
-    discovered = true;
-  }
-  const resp = await graphFetch(
-    `${graphApiBase()}/${phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,account_mode`,
-    { method: "GET" },
-    auth,
-  );
-  const bodyText = await resp.text();
-  if (!resp.ok) {
+  const discovered = !auth.phoneNumberId;
+  let account: WhatsAppDiscoveredAccount;
+  try {
+    account = await verifyWhatsAppCredentials(auth.accessToken, auth.phoneNumberId);
+  } catch (err) {
+    const apiError = err instanceof WhatsAppApiError ? err : null;
+    const failureReason = err instanceof Error ? err.message : String(err);
     await storeActionReceipt({
       ...input,
       outcome: "failure",
-      errorCode: `WHATSAPP_HTTP_${resp.status}`,
-      failureReason: mapMetaApiError(resp.status, bodyText),
+      errorCode: apiError?.status
+        ? `WHATSAPP_HTTP_${apiError.status}`
+        : "WHATSAPP_REQUEST_FAILED",
+      failureReason,
       compensationStrategy: "Read-only WhatsApp phone verification. No compensation required.",
     });
-    throw new Error(mapMetaApiError(resp.status, bodyText));
-  }
-  let raw: Record<string, unknown>;
-  try {
-    raw = JSON.parse(bodyText) as Record<string, unknown>;
-  } catch {
-    throw new Error(`WhatsApp API 返回非 JSON 响应: ${bodyText.slice(0, 150)}`);
+    throw err;
   }
   const result: WhatsAppVerifyResult = {
-    phoneNumberId,
-    displayPhoneNumber: typeof raw.display_phone_number === "string" ? raw.display_phone_number : undefined,
-    verifiedName: typeof raw.verified_name === "string" ? raw.verified_name : undefined,
-    qualityRating: typeof raw.quality_rating === "string" ? raw.quality_rating : undefined,
-    accountMode: typeof raw.account_mode === "string" ? raw.account_mode : undefined,
+    phoneNumberId: account.phoneNumberId,
+    displayPhoneNumber: account.displayPhoneNumber,
+    verifiedName: account.verifiedName,
+    qualityRating: account.qualityRating,
+    accountMode: account.accountMode,
     discovered,
   };
   await storeActionReceipt({
     ...input,
     outcome: "success",
-    response: { phoneNumberId, discovered, qualityRating: result.qualityRating ?? null },
+    response: { phoneNumberId: account.phoneNumberId, discovered, qualityRating: result.qualityRating ?? null },
     compensationStrategy:
       "This action performed a read-only WhatsApp phone verification. No compensation required (read-only).",
   });

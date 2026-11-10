@@ -45,6 +45,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ImQrAuthPanel } from "@/app/(workspace)/workspace/automations/_components/notification-auth-dialog";
+import { WhatsAppQrPanel } from "./_components/whatsapp-qr-panel";
 
 // ============================================================
 // 渠道类型与凭据字段定义（对齐 channel-accounts.ts CREDENTIAL_SCHEMAS）
@@ -72,7 +73,13 @@ const CHANNEL_META: Record<ImChannel, { icon: React.ComponentType<{ className?: 
   whatsapp: { icon: Smartphone, accent: "bg-success/10 text-success" },
 };
 
-/** 各渠道凭据表单字段（required: false 表示可留空——飞书 Verification Token 由后端首次握手自动捕获） */
+/**
+ * 各渠道凭据表单字段（required: false 表示可留空——飞书 Verification Token 由后端首次握手自动捕获）
+ *
+ * WhatsApp（2026-11-10）：个人号接入改为「手机扫码」，不再要求用户填写
+ * sessionName / phone。凭据由 OpenClaw Gateway 的 openclaw_state 卷持有，
+ * 页面只负责发起 `web.login.start` 并展示二维码（见 WhatsAppQrPanel）。
+ */
 const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: string; placeholder: string; secret?: boolean; required?: boolean }>> = {
   feishu: [
     { key: "appId", label: "App ID", placeholder: "cli_xxx", secret: false },
@@ -94,10 +101,8 @@ const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: s
     { key: "botToken", label: "Bot Token", placeholder: "••••••••••••", secret: true },
     { key: "publicKey", label: "Public Key (Ed25519)", placeholder: "Developer Portal 的 Public Key", secret: false },
   ],
-  whatsapp: [
-    { key: "sessionName", label: "会话名称", placeholder: "gateway 中的 session 名", secret: false },
-    { key: "phone", label: "手机号", placeholder: "可选，绑定后附带", secret: false },
-  ],
+  // 个人号扫码：无表单字段（二维码由网关生成）
+  whatsapp: [],
 };
 
 /** 宁可少不可错：列表只展示脱敏提示，真正明文绝不下发前端 */
@@ -180,10 +185,11 @@ function ChannelUpsertDialog({
   // 统一入口：设置页一站式完成「凭据 + 扫码绑定」，自动化页只读展示连接状态。
   const [phase, setPhase] = useState<"form" | "qr">("form");
 
-  // 切换渠道时重置凭据字段
+  // 切换渠道时重置凭据字段；WhatsApp 个人号只能作为个人入口（客服需独立 Cloud API 应用）
   const handleChannelChange = (next: ImChannel) => {
     setChannel(next);
     setFields({});
+    if (next === "whatsapp") setPurpose("personal");
   };
 
   // 沿用模式：自动化 OAuth 已配置 → 应用级密钥由后端 env 补齐，表单仅收剩余必填。
@@ -207,11 +213,15 @@ function ChannelUpsertDialog({
 
   const requiredFields = visibleFields.filter((f) => f.required !== false);
   const filledRequiredCount = requiredFields.filter((f) => (fields[f.key] ?? "").trim().length > 0).length;
+  const isWhatsApp = channel === "whatsapp";
   const canSubmit = !submitting && filledRequiredCount === requiredFields.length;
   const isIMChannel = channel === "feishu" || channel === "wecom";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // WhatsApp 走扫码面板（WhatsAppQrPanel 自行调 /login 与 /login/wait），
+    // 不允许通过凭据表单落一条「空壳账号」——那正是旧实现的假成功根因。
+    if (isWhatsApp) return;
     if (!canSubmit) {
       toast.error(`请填写必填的凭据字段（${filledRequiredCount}/${requiredFields.length}）`);
       return;
@@ -363,7 +373,7 @@ function ChannelUpsertDialog({
                 <button
                   key={opt.value}
                   type="button"
-                  disabled={isExisting}
+                  disabled={isExisting || (isWhatsApp && opt.value === "project_cs")}
                   onClick={() => setPurpose(opt.value)}
                   className={cn(
                     "rounded-lg border px-2 py-2 text-left transition-colors disabled:opacity-60",
@@ -382,25 +392,40 @@ function ChannelUpsertDialog({
                 项目客服入口必须使用**独立飞书应用**（与个人入口不同的 App ID）；保存后到项目空间「智能客服渠道」绑定项目。
               </p>
             )}
+            {isWhatsApp && (
+              <p className="mt-1.5 text-[10px] text-hint leading-relaxed">
+                WhatsApp 个人号仅支持「个人入口」。对外的项目客服请使用 WhatsApp Cloud API 连接器（/brain/connectors），它支持独立企业号码。
+              </p>
+            )}
           </div>
 
-          {/* 显示名 */}
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              显示名 <span className="text-hint">（可选）</span>
-            </label>
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={100}
-              placeholder="如：ORRIX 飞书机器人"
-              className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
+          {/* 显示名（WhatsApp 扫码流程无需；后续可在「编辑」弹窗修改） */}
+          {!isWhatsApp && (
+            <div>
+              <label className="block text-xs font-medium text-foreground mb-1.5">
+                显示名 <span className="text-hint">（可选）</span>
+              </label>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                maxLength={100}
+                placeholder="如：ORRIX 飞书机器人"
+                className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
+              />
+            </div>
+          )}
+
+          {/* WhatsApp：二维码扫码接入（凭据由网关持有，页面不收集任何技术字段） */}
+          {isWhatsApp && (
+            <WhatsAppQrPanel
+              onConnected={() => onSaved()}
+              onClose={() => onOpenChange(false)}
             />
-          </div>
+          )}
 
           {/* 凭据字段（按渠道动态渲染；沿用模式下飞书仅剩 verificationToken） */}
-          {oauthReuse && (
+          {!isWhatsApp && oauthReuse && (
             <div className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/5 p-3">
               <Check className="size-4 text-success shrink-0 mt-0.5" />
               <p className="text-xs text-muted-foreground leading-relaxed">
@@ -410,7 +435,7 @@ function ChannelUpsertDialog({
               </p>
             </div>
           )}
-          {visibleFields.map((f) => (
+          {!isWhatsApp && visibleFields.map((f) => (
             <div key={f.key}>
               <label className="block text-xs font-medium text-foreground mb-1.5">
                 {f.label}
@@ -444,26 +469,32 @@ function ChannelUpsertDialog({
             </p>
           )}
 
-          {/* 启用开关 */}
-          <div className="flex items-center justify-between gap-4 pt-1">
-            <div>
-              <p className="text-sm text-foreground">启用渠道</p>
-              <p className="text-[10px] text-hint">停用后该渠道 webhook 不再被验签使用（入站走 findAccountForIngress 仅命中文档启用项）</p>
+          {/* 启用开关（WhatsApp 的启停由扫码/解绑与「编辑」弹窗管理，不在扫码流程中） */}
+          {!isWhatsApp && (
+            <div className="flex items-center justify-between gap-4 pt-1">
+              <div>
+                <p className="text-sm text-foreground">启用渠道</p>
+                <p className="text-[10px] text-hint">停用后该渠道 webhook 不再被验签使用（入站走 findAccountForIngress 仅命中文档启用项）</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                onClick={() => setEnabled((v) => !v)}
+                className={cn("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors", enabled ? "bg-primary" : "bg-muted")}
+              >
+                <span className={cn("inline-block size-4 rounded-full bg-background shadow transition-transform", enabled ? "translate-x-6" : "translate-x-1")} />
+              </button>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enabled}
-              onClick={() => setEnabled((v) => !v)}
-              className={cn("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors", enabled ? "bg-primary" : "bg-muted")}
-            >
-              <span className={cn("inline-block size-4 rounded-full bg-background shadow transition-transform", enabled ? "translate-x-6" : "translate-x-1")} />
-            </button>
-          </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
-            <ButtonText type="button" variant="ghost" disabled={submitting} onClick={() => onOpenChange(false)}>取消</ButtonText>
-            <ButtonPrimary submitting={submitting} disabled={!canSubmit}>{submitting ? "保存中…" : "连接使用"}</ButtonPrimary>
+            <ButtonText type="button" variant="ghost" disabled={submitting} onClick={() => onOpenChange(false)}>
+              {isWhatsApp ? "关闭" : "取消"}
+            </ButtonText>
+            {!isWhatsApp && (
+              <ButtonPrimary submitting={submitting} disabled={!canSubmit}>{submitting ? "保存中…" : "连接使用"}</ButtonPrimary>
+            )}
           </div>
         </form>
       </div>
@@ -708,7 +739,7 @@ export default function ImChannelsPage() {
         )}
         <PageHeader
           title="IM 渠道"
-          description="接入飞书 / 企微 / Slack / Telegram / Discord / WhatsApp 的渠道凭据（Slack 仅需 Bot Token，供官方办公应用 MCP 工具调用）。凭据经 AES-256-GCM 加密落库，不保留明文；密码字段不回显。"
+          description="接入飞书 / 企微 / Slack / Telegram / Discord / WhatsApp。WhatsApp 个人号支持手机扫码一键接入（无需 Token / 回调地址）；其余渠道凭据经 AES-256-GCM 加密落库，不保留明文，密码字段不回显。"
         />
         {/* 页头操作区：独立一行（右对齐 + 可换行），避免与长描述同行时被挤压换行 */}
         <div className="flex flex-wrap items-center justify-end gap-2">

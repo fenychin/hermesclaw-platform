@@ -73,13 +73,14 @@ describe("resolveFormEnvVars — requiredEnvVars 回填（行业包场景）", (
     }
   });
 
-  it("conn-whatsapp：多个键按顺序回填，全部必填", () => {
+  it("[长期红线] conn-whatsapp：仅 Token 必填，号码/WABA 为可选项（UIRR #030 一键化契约）", () => {
     const cfg = {
-      requiredEnvVars: [
-        "WHATSAPP_ACCESS_TOKEN",
-        "WHATSAPP_PHONE_NUMBER_ID",
-        "WHATSAPP_BUSINESS_ACCOUNT_ID",
+      envVars: [
+        { key: "WHATSAPP_ACCESS_TOKEN", label: "长期 Token", required: true, placeholder: "EAAG..." },
+        { key: "WHATSAPP_PHONE_NUMBER_ID", label: "电话号码 ID（可留空）", required: false },
+        { key: "WHATSAPP_BUSINESS_ACCOUNT_ID", label: "WABA ID（可留空）", required: false },
       ],
+      requiredEnvVars: ["WHATSAPP_ACCESS_TOKEN"],
     };
     const result = resolveFormEnvVars(cfg);
     expect(result.map((v) => v.key)).toEqual([
@@ -87,7 +88,9 @@ describe("resolveFormEnvVars — requiredEnvVars 回填（行业包场景）", (
       "WHATSAPP_PHONE_NUMBER_ID",
       "WHATSAPP_BUSINESS_ACCOUNT_ID",
     ]);
-    expect(result.every((v) => v.required)).toBe(true);
+    expect(result.filter((v) => v.required).map((v) => v.key)).toEqual([
+      "WHATSAPP_ACCESS_TOKEN",
+    ]);
   });
 });
 

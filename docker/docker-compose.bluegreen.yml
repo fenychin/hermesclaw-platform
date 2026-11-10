@@ -38,7 +38,13 @@ x-app-common: &app-common
       node ./node_modules/prisma/build/index.js migrate deploy --schema=../../prisma/schema.prisma &&
       cd /app && node scripts/m10-verify-tables.js &&
       (node scripts/seed-auto-workflow.js || true) &&
-      { if [ "$$START_OPENCLAW_GATEWAY" != "false" ]; then (cd /usr/local/lib/node_modules/openclaw &&
+      { if [ "$$START_OPENCLAW_GATEWAY" != "false" ]; then
+        if [ ! -f /home/hermes/.openclaw/.whatsapp-plugin-ready ]; then
+          (cd /usr/local/lib/node_modules/openclaw &&
+           NPM_CONFIG_REGISTRY=https://registry.npmmirror.com timeout 300 openclaw plugins install @openclaw/whatsapp@2026.11.2 &&
+           touch /home/hermes/.openclaw/.whatsapp-plugin-ready) || true;
+        fi;
+        (cd /usr/local/lib/node_modules/openclaw &&
       NODE_OPTIONS=--max-old-space-size=512 openclaw gateway run --port 18789 --force
       --allow-unconfigured --auth token || true); fi; } &
       sleep 2 && cd apps/web &&

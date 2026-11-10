@@ -188,7 +188,39 @@ export function ConnectorCard({
   const isHighRisk = autoLevel === "L3" || autoLevel === "L4";
 
   // 后端富化时注入的扩展字段（未在 Connector 类型中声明的可选字段）
-  const conn: Connector & { requiredEnvVars?: string[]; dataAccess?: string[] } = connector;
+  const conn: Connector & {
+    requiredEnvVars?: string[];
+    dataAccess?: string[];
+    envVars?: Array<{
+      key: string;
+      label?: string;
+      required?: boolean;
+      placeholder?: string;
+      /** 2026-11-10：服务端已注入同名环境变量（只下发布尔） */
+      envConfigured?: boolean;
+    }>;
+  } = connector;
+
+  /** 快速接入向导字段：优先结构化 envVars（有标签/占位），且只列必填项；
+   *  可选项（WhatsApp 号码/WABA ID）由系统自动发现，不再塞进向导。 */
+  const wizardVars = (() => {
+    const structured = conn.envVars?.filter((v) => v.required !== false) ?? [];
+    if (structured.length > 0) return structured;
+    return (conn.requiredEnvVars ?? []).map((key) => ({
+      key,
+      label: key,
+      required: true,
+      placeholder: `请输入 ${key} 的值`,
+      envConfigured: false,
+    }));
+  })();
+  // 服务端 env 零输入仅对 WhatsApp 开放（与 Drawer.Config / setup 服务端一致）
+  const envFallbackSupported =
+    (connector as { registryType?: string | null }).registryType === "whatsapp";
+  const wizardEnvReady =
+    envFallbackSupported &&
+    wizardVars.length > 0 &&
+    wizardVars.every((v) => v.envConfigured);
 
   // 状态管理
   const [healthStatus, setHealthStatus] = useState<
@@ -240,8 +272,8 @@ export function ConnectorCard({
   // 快速向导配置打开时初始化表单
   const openSetupWizard = (id: string) => {
     const initialCreds: Record<string, string> = {};
-    (conn.requiredEnvVars ?? []).forEach((key: string) => {
-      initialCreds[key] = "";
+    wizardVars.forEach((v) => {
+      initialCreds[v.key] = "";
     });
     setWizardCredentials(initialCreds);
     setConfirmRiskAcknowledged(false);
@@ -257,11 +289,16 @@ export function ConnectorCard({
       return;
     }
 
-    const missing = (conn.requiredEnvVars ?? []).filter(
-      (key: string) => !wizardCredentials[key]
-    );
+    // 服务端已有环境变量时允许留空（与 Drawer.Config 及 setup 服务端语义一致）
+    const missing = wizardVars
+      .filter(
+        (v) =>
+          !wizardCredentials[v.key]?.trim() &&
+          !(envFallbackSupported && v.envConfigured),
+      )
+      .map((v) => v.label || v.key);
     if (missing.length > 0) {
-      setWizardError(`请填写所有必需凭证字段：${missing.join(", ")}`);
+      setWizardError(`请填写所有必需凭证字段：${missing.join("、")}`);
       return;
     }
 
@@ -597,36 +634,72 @@ export function ConnectorCard({
                 </div>
               )}
 
-              {/* 环境变量敏感项列表 */}
-              {conn.requiredEnvVars && conn.requiredEnvVars.length > 0 && (
+              {/* 环境变量敏感项列表（2026-11-10：只列必填项 + 友好标签；
+                  服务端已配置的字段可留空，与 Drawer.Config 语义一致） */}
+              {wizardVars.length > 0 && (
                 <div className="flex flex-col gap-3">
-                  <h4 className="font-medium text-foreground border-b border-border pb-1.5">运行必需凭证 (Encrypted API Credentials)</h4>
-                  {conn.requiredEnvVars.map((envKey: string) => (
-                    <div key={envKey} className="flex flex-col gap-1.5">
-                      <label className="font-mono text-[10px] text-muted-foreground flex items-center gap-1">
+                  <h4 className="font-medium text-foreground border-b border-border pb-1.5">
+                    运行必需凭证 (Encrypted API Credentials)
+                  </h4>
+                  {wizardEnvReady && (
+                    <div className="bg-success/5 border border-success/20 text-success rounded-lg p-2.5 text-[10px] leading-relaxed">
+                      已检测到服务器环境变量：{wizardVars.map((v) => v.key).join("、")}
+                      ，无需重复填写，直接提交即可。
+                    </div>
+                  )}
+                  {wizardVars.map((v) => (
+                    <div key={v.key} className="flex flex-col gap-1.5">
+                      <label className="text-[10px] text-muted-foreground flex flex-wrap items-center gap-1.5">
                         <Lock size={9} />
-                        {envKey}
+                        <span className="text-foreground font-medium">
+                          {v.label && v.label !== v.key ? v.label : v.key}
+                        </span>
+                        {envFallbackSupported && v.envConfigured && (
+                          <span className="bg-success/10 text-success rounded px-1.5 py-0.5 text-[9px] font-semibold">
+                            服务器已配置
+                          </span>
+                        )}
                       </label>
+                      {v.label && v.label !== v.key && (
+                        <span className="font-mono text-[9px] text-muted-foreground/70">
+                          {v.key}
+                        </span>
+                      )}
                       <div className="relative">
                         <input
-                          type={showPassword[envKey] ? "text" : "password"}
-                          value={wizardCredentials[envKey] || ""}
-                          onChange={(e) => setWizardCredentials({ ...wizardCredentials, [envKey]: e.target.value })}
+                          type={showPassword[v.key] ? "text" : "password"}
+                          value={wizardCredentials[v.key] || ""}
+                          onChange={(e) =>
+                            setWizardCredentials({
+                              ...wizardCredentials,
+                              [v.key]: e.target.value,
+                            })
+                          }
                           className="w-full bg-accent border border-border rounded-lg pl-3 pr-10 py-2 font-mono text-[11px] placeholder-muted-foreground focus:outline-none focus:border-brand transition-colors text-foreground"
-                          placeholder={`请输入 ${envKey} 的值`}
+                          placeholder={
+                            envFallbackSupported && v.envConfigured
+                              ? "已检测到服务器环境变量，可留空"
+                              : v.placeholder || `请输入 ${v.key} 的值`
+                          }
                           autoComplete="new-password"
-                          required
+                          required={!(envFallbackSupported && v.envConfigured)}
                         />
                         <button
                           type="button"
-                          onClick={() => togglePasswordVisibility(envKey)}
+                          onClick={() => togglePasswordVisibility(v.key)}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                         >
-                          {showPassword[envKey] ? <EyeOff size={13} /> : <Eye size={13} />}
+                          {showPassword[v.key] ? <EyeOff size={13} /> : <Eye size={13} />}
                         </button>
                       </div>
                     </div>
                   ))}
+                  {(connector as { registryType?: string | null }).registryType ===
+                    "whatsapp" && (
+                    <p className="text-[10px] text-muted-foreground leading-relaxed">
+                      保存时会真实校验 Token，并自动发现电话号码 ID / WABA ID；校验通过才激活。
+                    </p>
+                  )}
                 </div>
               )}
 

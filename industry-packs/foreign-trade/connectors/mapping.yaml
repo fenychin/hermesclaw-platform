@@ -331,10 +331,14 @@ connectors:
     category: 即时通讯
     provider: whatsapp-business-api
     registryType: whatsapp
-    applyUrl: 'https://developers.facebook.com/apps'
+    # 2026-11-10：Token 直取页（系统用户 → 生成长期令牌），不再把用户丢到开发者首页。
+    applyUrl: 'https://business.facebook.com/latest/settings/system_users'
     applyHint: >-
-      ① Meta 开发者页创建应用并添加 WhatsApp 产品 → ② 获取永久访问令牌（系统用户 Token）→ ③ 填入下方 Token（号码 ID/WABA ID 可留空自动发现）→ ④ 保存 → 「验证连接」。应用未过 Meta 审核时仅可发测试号码。
-    authType: oauth2
+      ① 打开 Meta 商务设置，进入「系统用户」生成新令牌（勾选 whatsapp_business_messaging）→ ② 应用未创建时，先在 developers.facebook.com 创建「商务」类型应用并添加 WhatsApp 产品 → ③ 把令牌粘贴到下方输入框 → ④ 点「保存并验证连接」，系统会立即校验并自动发现电话号码 / WABA，无需手填其它字段。应用未过 Meta 审核时仅可发测试号码。
+    # WhatsApp Cloud API 是 Bearer Token（长期系统用户令牌），不是 OAuth2：
+    # 写成 oauth2 会让 Config 页渲染无意义的「OAuth 回调地址」，普通用户误以为
+    # 必须去 Meta 后台登记 Redirect URI（2026-11-10 用户反馈）。
+    authType: apikey
     riskLevel: medium
     automationLevel: L2
     requiresApproval: false

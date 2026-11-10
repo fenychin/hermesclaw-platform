@@ -121,15 +121,16 @@ const CREDENTIAL_GUIDE: Record<string, CredentialGuide> = {
   // 修复：原指引指向 developers.facebook.com/apps（未登录/无应用上下文时报「链接可能已损坏」），
   // 现改指真实可达的官方页面；且从零起点写完整路径（无 WABA 时先生成应用才存在令牌）。
   WHATSAPP_ACCESS_TOKEN: {
-    url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
-    hint: "① developers.facebook.com → 创建应用（类型选「商务」）→ 添加「WhatsApp」产品；② 应用内 WhatsApp → API Setup 页有「临时访问令牌」(24h)，直接填入即可先测通；③ 长期令牌：Meta Business 设置 → 用户 → 系统用户 → 生成（需先把 WhatsApp 账户加入业务资产组）",
+    // 直达「系统用户 → 生成长期令牌」页；比开发者文档首页少 3 次跳转
+    url: "https://business.facebook.com/latest/settings/system_users",
+    hint: "唯一必填项。打开 Meta 商务设置 → 系统用户 → 生成新令牌（勾选 whatsapp_business_messaging），粘贴后保存即自动校验。临时令牌（24h）可在应用 WhatsApp → API Setup 页直接复制。",
   },
   WHATSAPP_PHONE_NUMBER_ID: {
-    url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
-    hint: "可留空：保存 Token 后对话内 whatsapp.verify 自动发现；也可在应用 WhatsApp → API Setup 页直接查看",
+    url: "https://developers.facebook.com/apps",
+    hint: "可留空：保存 Token 后自动发现；也可在应用 WhatsApp → API Setup 页直接查看",
   },
   WHATSAPP_BUSINESS_ACCOUNT_ID: {
-    url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
+    url: "https://developers.facebook.com/apps",
     hint: "可留空：WABA ID 由 Token 自动发现",
   },
   WHATSAPP_BASE_URL: {
@@ -297,14 +298,19 @@ function ConnectorCredentialPanel({
     envVars?: Array<{ key: string; label: string; required: boolean; placeholder?: string }>;
     registryType?: string | null;
     credentialKind?: string | null;
+    authType?: string | null;
   };
 }) {
   const hasApplyUrl = !!connector.applyUrl;
   const hasDocsUrl = !!connector.docsUrl;
   const envVars = connector.envVars ?? [];
-  const guidedVars = envVars
+  const guidedAll = envVars
     .map((v) => ({ ...v, guide: CREDENTIAL_GUIDE[v.key] }))
     .filter((v) => v.guide && v.guide.hint);
+  // 2026-11-10：指引只展示必填项 —— 可选项（WhatsApp 号码 ID / WABA ID）由系统
+  // 自动发现，逐条列出只会制造「还要找 3 个值」的压迫感。
+  const guidedRequired = guidedAll.filter((v) => v.required);
+  const guidedVars = guidedRequired.length > 0 ? guidedRequired : guidedAll;
 
   if (!hasApplyUrl && !hasDocsUrl && envVars.length === 0) {
     return null;
@@ -325,7 +331,36 @@ function ConnectorCredentialPanel({
       </div>
 
       {connector.applyHint && (
-        <p className="text-muted-foreground text-xs leading-relaxed">{connector.applyHint}</p>
+        // 分步指引：mapping 的 applyHint 以 → 分隔步骤时渲染为有序列表，
+        // 长段落对普通用户不可扫读（WhatsApp 原 8 行文字堆在一起）。
+        (() => {
+          const steps = connector.applyHint
+            .split("→")
+            .map((step) => step.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, "").trim())
+            .filter(Boolean);
+          if (steps.length < 2) {
+            return (
+              <p className="text-muted-foreground text-xs leading-relaxed">
+                {connector.applyHint}
+              </p>
+            );
+          }
+          return (
+            <ol className="space-y-1.5">
+              {steps.map((step, index) => (
+                <li
+                  key={`${index}-${step.slice(0, 12)}`}
+                  className="text-muted-foreground flex gap-2 text-xs leading-relaxed"
+                >
+                  <span className="bg-brand/10 text-brand mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold">
+                    {index + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          );
+        })()
       )}
 
       {/* 官方申请入口 */}
@@ -336,16 +371,21 @@ function ConnectorCredentialPanel({
             className="bg-brand text-brand-foreground hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors"
           >
             <ExternalLink className="size-4" />
-            前往官网授权 / 获取 API
+            {connector.authType === "oauth2"
+              ? "前往官网授权 / 获取 API"
+              : "前往官网获取凭据 / API"}
           </SafeExternalLink>
           <p className="text-hint text-[11px] leading-relaxed">
-            在官网完成登录授权后，将拿到的 ID / API 填入下方对应字段，回到本页点「连接」即可激活。
+            {connector.authType === "oauth2"
+              ? "在官网完成登录授权后，将拿到的 ID / API 填入下方对应字段，回到本页点「保存并连接」即可激活。"
+              : "在官网创建应用 / 生成凭据后，把拿到的 ID / API 填入下方字段，点「保存并连接」即可激活。"}
           </p>
         </div>
       )}
 
-      {/* 无官网入口但存在必需凭据时：逐字段指引 + 直达申请页 */}
-      {!hasApplyUrl && guidedVars.length > 0 && (
+      {/* 逐字段指引 + 直达申请页（有官网入口时同样保留：用户需要知道
+          「长期 Token 在哪个子页面生成」，只给首页链接会来回找） */}
+      {guidedVars.length > 0 && (
         <div className="space-y-2">
           {guidedVars.map((v) => (
             <div
@@ -540,13 +580,22 @@ function ConnectorDrawer({
   // 凭据表单（Config Tab 直接填写环境变量并「保存并连接」，无需绕到设置中心）
   const formEnvVars =
     (connector as Connector & {
-      envVars?: Array<{ key: string; label: string; required: boolean; placeholder?: string }>;
+      envVars?: Array<{
+        key: string;
+        label: string;
+        required: boolean;
+        placeholder?: string;
+        /** 2026-11-10：服务端已注入同名环境变量（只下发布尔，不下发值） */
+        envConfigured?: boolean;
+      }>;
     }).envVars ?? [];
   // 官方授权入口（真实 applyUrl，由后端 config JSON 透传）
   const applyUrl =
     (connector as Connector & { applyUrl?: string | null }).applyUrl ?? null;
   const [creds, setCreds] = useState<Record<string, string>>({});
   const [showCred, setShowCred] = useState<Record<string, boolean>>({});
+  // 可选凭据默认收起：WhatsApp 只有 Token 必填，号码/WABA 自动发现
+  const [showAdvancedCreds, setShowAdvancedCreds] = useState(false);
   const [setupLoading, setSetupLoading] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = useState(false);
@@ -565,9 +614,31 @@ function ConnectorDrawer({
   // 广义 OAuth2 连接器（2026-10-05）：含未接入一键授权通道的自定义连接器。
   // 此类连接器必须在第三方后台登记回调地址（Zoho 尤其强制），Config 页展示回调 URL；
   // 且不再渲染「无需凭据直接连接」—— 避免写入空凭据产生假 connected（空壳连接器）。
+  //
+  // 2026-11-10：增加 client 凭据字段守卫 —— 真 OAuth2 必有 Client ID/Secret。
+  // 历史脏数据把 WhatsApp（Bearer Token）标成 oauth2，导致 Config 页出现
+  // 无意义的「OAuth 回调地址」，普通用户误以为要去 Meta 登记 Redirect URI。
+  const hasOAuthClientFields = formEnvVars.some((v) =>
+    /CLIENT_ID|CLIENT_SECRET|clientId|clientSecret/.test(v.key),
+  );
   const isOAuth2Kind =
-    (connector as Connector & { credentialKind?: string | null }).credentialKind === "oauth2" ||
-    (connector as Connector & { authType?: string | null }).authType === "oauth2";
+    ((connector as Connector & { credentialKind?: string | null }).credentialKind === "oauth2" ||
+      (connector as Connector & { authType?: string | null }).authType === "oauth2") &&
+    (isOAuthRegistryType(registryType) || hasOAuthClientFields);
+
+  const isWhatsApp = registryType === "whatsapp";
+  // 服务端 env 零输入仅对 WhatsApp 开放（setup 服务端同样只对它放行）：
+  // 其他执行器仍以 ConnectorSetup 为唯一凭据源，不能因同名 env 存在而假激活。
+  const envFallbackSupported = isWhatsApp;
+  const requiredVars = formEnvVars.filter((v) => v.required);
+  const optionalVars = formEnvVars.filter((v) => !v.required);
+  const serverEnvReady =
+    envFallbackSupported &&
+    requiredVars.length > 0 &&
+    requiredVars.every((v) => v.envConfigured);
+  const needsManualCredential = requiredVars.some(
+    (v) => !creds[v.key]?.trim() && !(envFallbackSupported && v.envConfigured),
+  );
 
   // 第一步动作：有官方授权页则直接新开真实 URL，并切到配置 Tab 填凭据
   const goToCredentialStep = () => {
@@ -584,8 +655,9 @@ function ConnectorDrawer({
 
   // 保存环境变量并激活（真实调用 /api/connectors/:id/setup 写库）
   const handleSaveAndConnect = async () => {
+    // 服务端已有同名环境变量时允许留空（执行器优先读 ConnectorSetup，其次 process.env）
     const missing = formEnvVars
-      .filter((v) => v.required && !creds[v.key]?.trim())
+      .filter((v) => v.required && !creds[v.key]?.trim() && !v.envConfigured)
       .map((v) => v.label || v.key);
     if (missing.length > 0) {
       setSetupError(`请填写必填项：${missing.join("、")}`);
@@ -756,6 +828,74 @@ function ConnectorDrawer({
       setOauthLoading(false);
       setOauthError(err?.message || "发起授权失败");
     }
+  };
+
+  /**
+   * 凭据输入项（必填 / 可选共用）。
+   * 用「渲染函数」而非内联组件：内联组件每次父级渲染都会重新挂载，导致输入焦点丢失。
+   */
+  const renderCredentialField = (v: {
+    key: string;
+    label: string;
+    required: boolean;
+    placeholder?: string;
+    envConfigured?: boolean;
+  }) => {
+    const friendlyLabel = v.label && v.label !== v.key ? v.label : v.key;
+    return (
+      <div key={v.key} className="space-y-1">
+        <label className="text-foreground flex flex-wrap items-center gap-1.5 text-xs font-medium">
+          <span>{friendlyLabel}</span>
+          {v.required ? (
+            <span className="bg-danger/10 text-danger rounded px-1.5 py-0.5 text-[9px] font-semibold">
+              必填
+            </span>
+          ) : (
+            <span className="bg-accent text-foreground/70 rounded px-1.5 py-0.5 text-[9px] font-semibold">
+              可选
+            </span>
+          )}
+          {envFallbackSupported && v.envConfigured && (
+            <span className="bg-success/10 text-success rounded px-1.5 py-0.5 text-[9px] font-semibold">
+              服务器已配置
+            </span>
+          )}
+        </label>
+        {friendlyLabel !== v.key && (
+          <p className="text-hint font-mono text-[10px]">{v.key}</p>
+        )}
+        <div className="relative">
+          <input
+            type={showCred[v.key] ? "text" : "password"}
+            value={creds[v.key] || ""}
+            onChange={(e) =>
+              setCreds((p) => ({ ...p, [v.key]: e.target.value }))
+            }
+            placeholder={
+              envFallbackSupported && v.envConfigured
+                ? "已检测到服务器环境变量，可留空"
+                : v.placeholder || `填写 ${v.key}`
+            }
+            autoComplete="new-password"
+            className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-lg border px-3 py-2 pr-9 text-xs outline-none focus:border-brand/50"
+          />
+          <button
+            type="button"
+            onClick={() =>
+              setShowCred((p) => ({ ...p, [v.key]: !p[v.key] }))
+            }
+            className="text-hint hover:text-foreground absolute right-2 top-1/2 -translate-y-1/2 p-1 transition-colors cursor-pointer"
+            aria-label="切换可见性"
+          >
+            {showCred[v.key] ? (
+              <EyeOff className="size-3.5" />
+            ) : (
+              <Eye className="size-3.5" />
+            )}
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const { data: usageData } = useQuery({
@@ -1626,53 +1766,66 @@ function ConnectorDrawer({
                 </div>
               )}
 
-              {/* 第二步：直接在此填写凭据（环境变量）并「保存并连接」—— 真实配置，无需绕到设置中心 */}
+              {/* 第二步：直接在此填写凭据并「保存并连接」—— 真实配置，无需绕到设置中心
+                  2026-11-10 简化：必填项置顶、可选项折叠；服务器已配置的环境变量可零输入激活；
+                  WhatsApp 保存时真实校验 Token 并自动发现号码/WABA。 */}
               {formEnvVars.length > 0 && (
                 <div className="bg-card rounded-lg border border-border p-4 mt-3 space-y-3">
-                  <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
-                    填写凭据（环境变量）
-                  </h3>
-                  {formEnvVars.map((v) => (
-                    <div key={v.key} className="space-y-1">
-                      <label className="text-foreground flex items-center gap-1.5 text-xs font-medium">
-                        <code className="font-mono text-[11px]">{v.key}</code>
-                        {v.required ? (
-                          <span className="bg-danger/10 text-danger rounded px-1.5 py-0.5 text-[9px] font-semibold">
-                            必填
-                          </span>
-                        ) : (
-                          <span className="bg-accent text-foreground/70 rounded px-1.5 py-0.5 text-[9px] font-semibold">
-                            可选
-                          </span>
-                        )}
-                      </label>
-                      {v.label && (
-                        <p className="text-hint text-[10px]">{v.label}</p>
-                      )}
-                      <div className="relative">
-                        <input
-                          type={showCred[v.key] ? "text" : "password"}
-                          value={creds[v.key] || ""}
-                          onChange={(e) =>
-                            setCreds((p) => ({ ...p, [v.key]: e.target.value }))
-                          }
-                          placeholder={v.placeholder || `填写 ${v.key}`}
-                          autoComplete="new-password"
-                          className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-lg border px-3 py-2 pr-9 text-xs outline-none focus:border-brand/50"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setShowCred((p) => ({ ...p, [v.key]: !p[v.key] }))
-                          }
-                          className="text-hint hover:text-foreground absolute right-2 top-1/2 -translate-y-1/2 p-1 transition-colors"
-                          aria-label="切换可见性"
-                        >
-                          {showCred[v.key] ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                        </button>
-                      </div>
+                  <div>
+                    <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
+                      填写凭据
+                    </h3>
+                    <p className="text-muted-foreground mt-1 text-[11px] leading-relaxed">
+                      {isWhatsApp
+                        ? "只需 1 个长期 Token：保存时会立即校验，并自动发现电话号码 ID / WABA ID。"
+                        : requiredVars.length === 1
+                          ? "只需填写 1 项凭据即可连接。"
+                          : `共 ${requiredVars.length} 项必填凭据。`}
+                    </p>
+                  </div>
+
+                  {serverEnvReady && (
+                    <div className="bg-success/5 border-success/20 rounded-lg border p-3">
+                      <p className="text-success text-[11px] font-semibold">
+                        已检测到服务器环境变量：{requiredVars.map((v) => v.key).join("、")}
+                      </p>
+                      <p className="text-muted-foreground mt-1 text-[11px] leading-relaxed">
+                        无需重复粘贴，直接点下方按钮即可完成连接。
+                      </p>
                     </div>
-                  ))}
+                  )}
+
+                  {requiredVars.map(renderCredentialField)}
+
+                  {optionalVars.length > 0 && (
+                    <div className="border-border/60 border-t pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvancedCreds((v) => !v)}
+                        className="text-muted-foreground hover:text-foreground flex w-full items-center gap-1.5 py-1 text-left text-[11px] font-medium transition-colors cursor-pointer"
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "size-3.5 transition-transform",
+                            showAdvancedCreds && "rotate-180",
+                          )}
+                        />
+                        高级选项（{optionalVars.length} 项可选，留空由系统自动发现）
+                      </button>
+                      {showAdvancedCreds && (
+                        <div className="mt-3 space-y-3">
+                          {optionalVars.map(renderCredentialField)}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {isWhatsApp && (
+                    <p className="text-hint text-[10px] leading-relaxed">
+                      个人号扫码登录由部署侧网关完成，本页不提供扫码；此连接器用于 WhatsApp
+                      Business 官方通道。
+                    </p>
+                  )}
 
                   {setupError && (
                     <p className="text-danger text-xs">{setupError}</p>
@@ -1681,23 +1834,29 @@ function ConnectorDrawer({
                   <button
                     type="button"
                     onClick={handleSaveAndConnect}
-                    disabled={setupLoading}
+                    disabled={setupLoading || needsManualCredential}
                     className="bg-brand text-brand-foreground hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50"
                   >
                     {setupLoading ? (
                       <>
                         <Loader2 className="size-4 animate-spin" />
-                        保存中…
+                        验证并保存中…
                       </>
                     ) : (
                       <>
                         <Link2 className="size-4" />
-                        保存并连接
+                        {serverEnvReady && !creds[requiredVars[0]?.key ?? ""]
+                          ? "使用服务器凭据一键连接"
+                          : isWhatsApp
+                            ? "保存并验证连接"
+                            : "保存并连接"}
                       </>
                     )}
                   </button>
                   <p className="text-hint text-[10px]">
-                    将上面的 ID / API 填好后点「保存并连接」，系统会真实写入并激活该连接器；
+                    {isWhatsApp
+                      ? "保存时会真实调用 Meta Graph API 校验 Token；校验通过才写入并激活，错误会当场提示原因。"
+                      : "将凭据填好后点「保存并连接」，系统会真实写入并激活该连接器；"}
                     {connector.requiredAutomationLevel === "L3" || connector.requiredAutomationLevel === "L4"
                       ? "高风险连接器需管理员审批通过后自动激活。"
                       : "无需再跳转其它页面。"}

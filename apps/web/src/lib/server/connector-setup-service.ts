@@ -6,6 +6,7 @@ import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@
 import { getConnectorConfig, type ConnectorConfig } from "@/lib/server/connector-registry";
 import { encryptCredential } from "@/lib/server/crypto";
 import { isCustomApiConnector } from "@/lib/server/connectors/custom-api-connector";
+import { verifyWhatsAppCredentials } from "@/lib/server/connectors/whatsapp-connector";
 import { ensureWorkspacePolicySnapshot, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service";
 import type { AuditRiskLevel } from "@/types";
 
@@ -21,6 +22,16 @@ export interface ConnectorSetupInput {
   workspaceId: string;
   role: string;
   body: z.infer<typeof ConnectorSetupSchema>;
+}
+
+/** 可注入依赖（单测替换外部 I/O） */
+export interface ConnectorSetupDeps {
+  verifyWhatsAppCredentials?: typeof verifyWhatsAppCredentials;
+}
+
+/** WhatsApp 连接器 ID 判定（行业包 scoped id 形如 `${workspaceId}:conn-whatsapp`） */
+function isWhatsAppConnectorId(connectorId: string): boolean {
+  return connectorId === "conn-whatsapp" || connectorId.endsWith(":conn-whatsapp");
 }
 
 export interface ConnectorSetupResult {
@@ -128,10 +139,16 @@ async function performHealthCheck(config: ConnectorConfig, credentials: Record<s
   }
 }
 
-export async function setupConnector(input: ConnectorSetupInput): Promise<ConnectorSetupResult> {
+export async function setupConnector(
+  input: ConnectorSetupInput,
+  deps: ConnectorSetupDeps = {},
+): Promise<ConnectorSetupResult> {
   const { connectorId, workspaceId, role, body } = input;
   const actor = (await actorFromSession()) as string;
   const config = await resolveConnectorConfig(connectorId, workspaceId);
+  // 优先按 registryType 判定（自定义/改名实例也命中），ID 作为兜底
+  const isWhatsApp =
+    config.registryType === "whatsapp" || isWhatsAppConnectorId(connectorId);
 
   const isAdmin = role === "ADMIN" || role === "OWNER";
   if (config.riskLevel === "high" && !isAdmin) {
@@ -169,7 +186,13 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
     throw new ConnectorSetupValidationError("必须确认已了解连接器数据访问范围与风险", 400);
   }
 
-  const missingVars = (config.requiredEnvVars ?? []).filter((key: string) => !body.credentials[key]);
+  const missingVars = (config.requiredEnvVars ?? []).filter((key: string) => {
+    if (body.credentials[key]?.trim()) return false;
+    // 2026-11-10：WhatsApp 执行器优先读 ConnectorSetup、其次 process.env。
+    // 服务端已注入同名环境变量时允许零输入激活（凭据页展示「已检测到服务器凭据」）。
+    // 仅对 whatsapp 放开，避免模板连接器因同名服务端 env 被空凭据假激活。
+    return !(isWhatsApp && process.env[key]?.trim());
+  });
   if (missingVars.length > 0) {
     throw new ConnectorSetupValidationError(`缺少必需凭证字段：${missingVars.join(", ")}`, 400);
   }
@@ -303,6 +326,52 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
   }
 
   // L1/L2 低风险路径：可直接执行
+  //
+  // 2026-11-10（WhatsApp 一键化补全）：保存前用「用户刚粘贴的 Token」真实调用
+  // Graph API 校验，并把自动发现的电话号 ID / WABA ID 一并落库。
+  // 此前 healthCheckUrl=null + 直接标 connected → 错 Token 也显示「已激活」（假成功）。
+  // 注意：WhatsApp 无 healthCheckUrl，验证是唯一连通性证据，故不受 testBeforeSave
+  // 开关影响 —— 否则用户取消勾选即可写入假 connected。
+  let verifiedIdentity: string | null = null;
+  if (isWhatsApp) {
+    const submittedToken =
+      body.credentials.WHATSAPP_ACCESS_TOKEN?.trim() ||
+      process.env.WHATSAPP_ACCESS_TOKEN?.trim() ||
+      "";
+    if (!submittedToken) {
+      throw new ConnectorSetupValidationError(
+        "请填写 WhatsApp Business Token（唯一必填项；没有应用时先按上方指引创建）",
+        400,
+      );
+    }
+    const verify = deps.verifyWhatsAppCredentials ?? verifyWhatsAppCredentials;
+    try {
+      const account = await verify(
+        submittedToken,
+        body.credentials.WHATSAPP_PHONE_NUMBER_ID?.trim() ||
+          process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() ||
+          null,
+      );
+      // 自动发现结果落库（非密字段）：执行时无需再次发现，号码/账户可追溯
+      body.credentials.WHATSAPP_PHONE_NUMBER_ID = account.phoneNumberId;
+      if (account.wabaId) {
+        body.credentials.WHATSAPP_BUSINESS_ACCOUNT_ID = account.wabaId;
+      }
+      // 只持久化用户实际提交的 Token；来自服务端 env 的 Token 不回写 DB（避免副本扩散）
+      if (!body.credentials.WHATSAPP_ACCESS_TOKEN?.trim()) {
+        delete body.credentials.WHATSAPP_ACCESS_TOKEN;
+      }
+      verifiedIdentity =
+        [account.verifiedName, account.displayPhoneNumber].filter(Boolean).join(" ") ||
+        account.phoneNumberId;
+    } catch (err) {
+      throw new ConnectorSetupValidationError(
+        `WhatsApp 验证失败：${err instanceof Error ? err.message : String(err)}`,
+        424,
+      );
+    }
+  }
+
   if (body.testBeforeSave && config.healthCheckUrl) {
     await performHealthCheck(config, body.credentials);
   }
@@ -350,7 +419,9 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
     action: "CONNECTOR_SETUP_COMPLETED",
     targetType: "connector",
     targetId: connectorId,
-    detail: `连接器 ${connectorId} 配置完成并激活`,
+    detail: verifiedIdentity
+      ? `连接器 ${connectorId} 配置完成并激活（WhatsApp 已验证：${verifiedIdentity}）`
+      : `连接器 ${connectorId} 配置完成并激活`,
     riskLevel: (config.riskLevel === "high" ? "high" : "low") as AuditRiskLevel,
     workspaceId,
     contextSnapshot: {
@@ -358,6 +429,7 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
       authType: config.authType,
       configuredEnvVars: Object.keys(body.credentials),
       policySnapshotVersion,
+      ...(verifiedIdentity ? { verifiedIdentity } : {}),
     },
   });
 
@@ -366,6 +438,8 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
     connectorId,
     status: connectorSetup.status,
     requiresApproval: false,
-    message: "连接器已激活",
+    message: verifiedIdentity
+      ? `WhatsApp 已验证并激活：${verifiedIdentity}`
+      : "连接器已激活",
   };
 }

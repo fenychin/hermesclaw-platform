@@ -1206,3 +1206,37 @@
 - **退出条件**：各平台若开放可编程登记回调（Manifest / API）则改为安装时自动登记；每 6 个月 review。
 - **决策人**：Workspace 管理员（2026-11-10 会话授权，四平台统一回调收口）
 - **决策跟踪**：回归门禁 = 新增 `{github,google,microsoft,notion}-redirect-uri` 单测各 5 例（合计 20 例，默认派生 / 新实例零登记 / env 覆盖优先 / 发起与回调共用 / 尾斜杠归一）+ 既有 zoho/hubspot/slack 与 oauth-providers 回归全绿 + tsc 0 错误。
+
+## #042 | 2026-11-10 | WhatsApp 连接器配置流简化（元数据自愈 + 保存前真实验证 + 环境变量零输入）
+
+- **触发需求**：生产 `os.acadai.cn/brain/connectors` 的「WhatsApp Bulk Sender」无法一键配置：① 页面仍要求 WHATSAPP_ACCESS_TOKEN / PHONE_NUMBER_ID / WABA_ID 三个「必填」字段（UIRR #030 声称已改为仅 Token 必填）；② WhatsApp（Bearer Token）被标记为 OAuth2，Config 页展示无意义的「OAuth 回调地址」，用户误以为必须去 Meta 登记 Redirect URI；③「保存并连接」不校验 Token，错误/过期 Token 也会显示「已连接」；④ 凭据接入指引只给文档首页链接，无法识别服务端已注入的环境变量；⑤ 个人号扫码接入无入口。
+- **上游版本**：Meta WhatsApp Cloud API Graph `v21.0`（Bearer 长期系统用户 Token，无 OAuth2 授权码流）；OpenClaw Gateway `2026.6.11`（本仓库内无 WhatsApp pairing/QR RPC，个人号扫码登录在网关侧完成）。
+- **审查结论**：UIRR L1 ✅ 行业包 mapping.yaml 元数据扩展点（envVars/applyUrl/applyHint/authType）；L2/L4 ❌ 无对应治理对象/上游能力；L3 ❌ OpenClaw 网关未向 Hermes 暴露扫码配对接口（不做假扫码）；L5 ✅ 复用既有 `whatsapp-connector.ts` 执行器与 `connector-setup-service.ts` 凭据链路；L6 🆕 仅新增「安装期快照 → 当前 mapping」元数据回写与脱敏纯函数，属项目内缺失能力（上游无等价接口）。
+- **兜底方案**：① 🆕 `pack-connector-metadata.ts`——页面读取时按已安装/已引用的行业包重新编译 mapping，回写白名单元数据（envVars/requiredEnvVars/authType/applyUrl/healthCheckUrl 等），5 分钟节流 + 编译缓存 + 审计 `connector.metadata.refreshed`；修复「已安装旧行永不刷新」的结构性根因（生产三必填字段即此故障）。② 🆕 `pack-config-sanitizer.ts`——`envVars`/`requiredEnvVars` 表单元数据直通，密钥字面量仍脱敏（补齐 #035 声称但未落地的 sanitizer 修复，避免重装包把三个 key 写成 `env:PLACEHOLDER`）。③ mapping.yaml：WhatsApp `authType: oauth2 → apikey`、`applyUrl` 直达 Meta 系统用户令牌页、仅 `WHATSAPP_ACCESS_TOKEN` 必填、applyHint 分步化。④ `verifyWhatsAppCredentials()` 新增保存前预校验：真实调用 Graph API 校验 Token，失败 424 不落库；成功自动发现 phoneNumberId/WABA ID 并加密落库（不再假成功）。⑤ Config 页：必填置顶 / 可选折叠、服务端 env 检测（只下发布尔）+ 「使用服务器凭据一键连接」、OAuth2 面板增加 Client 凭据守卫（历史脏数据不再误显回调地址）、指引分步渲染。⑥ test/health 路由凭据真相源统一为「ConnectorSetup 或 process.env」（页面填完凭据后「验证连接」不再误报缺环境变量）。
+- **扫码边界（诚实声明）**：本次不提供 WhatsApp 个人号扫码。真实扫码需 OpenClaw Gateway 暴露 pairing QR RPC，或接入 Meta Embedded Signup（需要平台方 Meta App ID / config_id / 域名校验与审核）。在此之前页面明确提示「个人号扫码由部署侧网关完成，本页不提供扫码」，引导企业发送走 Cloud API 单 Token 路径。
+- **退出条件**：① OpenClaw Gateway 发布 pairing/QR API 后，在连接器 Config 页接入真实扫码（二维码数据必须来自网关，禁止伪造）；② 平台具备 Meta Embedded Signup 凭据后，把「粘贴 Token」升级为「Embedded Signup 一键授权 + QR」，届时保留 Token 作为降级路径。每 6 个月 review。
+- **决策人**：Workspace ADMIN（2026-11-10 用户会话指令：必须简化 WhatsApp 配置流程）
+- **决策跟踪**：回归门禁 = `pack-connector-metadata.test.ts` 4 例（元数据回写 / 无变化不写 / 编译失败跳过 / 5 分钟节流）+ `pack-config-sanitizer.test.ts` 4 例（envVars 直通 / requiredEnvVars 直通 / 密钥仍脱敏 / endpointEnvVar 不误伤）+ `connectors-030.test.ts` 新增 3 例（Token 自动发现 / 显式号码兜底 / 401 映射）+ `connector-setup-whatsapp.test.ts` 3 例（验证成功落库 / 失败不落库 / env 零输入）+ connector-form-metadata 契约更新 + 既有 connectors 030/031/032 / setup / health / test / industry-pack-loader 全套回归全绿；tsc 0 错误。
+
+## #043 | 2026-11-10 | OpenClaw Gateway 2026.6.11 → 2026.11.2 升级 + WhatsApp 个人号扫码接入
+
+- **触发需求**：用户要求审查 `os.acadai.cn/settings/im-channels` 的 WhatsApp 是否可正常接入，并让普通用户「扫二维码即可马上接入」。审查结论：旧表单只存 `sessionName`/`phone` 两个无消费方的展示字段（`channel-accounts.ts` 仅校验、不连接），保存成功即显示已启用，属假成功。
+- **上游版本**：`openclaw@2026.6.11` → `openclaw@2026.11.2`；Node `22.20` → `24.22.1`（2026.11.2 运行时准入下限 `>=24.16.0 <25`，安全补丁下限 `24.22.1`）；WhatsApp 插件 `@openclaw/whatsapp@2026.11.2`。
+- **审查结论（UIRR）**：
+  - L1/L2/L4 ❌：Industry Pack / Harness / Hermes Agent 均无个人号扫码能力。
+  - L3 ✅（但旧版缺失 provider）：网关协议层自 2026.6.11 已有 `web.login.start` / `web.login.wait`（官方 Control UI 同款 RPC，返回 PNG data URL），但 `resolveWebLoginProvider()` 依赖频道插件；旧版镜像只内置 Telegram，无 WhatsApp。
+  - L5 ❌：既有 adapter 仅有 gateway WS 客户端与 CLI bridge，无 pairing 能力。
+  - L6 ❌ 否决自研：隔离实测 `openclaw --profile wa-verify plugins install @openclaw/whatsapp@2026.11.2` 被硬拒绝 —— `requires plugin API >=2026.11.2, but this OpenClaw runtime exposes 2026.6.11`；官方插件 npm 最早版本 `2026.8.35`。自研 Baileys 属重复实现上游协议，违反 §12.4，仅在升级不可行时才允许（未采用）。
+- **兜底方案**：✅ 升级 + 复用上游 RPC —— ① Dockerfile 双阶段 Node 24.22.1 + openclaw 2026.11.2；② 容器启动时按需安装 `@openclaw/whatsapp@2026.11.2`（marker 文件 + `timeout 300`，失败不阻塞主进程）；③ 新增 `lib/server/im/whatsapp-qr-login.ts`（`web.login.start/wait`、`channels.status`、`channels.logout` 封装，错误中文化）；④ 新增 `/api/im/channels/whatsapp/{login,login/wait,logout,status}` 路由，扫码成功自动 upsert `ImChannelAccount`（`ingressMode=gateway`、phone 自动回填、跨工作区冲突 409）；⑤ 前端 `WhatsAppQrPanel` 替换假表单（二维码 + 长轮询换图 + 已连接态 + 重新扫码/断开）；⑥ WS 客户端默认 scopes 增补 `operator.admin`（仅服务端持有，`OPENCLAW_WS_SCOPES` 可覆盖回最小权限）。
+- **升级兼容性核查（实测/源码对照）**：
+  - 网关协议版本仍为 4（`MIN_CLIENT_PROTOCOL_VERSION=4`），现有 WS 握手不变。
+  - `send` 参数仍为 `{to, message, channel, accountId, idempotencyKey}`（idempotencyKey 由可选变必填，现有调用已传）。
+  - `sessions.messages.subscribe {key}` 不变；`sessions.list` 结果改为投影形状，`whatsapp-gateway.ts` 已加 `extractSessionRows` 兼容 sessions/rows/items/data + 嵌套 result。
+  - **私聊入站语义修正**：OpenClaw 默认 `session.dmScope=main` 会把私聊折叠到 `agent:<id>:main`（键无渠道段），旧实现只认 `agent:<id>:whatsapp*`，默认配置下 WhatsApp 私聊会全部静默丢弃。新增 `whatsapp-routing.ts`：订阅 main 主会话 + 以 `[WhatsApp ...]` 信封认领，对端从信封提取；群/专属键路径保持原语义。
+  - **破坏性变更**：`channels list --json` 由 `{chat:{name,health,...}}` 变为 `{chat:{accounts,label,installed,origin}}`；`channel-config.ts` 已兼容 label 并保留 unknown 健康态（健康态改由 `channels.status` RPC 提供）。
+  - **状态迁移风险**：2026.11.2 的 `schemaVersions={state:22, agent:27}` 会前向迁移 `openclaw_state` SQLite；降级不保证兼容，回滚必须恢复卷备份。
+- **风险与边界**：① Node 大版本升级影响全应用，必须在候选色完成 Prisma/Next/Playwright/原生模块回归；② WhatsApp Web 个人号协议违反 Meta ToS 存在封号风险，建议专号专用；③ 网关出站需 `HTTPS_PROXY` 且 `NO_PROXY` 不得命中 `mmg.whatsapp.net`；④ 单部署仅一个个人号，跨工作区重复绑定由 409 硬拦截；⑤ 扫码 UI 不伪造二维码，运行时缺失时明确提示管理员升级，不静默降级。
+- **退出条件**：① 官方 WhatsApp 频道改为 Cloud API/Embedded Signup 官方授权后，切换为官方授权并保留个人号扫码作为降级；② OpenClaw 若发布 LTS 且插件 API 稳定，按 §12.9.3 重新选点冻结；每 6 个月 review。
+- **决策人**：Workspace ADMIN（2026-11-10 会话选择「原地升级主网关到 2026.11.2」）。生产 promote 仍须按 §13.7.2 对该具体构建逐次批准。
+- **决策跟踪**：回归门禁 = `whatsapp-qr-login` 单测（start/wait 映射、provider 缺失、权限错误、状态提取、logout）+ `whatsapp-gateway` 会话行多形状解析 + `channel-config` CLI 双形状解析 + `connector-setup-whatsapp` 既有 3 例 + tsc 0 错误；候选色 e2e 必须用真实手机完成一次扫码→收发→解绑；未通过前禁止 promote。
+- **部署与回滚工装**：候选色脚本 `scripts/deploy/oc2026.11.2-candidate-blue.sh`（ACR/GHCR 取镜像 + 镜像内 Node/openclaw 冒烟 + blue 候选部署 + 四点版本/端口/网关归属/新代码证据，**不切流**）；promote 门禁脚本 `scripts/deploy/oc2026.11.2-promote-blue.sh`（强制 `CONFIRM_PROMOTE=yes` + `approvedBy` + 批准 SHA 逐字一致；切流前 `node:sqlite VACUUM INTO` 状态备份；网关归属切换；router-3000 三切流点；切流前失败自动回滚）。运行手册见 `docs/deploy/whatsapp-gateway-2026.11.2-candidate.md`。

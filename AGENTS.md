@@ -3,7 +3,7 @@
 > 版本: V3.44.08-dev
 > 项目: HermesClaw
 > 状态: 生效中
-> 最后更新: 2026-11-07（§13.12 镜像获取与零构建部署通道 + §13.12.4 本地构建可复现配方与五轮复盘，Workspace ADMIN 指令入章）
+> 最后更新: 2026-11-10（§12.9.4 血统表：OpenClaw Gateway 2026.6.11 → 2026.11.2（Node 24.22.1），HEP #043；WhatsApp 个人号扫码接入）
 
 ***
 
@@ -1585,9 +1585,11 @@ AI Coding Agent（Claude Code / Trae / Cursor 等）接到任何「修复 / 新�
 
 | 组件                   | 血统类别       | 冻结版本                                         | 上游状态  | 升级策略            |
 | -------------------- | ---------- | -------------------------------------------- | ----- | --------------- |
-| OpenClaw Gateway     | upstream   | `2026.6.11`（镜像 `2026.6.11-e085fa1`）          | 🔴 冻结 | 树内接管候选（另行 HEP）  |
+| OpenClaw Gateway     | upstream   | `2026.11.2`（配套 `@openclaw/whatsapp@2026.11.2`；运行于 Node `24.22.1`） | 🟢 活跃 | 选点冻结 + HEP 升级轨道（#043） |
 | hermes-agent         | upstream   | `v0.21.0`（tag `v2026.8.31`，commit `29112be`） | 🟢 活跃 | 选点冻结 + HEP 升级轨道 |
 | `@orrix/agent-os` 伞包 | self-built | —                                            | —     | 主仓自持            |
+
+> **2026-11-10 变更（HEP #043，Workspace ADMIN 会话授权）**：OpenClaw Gateway 由 `2026.6.11` 升级至 `2026.11.2`，血统类别仍为 upstream。升级动因：官方 WhatsApp 个人号插件 `@openclaw/whatsapp` 要求插件 API ≥ `2026.11.2`（旧版安装被硬拒绝），而 2026.11.2 的运行时准入下限为 Node `24.16`（安全补丁下限 `24.22.1`），故镜像同步升级到 Node `24.22.1`。三要件复核：① 月更节奏（`2026.11.2` → `2026.11.5-beta` 持续发布）；② ClawHub 官方插件目录持续维护；③ 版本内嵌 Node 安全补丁下限并随上游更新。下次重新评估：**2027-05-10**（§12.9.3 六个月条款）。回滚约束：`openclaw_state` SQLite 会前向迁移（state 22 / agent 27），降级不保证兼容，promote 前必须做卷内一致性备份（见 `docs/deploy/whatsapp-gateway-2026.11.2-candidate.md`）。
 
 **12.9.5 版本口径纪律**：仓库内版本号须区分三套口径——适配层抽象版本（adapter-config.ts）、契约版本（contract-versions.ts）、上游真实版本（镜像锁定值），禁止混用；adapter-config 抽象版本与上游真实版本的漂移须在 M11 清理（对应 m10 遗留风险 #3）。
 

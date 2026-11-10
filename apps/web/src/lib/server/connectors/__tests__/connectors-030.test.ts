@@ -270,6 +270,77 @@ describe("whatsapp-connector", () => {
 });
 
 // ============================================================
+// WhatsApp 保存前预校验（2026-11-10：假成功修复）
+// ============================================================
+
+describe("whatsapp-connector / verifyWhatsAppCredentials", () => {
+  it("[长期红线] setup 预校验：一个 Token 自动发现电话号码 ID + WABA ID", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("/me/whatsapp_business_accounts")) {
+        return jsonResponse({ data: [{ id: "waba-1", name: "My WABA" }] });
+      }
+      if (url.includes("/waba-1/phone_numbers")) {
+        return jsonResponse({ data: [{ id: "pn-9" }] });
+      }
+      if (url.includes("/pn-9?fields=")) {
+        return jsonResponse({
+          display_phone_number: "+8613800000000",
+          verified_name: "外贸小店",
+          quality_rating: "GREEN",
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { verifyWhatsAppCredentials } = await import("../whatsapp-connector");
+    const account = await verifyWhatsAppCredentials("wa-token");
+    expect(account.phoneNumberId).toBe("pn-9");
+    expect(account.wabaId).toBe("waba-1");
+    expect(account.displayPhoneNumber).toBe("+8613800000000");
+    expect(account.verifiedName).toBe("外贸小店");
+    expect(account.qualityRating).toBe("GREEN");
+  });
+
+  it("系统用户 Token 下 /me 不可用 + 显式号码 ID 仍可验通", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("/me/whatsapp_business_accounts")) {
+        return jsonResponse({ error: { message: "Unsupported get request" } }, 400);
+      }
+      if (url.includes("/pn-9?fields=")) {
+        return jsonResponse({ display_phone_number: "+8613800000000" });
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { verifyWhatsAppCredentials } = await import("../whatsapp-connector");
+    const account = await verifyWhatsAppCredentials("wa-token", "pn-9");
+    expect(account.phoneNumberId).toBe("pn-9");
+    expect(account.wabaId).toBeNull();
+  });
+
+  it("401 → 可读错误（Token 无效/过期），并携带状态码", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ error: { code: 190, message: "Invalid OAuth access token" } }, 401),
+      ),
+    );
+    const { verifyWhatsAppCredentials, WhatsAppApiError } = await import(
+      "../whatsapp-connector"
+    );
+    await expect(verifyWhatsAppCredentials("bad-token")).rejects.toMatchObject({
+      name: "WhatsAppApiError",
+      status: 401,
+    });
+    await expect(verifyWhatsAppCredentials("bad-token")).rejects.toBeInstanceOf(
+      WhatsAppApiError,
+    );
+  });
+});
+
+// ============================================================
 // Alibaba RFQ
 // ============================================================
 
