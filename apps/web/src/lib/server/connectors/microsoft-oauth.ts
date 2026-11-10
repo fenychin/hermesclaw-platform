@@ -13,6 +13,7 @@
  * 说明：本模块仅服务端使用（import "server-only"），token 不会泄漏到客户端 bundle。
  */
 import "server-only";
+import { buildMicrosoftUnifiedCallbackUri } from "@/lib/connectors/microsoft-oauth-callback";
 
 const MS_AUTHORIZE_URL = (tenant: string) =>
   `https://login.microsoftonline.com/${tenant || "common"}/oauth2/v2.0/authorize`;
@@ -62,11 +63,17 @@ export function isMicrosoftOAuthConfigured(): boolean {
   return getMicrosoftOAuthConfig() !== null;
 }
 
-/** 计算 Microsoft OAuth 回调 URL：优先 MS_AUTH_REDIRECT_URI，否则 origin + 连接器回调路径 */
+/**
+ * 计算 Microsoft（Outlook）OAuth 回调 URL（2026-11-10 统一回调范式）：
+ * 优先 MS_AUTH_REDIRECT_URI（部署侧显式登记的固定地址），否则 origin + 统一回调
+ * 路径（/api/connectors/microsoft-oauth/callback，state 反查 connectorId），
+ * 用户在 Entra 应用注册终身只登记每个访问入口一条。
+ */
 export function getMicrosoftRedirectUri(origin: string, connectorId: string): string {
   const cfg = getMicrosoftOAuthConfig();
   if (cfg?.redirectUri) return cfg.redirectUri;
-  return `${origin}/api/connectors/${connectorId}/oauth/callback`;
+  void connectorId; // 统一回调不再依赖实例 ID（保留参数兼容既有调用方签名）
+  return buildMicrosoftUnifiedCallbackUri(origin);
 }
 
 /** 构造 Microsoft 网页授权 URL */

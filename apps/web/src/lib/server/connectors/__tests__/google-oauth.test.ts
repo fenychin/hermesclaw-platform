@@ -98,11 +98,11 @@ describe("getGoogleRedirectUri", () => {
     expect(getGoogleRedirectUri("https://os.acadai.cn", "conn-real-gmail")).toBe(REDIRECT_URI);
   });
 
-  it("未配置 GOOGLE_OAUTH_REDIRECT_URI → 派生 origin + 连接器回调路径", () => {
+  it("未配置 GOOGLE_OAUTH_REDIRECT_URI → 派生统一回调路径（2026-11-10 起不再带实例 ID）", () => {
     stubEnv(true);
     vi.stubEnv("GOOGLE_OAUTH_REDIRECT_URI", "");
     expect(getGoogleRedirectUri("https://os.acadai.cn", "conn-real-gmail")).toBe(
-      "https://os.acadai.cn/api/connectors/conn-real-gmail/oauth/callback",
+      "https://os.acadai.cn/api/connectors/google-oauth/callback",
     );
   });
 });

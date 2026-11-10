@@ -13,9 +13,17 @@
  * 凭据优先级（2026-10-05 Zoho 模式）：用户在连接器表单填写的 Client ID/Secret
  * （ConnectorSetup 解密 override）> 服务端 env（SLACK_CLIENT_ID/SECRET）。
  *
+ * 回调地址（2026-11-10 事故根治）：固定走 /api/connectors/slack-oauth/callback
+ * （state 反查 connectorId，见 lib/connectors/slack-oauth-callback.ts）。此前按实例
+ * 派生 /api/connectors/{connectorId}/oauth/callback —— Slack 的 Redirect URLs 是逐字
+ * 匹配白名单，每个新/重建连接器都换 UUID，用户登记过的地址立刻失配，授权页报
+ * 「redirect_uri did not match any configured URIs」。统一回调后每个访问入口终身
+ * 只登记一条，全部 Slack 实例复用。
+ *
  * 说明：本模块仅服务端使用（import "server-only"），token 不会泄漏到客户端 bundle。
  */
 import "server-only";
+import { buildSlackUnifiedCallbackUri } from "@/lib/connectors/slack-oauth-callback";
 
 const SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize";
 const SLACK_TOKEN_URL = "https://slack.com/api/oauth.v2.access";
@@ -55,11 +63,17 @@ export function isSlackOAuthConfigured(): boolean {
   return getSlackOAuthConfig() !== null;
 }
 
-/** 计算 Slack OAuth 回调 URL：优先 SLACK_REDIRECT_URI，否则 origin + 连接器回调路径 */
+/**
+ * 计算 Slack OAuth 回调 URL（2026-11-10 统一回调范式，对齐 Zoho / HubSpot）：
+ * 优先 SLACK_REDIRECT_URI（部署侧显式登记的固定地址），否则 origin + 统一回调
+ * 路径（/api/connectors/slack-oauth/callback，state 反查 connectorId）。
+ * 用户在 Slack App 后台终身只登记每个访问入口一条。
+ */
 export function getSlackRedirectUri(origin: string, connectorId: string): string {
   const cfg = getSlackOAuthConfig();
   if (cfg?.redirectUri) return cfg.redirectUri;
-  return `${origin}/api/connectors/${connectorId}/oauth/callback`;
+  void connectorId; // 统一回调不再依赖实例 ID（保留参数兼容既有调用方签名）
+  return buildSlackUnifiedCallbackUri(origin);
 }
 
 /** 构造 Slack 网页授权 URL */

@@ -239,7 +239,7 @@ const GITHUB: RealConnectorDef = {
     ],
     applyUrl: "https://github.com/settings/tokens",
     docsUrl: "https://docs.github.com/en/rest",
-    applyHint: "已配置 GitHub OAuth App（表单填 Client ID/Secret 或管理员配服务端 env）可点「GitHub 一键授权」；未配置时创建 Fine-grained PAT 填入下方字段。",
+    applyHint: "在 GitHub OAuth App 的 Authorization callback URL 登记本页 Config 展示的统一回调地址（该地址对本平台所有 GitHub 连接器通用，新实例零登记）；填 Client ID/Secret 后点「GitHub 一键授权」；未配置 OAuth 时创建 Fine-grained PAT 填入下方字段。",
   },
   registryType: "github",
   defaultStatus: "available",
@@ -296,7 +296,7 @@ const GMAIL: RealConnectorDef = {
     ],
     applyUrl: "https://console.cloud.google.com/apis/credentials",
     docsUrl: "https://developers.google.com/gmail/api/auth/about-auth",
-    applyHint: "在 Google Cloud Console 创建 OAuth 2.0 Client，开启 Gmail API，授权范围包含 gmail.send + gmail.readonly。",
+    applyHint: "在 Google Cloud Console 创建 OAuth 2.0 Client，并在「已获授权的重定向 URI」登记本页 Config 展示的统一回调地址（该地址对本平台所有 Gmail 连接器通用，新实例零登记）；开启 Gmail API，授权范围包含 gmail.send + gmail.readonly。",
   },
   // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:gmail
   registryType: "gmail",
@@ -324,7 +324,7 @@ const OUTLOOK: RealConnectorDef = {
     ],
     applyUrl: "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
     docsUrl: "https://learn.microsoft.com/en-us/graph/auth-v2-user",
-    applyHint: "在 Entra ID 注册应用，授予 Mail.Read/Mail.Send/Calendars.Read 委托权限，使用 client credentials 或 authorization code 流程。",
+    applyHint: "在 Entra ID 注册应用，并在「身份验证 → 重定向 URI」登记本页 Config 展示的统一回调地址（该地址对本平台所有 Outlook 连接器通用，新实例零登记）；授予 Mail.Read/Mail.Send/Calendars.Read 委托权限，使用 authorization code 流程一键授权。",
   },
   // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:outlook
   registryType: "outlook",
@@ -352,7 +352,7 @@ const SLACK: RealConnectorDef = {
     ],
     applyUrl: "https://api.slack.com/apps",
     docsUrl: "https://api.slack.com/authentication/oauth-v2",
-    applyHint: "在 Slack App → OAuth & Permissions 登记「重定向 URL」（本页 Config 可一键复制）与 Bot Token Scopes（chat:write / channels:read 等），填 Client ID/Secret 后点「一键授权」即可自动完成，无需手动获取 Bot Token。",
+    applyHint: "在 Slack App → OAuth & Permissions 的 Redirect URLs 登记本页 Config 展示的统一回调地址（该地址对本平台所有 Slack 连接器通用，新实例零登记），并添加 Bot Token Scopes（chat:write / channels:read 等）；填 Client ID/Secret 后点「一键授权」即可自动完成，无需手动获取 Bot Token。",
   },
   // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:slack
   // 2026-10-30：接入 OAuth2 一键授权通道（slack provider，2026-10-05 Zoho 模式）
@@ -382,7 +382,7 @@ const NOTION: RealConnectorDef = {
     ],
     applyUrl: "https://www.notion.so/profile/integrations",
     docsUrl: "https://developers.notion.com/docs/authorization",
-    applyHint: "在 Notion Integrations 创建公开集成（Integration 类型选 Public），在「Redirect URIs」登记本页 Config 展示的回调地址，填 Client ID/Secret 后点「一键授权」即可；也可改用 Internal Integration Token 手动接入。",
+    applyHint: "在 Notion Integrations 创建公开集成（Integration 类型选 Public），在「Redirect URIs」登记本页 Config 展示的统一回调地址（该地址对本平台所有 Notion 连接器通用，新实例零登记），填 Client ID/Secret 后点「一键授权」即可；也可改用 Internal Integration Token 手动接入。",
   },
   // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:notion
   // 2026-10-30：接入 OAuth2 一键授权通道（notion provider，2026-10-05 Zoho 模式）

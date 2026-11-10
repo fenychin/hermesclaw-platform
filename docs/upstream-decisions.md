@@ -1181,3 +1181,28 @@
 - **退出条件**：若平台引入 Node 执行沙箱或服务端 pptx 渲染（可服务端直接产出 .pptx），把 `deck.js` 环节迁移为后端生成能力，本插件收敛为设计与 QA 层；每 6 个月 review。
 - **决策人**：Workspace 管理员（2026-11-02 会话授权）
 - **决策跟踪**：`validateDevPlugin("pptx-deck")` → valid=true / errors=[] / warnings=[]；`GET /api/plugins/dev-marketplace` → skillMdValid=true、category=办公应用、icon=🖥️；契约测试 4 例通过；图标全市场 34/34 唯一（无 🧩 回退）；tsc 0 错误。
+
+## #040 | 2026-11-10 | Slack 一键授权统一回调（redirect_uri 不匹配根治，对齐 Zoho/HubSpot 范式）
+
+- **触发需求**：生产 `os.acadai.cn` Slack 连接器点「一键授权」后，Slack 授权页报「`redirect_uri did not match any configured URIs. Passed URI: https://os.acadai.cn/api/connectors/<connectorId>/oauth/callback`」；用户已完成 Client ID/Secret 保存与 L3 激活审批，授权始终无法完成（对话侧 `slack.verify` 报「尚未完成 Slack 授权」属同一链路的下游症状）。
+- **上游版本**：Slack OAuth v2（`slack.com/oauth/v2/authorize` / `slack.com/api/oauth.v2.access`，bot token 长期有效）；Slack App 后台 Redirect URLs 为逐字匹配白名单，不支持路径通配。
+- **审查结论**：UIRR L1-L4 无 Slack 统一回调用现成能力；L5 命中 Zoho（2026-10-07）/ HubSpot（2026-10-31）已落地的统一回调范式（固定路径 + state 反查 connectorId），本次为范式内收口，非新造轮子。根因：Slack 首次接入时沿用按实例派生回调 `/api/connectors/{connectorId}/oauth/callback`，路径含随机 UUID——新增/删除重建连接器都会换地址，用户此前在 Slack App 登记过的 URL 立刻失配；且校验失败发生在 Slack 侧页面，回调不会发生，服务端日志与审计均无从感知。
+- **兜底方案**：✅ 复用统一回调范式 —— ① 新增 `lib/connectors/slack-oauth-callback.ts`（共享常量 + `buildSlackUnifiedCallbackUri`，client-safe 单一真相源）；② 新增 `/api/connectors/slack-oauth/callback` 路由（`handleOAuthCallback(req, null)`，state 反查 + 5 分钟 TTL 单次有效，安全模型不变）；③ `getSlackRedirectUri` 改引统一路径（`SLACK_REDIRECT_URI` 显式覆盖保留，按实例旧路由保留向后兼容其他平台）；④ Config 页回调地址面板新增 Slack 分支（与 Zoho/HubSpot 同款「统一回调 / 多入口各登记一条」提示）；⑤ 授权中断自愈指引从 Zoho 专用泛化到全平台，直接展示服务端实际使用的 `redirect_uri` 与对应登记位置；⑥ Slack `applyHint`、`.env.example` 回调说明同步。
+- **用户侧动作**：在 Slack App → OAuth & Permissions → Redirect URLs 登记 `https://os.acadai.cn/api/connectors/slack-oauth/callback`（本地入口另登记 `http://localhost:3000/api/connectors/slack-oauth/callback`；终身一条/入口），保存后点「一键授权」即可；已保存的 Client ID/Secret 与审批无需重做。
+- **退出条件**：若 Slack 开放 Manifest / API 可编程登记 Redirect URLs，改为安装时自动登记；每 6 个月 review。
+- **决策人**：Workspace 管理员（2026-11-10 会话授权，Slack 授权故障修复）
+- **决策跟踪**：回归门禁 = `slack-redirect-uri` 单测 6 用例（默认派生逐字一致 / 新实例零登记 / `SLACK_REDIRECT_URI` 覆盖优先 / 发起与回调共用同一实现 / 尾斜杠归一）+ oauth-providers 32 例 + zoho 6 例 + hubspot 3 例共 47 例全绿。
+
+## #041 | 2026-11-10 | GitHub / Gmail / Outlook / Notion 统一回调收口（#040 范式全覆盖）
+
+- **触发需求**：Slack 事故（#040）修复后，用户要求继续解决 GitHub / Gmail / Outlook / Notion 的同类隐患 —— 四家仍按实例派生回调 URL，换/重建连接器即失配；其中 GitHub OAuth App 仅有一个 Authorization callback URL 字段（无列表），多实例场景结构性不可用。
+- **上游版本**：GitHub OAuth Apps（单 callback URL，逐字匹配）；Google OAuth 2.0 Web Client（多 redirect URI，逐字匹配）；Microsoft Entra ID 应用注册（多 redirect URI，逐字匹配，失配报 AADSTS50011）；Notion Public Integration（多 Redirect URIs，逐字匹配）。
+- **审查结论**：UIRR L1-L4 无现成统一回调用能力；L5 命中 #030/#040 已落地的统一回调范式（固定路径 + state 反查 connectorId + 共享 client-safe 常量），本批为范式内全覆盖，非新造轮子。保留各平台 `*_REDIRECT_URI` 显式覆盖契约（部署侧可钉固定地址）。
+- **兜底方案**：✅ 复用统一回调范式 —— ① 新增四个 client-safe 常量模块 `lib/connectors/{github,google,microsoft,notion}-oauth-callback.ts`；② 新增四条统一回调路由 `/api/connectors/{github,google,microsoft,notion}-oauth/callback`（`handleOAuthCallback(req, null)`）；③ 四家 `getXRedirectUri` 改引统一路径（`void connectorId` 保留签名）；④ Config 页面板重构为 registryType 查表（`OAUTH_CALLBACK_CONSOLE_HINTS` / `OAUTH_UNIFIED_CALLBACK_BUILDERS` / `OAUTH_UNIFIED_PLATFORM_LABELS`），七家平台共用一份「控制台登记位置 + 统一地址 + 多入口提示」，新增平台零 JSX 改动；⑤ 授权中断自愈指引与面板共用同一张表；⑥ 四家 `applyHint`、`.env.example`、code-wiki 同步；按实例路由保留向后兼容。
+- **用户侧动作**：升级后在各平台后台把回调地址改为统一地址（GitHub 直接替换唯一的 callback URL；Google / Microsoft / Notion 可保留旧条目并新增一条）：
+  `https://<生产域名>/api/connectors/github-oauth/callback` ·
+  `.../google-oauth/callback` · `.../microsoft-oauth/callback` · `.../notion-oauth/callback`
+  本地入口同理登记 `http://localhost:3000` 各一条。已保存凭据与审批无需重做。
+- **退出条件**：各平台若开放可编程登记回调（Manifest / API）则改为安装时自动登记；每 6 个月 review。
+- **决策人**：Workspace 管理员（2026-11-10 会话授权，四平台统一回调收口）
+- **决策跟踪**：回归门禁 = 新增 `{github,google,microsoft,notion}-redirect-uri` 单测各 5 例（合计 20 例，默认派生 / 新实例零登记 / env 覆盖优先 / 发起与回调共用 / 尾斜杠归一）+ 既有 zoho/hubspot/slack 与 oauth-providers 回归全绿 + tsc 0 错误。

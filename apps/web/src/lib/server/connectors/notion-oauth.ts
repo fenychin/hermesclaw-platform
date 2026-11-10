@@ -17,6 +17,7 @@
  * 说明：本模块仅服务端使用（import "server-only"），token 不会泄漏到客户端 bundle。
  */
 import "server-only";
+import { buildNotionUnifiedCallbackUri } from "@/lib/connectors/notion-oauth-callback";
 
 const NOTION_AUTHORIZE_URL = "https://api.notion.com/v1/oauth/authorize";
 const NOTION_TOKEN_URL = "https://api.notion.com/v1/oauth/token";
@@ -50,11 +51,17 @@ export function isNotionOAuthConfigured(): boolean {
   return getNotionOAuthConfig() !== null;
 }
 
-/** 计算 Notion OAuth 回调 URL：优先 NOTION_REDIRECT_URI，否则 origin + 连接器回调路径 */
+/**
+ * 计算 Notion OAuth 回调 URL（2026-11-10 统一回调范式）：
+ * 优先 NOTION_REDIRECT_URI（部署侧显式登记的固定地址），否则 origin + 统一回调
+ * 路径（/api/connectors/notion-oauth/callback，state 反查 connectorId），
+ * 用户在 Notion Integration 后台终身只登记每个访问入口一条。
+ */
 export function getNotionRedirectUri(origin: string, connectorId: string): string {
   const cfg = getNotionOAuthConfig();
   if (cfg?.redirectUri) return cfg.redirectUri;
-  return `${origin}/api/connectors/${connectorId}/oauth/callback`;
+  void connectorId; // 统一回调不再依赖实例 ID（保留参数兼容既有调用方签名）
+  return buildNotionUnifiedCallbackUri(origin);
 }
 
 /** 构造 Notion 网页授权 URL（owner=user 表示授权给个人） */

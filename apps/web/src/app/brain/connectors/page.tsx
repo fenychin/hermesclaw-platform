@@ -59,6 +59,11 @@ import {
 } from "@/lib/connector-deep-link";
 import { buildZohoUnifiedCallbackUri } from "@/lib/connectors/zoho-oauth-callback";
 import { buildHubSpotUnifiedCallbackUri } from "@/lib/connectors/hubspot-oauth-callback";
+import { buildSlackUnifiedCallbackUri } from "@/lib/connectors/slack-oauth-callback";
+import { buildGitHubUnifiedCallbackUri } from "@/lib/connectors/github-oauth-callback";
+import { buildGoogleUnifiedCallbackUri } from "@/lib/connectors/google-oauth-callback";
+import { buildMicrosoftUnifiedCallbackUri } from "@/lib/connectors/microsoft-oauth-callback";
+import { buildNotionUnifiedCallbackUri } from "@/lib/connectors/notion-oauth-callback";
 // OAuth 一键授权白名单判定（前后端共享单一真相源，与后端 oauth-providers.ts 同源）
 import { isOAuthRegistryType } from "@/lib/connectors/oauth-registry-types";
 
@@ -382,11 +387,54 @@ function ConnectorCredentialPanel({
 }
 
 /**
+ * 各平台 OAuth 控制台「回调地址登记」位置（Config 页面板与授权中断自愈指引共用）。
+ * 2026-11-10：七家平台（Zoho/HubSpot/Slack/GitHub/Google/Microsoft/Notion）统一回调后，
+ * 位置文案与地址派生收敛为查表，避免每加一家就在 JSX 里再叠一层三元。
+ */
+const OAUTH_CALLBACK_CONSOLE_HINTS: Record<string, string> = {
+  "zoho-crm": "Zoho API Console → Client 管理 → Authorized Redirect URI",
+  "zoho-mail": "Zoho API Console → Client 管理 → Authorized Redirect URI",
+  slack: "Slack App → OAuth & Permissions → Redirect URLs",
+  hubspot: "HubSpot 开发者后台 → 应用凭据（App credentials）→ Redirect URL",
+  github: "GitHub OAuth App → General → Authorization callback URL",
+  gmail: "Google Cloud Console → OAuth 2.0 客户端 → 已获授权的重定向 URI",
+  outlook: "Azure 门户 → 应用注册 → 身份验证 → 重定向 URI",
+  notion: "Notion Integration → Redirect URIs",
+};
+
+/** registryType → 统一回调地址派生函数（单一真相源见 lib/connectors/*-oauth-callback.ts） */
+const OAUTH_UNIFIED_CALLBACK_BUILDERS: Record<string, (origin: string) => string> = {
+  "zoho-crm": buildZohoUnifiedCallbackUri,
+  "zoho-mail": buildZohoUnifiedCallbackUri,
+  slack: buildSlackUnifiedCallbackUri,
+  hubspot: buildHubSpotUnifiedCallbackUri,
+  github: buildGitHubUnifiedCallbackUri,
+  gmail: buildGoogleUnifiedCallbackUri,
+  outlook: buildMicrosoftUnifiedCallbackUri,
+  notion: buildNotionUnifiedCallbackUri,
+};
+
+/** 统一回调平台展示名（提示语用） */
+const OAUTH_UNIFIED_PLATFORM_LABELS: Record<string, string> = {
+  "zoho-crm": "Zoho",
+  "zoho-mail": "Zoho",
+  slack: "Slack",
+  hubspot: "HubSpot",
+  github: "GitHub",
+  gmail: "Google",
+  outlook: "Microsoft",
+  notion: "Notion",
+};
+
+/**
  * OAuth 回调地址面板（2026-10-05，用户反馈修复）
  *
  * 背景：Zoho（及 Google / Microsoft 等）在第三方开发者后台创建 OAuth Client 时，
  * 强制要求登记「Authorized Redirect URI / Callback URL」。此前 UI 全程不展示本系统的
  * 回调地址，用户在 Zoho API Console 无从填写，导致「绑定不了、不给我 callback url」。
+ *
+ * 2026-11-10：七家 OAuth 平台全部统一回调（固定路径 + state 反查 connectorId），
+ * 用户在每个平台后台终身只登记每个访问入口一条，新实例零登记。
  *
  * 展示条件：credentialKind / authType 为 oauth2 的连接器（含自定义连接器）。
  */
@@ -399,21 +447,16 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
     () => "",
   );
 
-  // 2026-10-07：Zoho 连接器统一回调（不带实例 ID，state 反查目标连接器）；
-  // 2026-10-12：路径改引前后端共享常量（与 oauth/start、回调路由同一实现），
-  // 杜绝三处硬编码漂移复发「无效的重定向URL」。
-  // 2026-10-31（UIRR #030）：HubSpot 对齐同一范式（用户实测按实例派生回调报
-  // 「重定向 URL 不匹配」，且每新实例都要回 HubSpot 后台登记一次）。
-  const isZohoConnector =
-    connector.registryType === "zoho-crm" || connector.registryType === "zoho-mail";
-  const isHubSpotConnector = connector.registryType === "hubspot";
+  const registryType = connector.registryType ?? "";
+  const buildUnified = OAUTH_UNIFIED_CALLBACK_BUILDERS[registryType];
+  const unifiedCallbackUrl = origin && buildUnified ? buildUnified(origin) : null;
   const callbackUrl = origin
-    ? isZohoConnector
-      ? buildZohoUnifiedCallbackUri(origin)
-      : isHubSpotConnector
-        ? buildHubSpotUnifiedCallbackUri(origin)
-        : `${origin}/api/connectors/${connector.id}/oauth/callback`
+    ? (unifiedCallbackUrl ?? `${origin}/api/connectors/${connector.id}/oauth/callback`)
     : "";
+  const consoleHint = OAUTH_CALLBACK_CONSOLE_HINTS[registryType];
+  const platformLabel = OAUTH_UNIFIED_PLATFORM_LABELS[registryType];
+  const isZohoConnector =
+    registryType === "zoho-crm" || registryType === "zoho-mail";
 
   if (!callbackUrl) return null;
 
@@ -427,14 +470,8 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
       </div>
       <p className="text-muted-foreground text-xs leading-relaxed">
         在
-        {isZohoConnector ? (
-          <>
-            <span className="text-foreground font-medium">Zoho API Console → Client 管理 → Authorized Redirect URI</span>
-          </>
-        ) : isHubSpotConnector ? (
-          <>
-            <span className="text-foreground font-medium">HubSpot 开发者后台 → 应用凭据（App credentials）→ Redirect URL</span>
-          </>
+        {consoleHint ? (
+          <span className="text-foreground font-medium">{consoleHint}</span>
         ) : (
           "第三方平台开发者后台的「Authorized Redirect URI / 回调地址」"
         )}
@@ -453,13 +490,14 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
           复制
         </button>
       </div>
-      {(isZohoConnector || isHubSpotConnector) && (
+      {unifiedCallbackUrl && platformLabel && (
         <p className="text-amber-600 dark:text-amber-400 text-[11px] leading-relaxed">
-          统一回调：此地址对本平台所有
-          {isZohoConnector ? " Zoho" : " HubSpot"}
+          统一回调：此地址对本平台所有 {platformLabel}
           连接器实例通用，新实例零登记。但从多个入口发起授权时（本地开发
           http://localhost:3000 与生产域名），每个入口的完整回调地址都要各自登记一条 ——
           只登记生产地址而本地发起授权，会报「重定向 URL 不匹配 / 无效的重定向URL」。
+          {registryType === "github" &&
+            "GitHub OAuth App 仅有一个 Authorization callback URL 字段：本地与生产共用同一个 App 时，切换入口需改写该地址，或为每个入口创建独立 OAuth App。"}
         </p>
       )}
       <p className="text-hint text-[11px] leading-relaxed">
@@ -645,12 +683,20 @@ function ConnectorDrawer({
         setOauthError("浏览器拦截了弹窗，请允许弹窗后重试");
         return;
       }
-      // 服务端实际使用的 redirect_uri（Zoho 可能被 ZOHO_OAUTH_REDIRECT_URI
-      // 覆盖，以响应为准），用于授权中断时给出「去登记哪条地址」的自愈指引。
+      // 服务端实际使用的 redirect_uri（可能被 *_REDIRECT_URI 覆盖，以响应为准），
+      // 用于授权中断时给出「去登记哪条地址」的自愈指引。
       const startRedirectUri: string | undefined =
         data?.data?.redirectUri ?? data?.redirectUri;
-      const isZohoConnector =
-        connector.registryType === "zoho-crm" || connector.registryType === "zoho-mail";
+      // 2026-11-10：自愈指引从 Zoho 专用泛化到全平台 —— 此前 Slack 等平台报
+      // 「redirect_uri did not match any configured URIs」时，弹窗关闭后只显示
+      // 通用文案，用户无从得知要登记哪条地址（同类死路已多次复现）。
+      // 平台登记位置与 Config 页面板共用同一张表，新增平台无需再改 JSX。
+      const consoleHint =
+        OAUTH_CALLBACK_CONSOLE_HINTS[connector.registryType ?? ""] ??
+        `${connector.name} 开发者后台的回调地址（Redirect URL）`;
+      const redirectHint = startRedirectUri
+        ? `请在 ${consoleHint} 中登记 ${startRedirectUri} 后重试`
+        : null;
       popup.location.href = authorizeUrl;
       // 监听 OAuth 回调成功通知（同源 postMessage）
       const onMessage = (e: MessageEvent) => {
@@ -679,8 +725,8 @@ function ConnectorDrawer({
           } else {
             setOauthLoading(false);
             setOauthError(
-              isZohoConnector && startRedirectUri
-                ? `授权未完成（Zoho 侧可能提示「无效的重定向URL」）：请在 Zoho API Console 该 Client 的 Authorized Redirect URIs 中登记 ${startRedirectUri} 后重试。同一 Client 从本地与生产等多个入口授权时，每个入口都要各登记一条。`
+              redirectHint
+                ? `授权未完成（平台侧可能提示「重定向 URL 不匹配 / 无效的重定向URL」）：${redirectHint}。须与授权时传递的地址逐字一致（含协议与路径）；同一 Client 从本地与生产等多个入口授权时，每个入口都要各登记一条。`
                 : "授权窗口已关闭。若已完成授权，高风险连接器（L3/L4）需管理员审批后激活（可在审批中心查看进度）；否则请重试授权",
             );
           }

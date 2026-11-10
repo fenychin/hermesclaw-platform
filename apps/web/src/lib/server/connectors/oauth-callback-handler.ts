@@ -2,9 +2,11 @@
  * OAuth 回调共享处理器（2026-10-07 从 [id]/oauth/callback 抽出）
  *
  * 服务两类回调路由：
- *   1. /api/connectors/[id]/oauth/callback —— 按实例回调（既有用户已在平台登记）
- *   2. /api/connectors/zoho-oauth/callback —— Zoho 统一回调（固定路径，state 反查
- *      connectorId；用户在 Zoho API Console 终身只登记一条，新实例零登记）
+ *   1. /api/connectors/[id]/oauth/callback —— 按实例回调（旧地址，保留向后兼容；
+ *      2026-11-10 起所有 OAuth provider 的发起侧均改用统一回调，不再产生该地址）
+ *   2. /api/connectors/{zoho,hubspot,slack,github,google,microsoft,notion}-oauth/callback
+ *      —— 统一回调（固定路径，state 反查 connectorId；用户在每个平台后台终身只登记
+ *      每个访问入口一条，新实例零登记）
  *
  * 安全模型不变：state 即凭证（5 分钟 TTL、单次有效、防重放），connectorId 以
  * state 会话内记录为权威；按实例路由额外校验路径 id 与会话一致。

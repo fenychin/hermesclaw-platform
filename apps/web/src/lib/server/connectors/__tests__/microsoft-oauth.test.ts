@@ -109,11 +109,11 @@ describe("getMicrosoftRedirectUri", () => {
     expect(getMicrosoftRedirectUri("https://os.acadai.cn", "conn-real-outlook")).toBe(REDIRECT_URI);
   });
 
-  it("未配置 MS_AUTH_REDIRECT_URI → 派生 origin + 连接器回调路径", () => {
+  it("未配置 MS_AUTH_REDIRECT_URI → 派生统一回调路径（2026-11-10 起不再带实例 ID）", () => {
     stubEnv(true);
     vi.stubEnv("MS_AUTH_REDIRECT_URI", "");
     expect(getMicrosoftRedirectUri("https://os.acadai.cn", "conn-real-outlook")).toBe(
-      "https://os.acadai.cn/api/connectors/conn-real-outlook/oauth/callback",
+      "https://os.acadai.cn/api/connectors/microsoft-oauth/callback",
     );
   });
 });

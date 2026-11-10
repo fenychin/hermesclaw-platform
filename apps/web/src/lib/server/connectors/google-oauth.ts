@@ -13,6 +13,7 @@
  * 说明：本模块仅服务端使用（import "server-only"），token 不会泄漏到客户端 bundle。
  */
 import "server-only";
+import { buildGoogleUnifiedCallbackUri } from "@/lib/connectors/google-oauth-callback";
 
 const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -57,11 +58,17 @@ export function isGoogleOAuthConfigured(): boolean {
   return getGoogleOAuthConfig() !== null;
 }
 
-/** 计算 Google OAuth 回调 URL：优先 GOOGLE_OAUTH_REDIRECT_URI，否则 origin + 连接器回调路径 */
+/**
+ * 计算 Google（Gmail）OAuth 回调 URL（2026-11-10 统一回调范式）：
+ * 优先 GOOGLE_OAUTH_REDIRECT_URI（部署侧显式登记的固定地址），否则 origin + 统一
+ * 回调路径（/api/connectors/google-oauth/callback，state 反查 connectorId），
+ * 用户在 Google Cloud Console 终身只登记每个访问入口一条。
+ */
 export function getGoogleRedirectUri(origin: string, connectorId: string): string {
   const cfg = getGoogleOAuthConfig();
   if (cfg?.redirectUri) return cfg.redirectUri;
-  return `${origin}/api/connectors/${connectorId}/oauth/callback`;
+  void connectorId; // 统一回调不再依赖实例 ID（保留参数兼容既有调用方签名）
+  return buildGoogleUnifiedCallbackUri(origin);
 }
 
 /** 构造 Google 网页授权 URL */

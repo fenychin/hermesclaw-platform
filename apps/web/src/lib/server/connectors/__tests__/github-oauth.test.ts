@@ -127,11 +127,11 @@ describe("getGitHubRedirectUri", () => {
     expect(getGitHubRedirectUri("https://os.acadai.cn", "conn-real-github")).toBe(REDIRECT_URI);
   });
 
-  it("未配置 GITHUB_REDIRECT_URI → 派生 origin + 连接器回调路径", () => {
+  it("未配置 GITHUB_REDIRECT_URI → 派生统一回调路径（2026-11-10 起不再带实例 ID）", () => {
     stubEnv(true);
     vi.stubEnv("GITHUB_REDIRECT_URI", "");
     expect(getGitHubRedirectUri("https://os.acadai.cn", "conn-real-github")).toBe(
-      "https://os.acadai.cn/api/connectors/conn-real-github/oauth/callback",
+      "https://os.acadai.cn/api/connectors/github-oauth/callback",
     );
   });
 });

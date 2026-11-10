@@ -13,6 +13,7 @@
  * 说明：本模块仅服务端使用（import "server-only"），token 不会泄漏到客户端 bundle。
  */
 import "server-only";
+import { buildGitHubUnifiedCallbackUri } from "@/lib/connectors/github-oauth-callback";
 
 const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -55,11 +56,17 @@ export function isGitHubOAuthConfigured(): boolean {
   return getGitHubOAuthConfig() !== null;
 }
 
-/** 计算 GitHub OAuth 回调 URL：优先 GITHUB_REDIRECT_URI，否则 origin + 连接器回调路径 */
+/**
+ * 计算 GitHub OAuth 回调 URL（2026-11-10 统一回调范式，对齐 Zoho / HubSpot / Slack）：
+ * 优先 GITHUB_REDIRECT_URI（部署侧显式登记的固定地址），否则 origin + 统一回调路径
+ * （/api/connectors/github-oauth/callback，state 反查 connectorId）。
+ * GitHub OAuth App 只有一个 callback URL 字段，统一回调后全部实例复用。
+ */
 export function getGitHubRedirectUri(origin: string, connectorId: string): string {
   const cfg = getGitHubOAuthConfig();
   if (cfg?.redirectUri) return cfg.redirectUri;
-  return `${origin}/api/connectors/${connectorId}/oauth/callback`;
+  void connectorId; // 统一回调不再依赖实例 ID（保留参数兼容既有调用方签名）
+  return buildGitHubUnifiedCallbackUri(origin);
 }
 
 /** 构造 GitHub 网页授权 URL */

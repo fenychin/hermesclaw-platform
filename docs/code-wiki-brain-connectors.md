@@ -542,6 +542,17 @@ Tab 定义位于 [L392-L399](../apps/web/src/app/brain/connectors/page.tsx#L392-
 > 6. **行业包悬空绑定清理**：`lead-qualifier.yaml` / `foreign-trade-tracker.yaml` /
 >    `agent-001.json` / `agent-004.json` 的 `bindConnectors` 原引用 13 个未在
 >    mapping.yaml 声明的连接器 ID（loader 一律跳过），已全部对齐到包内已声明的 12 个。
+> 7. **OAuth 一键授权统一回调全覆盖（2026-11-10，UIRR #040/#041）**：生产实测 Slack 授权页报
+>    「redirect_uri did not match any configured URIs」——原按实例派生
+>    `/api/connectors/{connectorId}/oauth/callback` 含随机 UUID，各平台回调白名单
+>    逐字匹配（GitHub 更是只有单个 callback URL 字段），换/重建实例即失配。
+>    现 Zoho / HubSpot / Slack / GitHub / Gmail / Outlook / Notion **七家全部**统一回调：
+>    固定路径 + `handleOAuthCallback(req, null)` state 反查 connectorId，用户每个访问入口
+>    终身只登记一条，全部实例复用。路径：
+>    `zoho-oauth` / `hubspot-oauth` / `slack-oauth` / `github-oauth` / `google-oauth` /
+>    `microsoft-oauth` / `notion-oauth`（前缀均为 `/api/connectors/`，后缀 `/callback`）。
+>    Config 页面板按 registryType 查表展示对应平台的控制台登记位置与统一地址；
+>    `applyHint` 同步。按实例路由保留向后兼容。
 >
 > 当前目录为 **13 条**：5 builtin（email/http/openclaw-gateway/github/openclaw-chat）
 > + 6 OAuth/API Key（gmail/outlook/slack/notion/sendgrid/hubspot）+ 2 Zoho（crm/mail）。
