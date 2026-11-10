@@ -40,7 +40,8 @@ export const OFFICIAL_OFFICE_APPS: OfficialOfficeApp[] = [
   {
     pluginId: "slack-mcp",
     name: "Slack 官方办公应用",
-    description: "频道 / 消息 / 成员读写；与飞书插件同 schema 的公共子集（凭据走 SLACK_BOT_TOKEN）",
+    description:
+      "频道 / 消息 / 成员读写；与飞书插件同 schema 的公共子集（Bot Token 在 设置 → IM 渠道 → Slack 配置）",
     icon: "#️⃣",
     capabilityId: "mcp:orrix-slack",
   },

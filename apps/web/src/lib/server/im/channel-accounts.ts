@@ -6,7 +6,7 @@ import { logger } from "@/lib/logger"
 import { getFeishuOAuthConfig } from "@/lib/server/notification-channels/feishu-oauth"
 import { getWecomOAuthConfig } from "@/lib/server/notification-channels/wecom-oauth"
 
-export const IM_CHANNELS = ["feishu", "wecom", "telegram", "whatsapp", "discord"] as const
+export const IM_CHANNELS = ["feishu", "wecom", "telegram", "whatsapp", "discord", "slack"] as const
 
 export type ImChannel = (typeof IM_CHANNELS)[number]
 
@@ -110,12 +110,21 @@ const WhatsappCredentialsSchema = z.object({
   phone: z.string().min(1).optional(),
 })
 
+/**
+ * Slack（2026-11-10 官方办公应用接入）：仅需 Bot Token（xoxb-…）。
+ * MCP stdio 工具经 Slack Web API 出站，无需 webhook/Signing Secret。
+ */
+const SlackCredentialsSchema = z.object({
+  botToken: z.string().min(1),
+})
+
 const CREDENTIAL_SCHEMAS: Record<ImChannel, z.ZodType<ImChannelCredentials>> = {
   feishu: FeishuCredentialsSchema,
   wecom: WecomCredentialsSchema,
   telegram: TelegramCredentialsSchema,
   whatsapp: WhatsappCredentialsSchema,
   discord: DiscordCredentialsSchema,
+  slack: SlackCredentialsSchema,
 }
 
 export type CredentialValidationResult =

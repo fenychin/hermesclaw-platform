@@ -35,6 +35,7 @@ import {
   KeyRound,
   Check,
   MessageCircle,
+  Hash,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -49,13 +50,14 @@ import { ImQrAuthPanel } from "@/app/(workspace)/workspace/automations/_componen
 // 渠道类型与凭据字段定义（对齐 channel-accounts.ts CREDENTIAL_SCHEMAS）
 // ============================================================
 
-type ImChannel = "feishu" | "wecom" | "telegram" | "discord" | "whatsapp";
+type ImChannel = "feishu" | "wecom" | "telegram" | "discord" | "whatsapp" | "slack";
 
-const IM_CHANNELS: ImChannel[] = ["feishu", "wecom", "telegram", "discord", "whatsapp"];
+const IM_CHANNELS: ImChannel[] = ["feishu", "wecom", "slack", "telegram", "discord", "whatsapp"];
 
 const CHANNEL_LABELS: Record<ImChannel, string> = {
   feishu: "飞书",
   wecom: "企业微信",
+  slack: "Slack",
   telegram: "Telegram",
   discord: "Discord",
   whatsapp: "WhatsApp",
@@ -64,6 +66,7 @@ const CHANNEL_LABELS: Record<ImChannel, string> = {
 const CHANNEL_META: Record<ImChannel, { icon: React.ComponentType<{ className?: string }>; accent: string }> = {
   feishu: { icon: MessageSquare, accent: "bg-info/10 text-info" },
   wecom: { icon: Building2, accent: "bg-success/10 text-success" },
+  slack: { icon: Hash, accent: "bg-warning/10 text-warning" },
   telegram: { icon: Send, accent: "bg-info/10 text-info" },
   discord: { icon: Gamepad2, accent: "bg-info/10 text-info" },
   whatsapp: { icon: Smartphone, accent: "bg-success/10 text-success" },
@@ -80,6 +83,9 @@ const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: s
     { key: "corpId", label: "企业 ID (CorpID)", placeholder: "ww_xxx", secret: false },
     { key: "corpSecret", label: "应用 Secret", placeholder: "••••••••••••", secret: true },
     { key: "agentId", label: "Agent ID", placeholder: "1000002", secret: false },
+  ],
+  slack: [
+    { key: "botToken", label: "Bot Token", placeholder: "xoxb-…（Slack App → OAuth & Permissions）", secret: true },
   ],
   telegram: [
     { key: "botToken", label: "Bot Token", placeholder: "123456:ABC-xxx", secret: true },
@@ -702,7 +708,7 @@ export default function ImChannelsPage() {
         )}
         <PageHeader
           title="IM 渠道"
-          description="接入飞书 / 企微 / Telegram / Discord / WhatsApp 的 webhook 入站凭据。凭据经 AES-256-GCM 加密落库，不保留明文；密码字段不回显。"
+          description="接入飞书 / 企微 / Slack / Telegram / Discord / WhatsApp 的渠道凭据（Slack 仅需 Bot Token，供官方办公应用 MCP 工具调用）。凭据经 AES-256-GCM 加密落库，不保留明文；密码字段不回显。"
         />
         {/* 页头操作区：独立一行（右对齐 + 可换行），避免与长描述同行时被挤压换行 */}
         <div className="flex flex-wrap items-center justify-end gap-2">

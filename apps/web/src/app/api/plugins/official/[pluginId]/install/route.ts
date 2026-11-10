@@ -28,7 +28,8 @@ interface OfficialPluginSpec {
   serverName: string
   displayName: string
   description: string
-  channel: "feishu" | "wecom" | "env"
+  /** 凭据来源：feishu/wecom/slack 走「设置 → IM 渠道」加密落库；env 兜底读进程环境变量 */
+  channel: "feishu" | "wecom" | "slack" | "env"
   /** 容器内 MCP server 入口（stdio 命令 node <entryPath>） */
   entryPath: string
   /** 凭据 → 子进程 env 映射（仅注入 spawn env，绝不入日志/审计） */
@@ -104,13 +105,24 @@ const OFFICIAL_PLUGINS: Record<string, OfficialPluginSpec> = {
     id: "slack-mcp",
     serverName: "orrix-slack",
     displayName: "Slack 官方办公应用（MCP）",
-    description: "频道/消息/成员读写；与飞书插件同 schema 的公共子集（mcp:orrix-slack）",
-    channel: "env",
+    description: "频道/消息/成员读写；与飞书插件同 schema 的公共子集（mcp:orrix-slack，Bot Token 见 IM 渠道）",
+    // 2026-11-10：凭据改为「设置 → IM 渠道 → Slack」加密落库（Bot Token），env 作无库配置时的兜底
+    channel: "slack",
     entryPath: "/app/packages/slack-mcp/src/index.mjs",
-    toEnv: () => ({ SLACK_BOT_TOKEN: process.env.SLACK_BOT_TOKEN?.trim() ?? "" }),
-    verify: async () => {
-      const token = process.env.SLACK_BOT_TOKEN?.trim()
-      if (!token) return { ok: false, detail: "未配置 SLACK_BOT_TOKEN（Slack 插件使用环境变量凭据）" }
+    toEnv: (creds) => ({
+      SLACK_BOT_TOKEN:
+        (typeof creds.botToken === "string" && creds.botToken.trim()) ||
+        process.env.SLACK_BOT_TOKEN?.trim() ||
+        "",
+    }),
+    verify: async (creds) => {
+      const token =
+        (typeof creds.botToken === "string" && creds.botToken.trim()) ||
+        process.env.SLACK_BOT_TOKEN?.trim() ||
+        ""
+      if (!token) {
+        return { ok: false, detail: "未配置 Slack Bot Token：请先到「设置 → IM 渠道 → Slack」保存" }
+      }
       try {
         const res = await fetch("https://slack.com/api/auth.test", {
           method: "POST",
