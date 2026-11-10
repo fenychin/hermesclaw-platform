@@ -22,7 +22,11 @@ import {
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
-import { OfficialOfficeApps } from "./_components/official-office-apps";
+import {
+  OFFICIAL_OFFICE_APPS,
+  useOfficialOfficeApps,
+  type OfficialOfficeApp,
+} from "./_components/use-official-office-apps";
 import { ConfirmModal as SharedConfirmModal } from "@/components/industry-packs/ConfirmModal";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -46,6 +50,9 @@ import {
 //   激活真源为 Skill.status（active/inactive）：安装=幂等 upsert（可复活软删），
 //   停用=既有软卸载链路（dev 插件复用 DELETE /api/plugins/external/dev:<id>
 //   内建分支），全部复用既有 API，不新增后端。
+//   官方办公应用（飞书 / 企微 / Slack MCP，2026-11-09）不再单独分区，作为
+//   「办公应用」分类条目并入统一卡片：安装=按钮，已装=开关，
+//   走 /api/plugins/official/<pluginId>/install 的 install/uninstall 动作。
 //   ClawHub 外接仓库（clawhub.ai 排名榜直装）为独立内页 /plugins/clawhub，
 //   入口收敛在本页右上角「ClawHub 插件仓库」按钮。
 // UIRR 结论：✅ 复用 Skill.status 激活语义 + 既有安装/卸载 API（含 dev: 卸载
@@ -648,6 +655,15 @@ export default function PluginsPage() {
   const [devLoading, setDevLoading] = useState(true);
   const [devBusy, setDevBusy] = useState<string | null>(null);
 
+  // 官方办公应用（MCP）：并入「办公应用」分类渲染，不单独分区
+  const {
+    state: officialAppState,
+    loading: officialLoading,
+    busyId: officialBusyId,
+    install: installOfficialApp,
+    uninstall: uninstallOfficialApp,
+  } = useOfficialOfficeApps();
+
   // 分类分区收起状态（分类键 → 是否收起）
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
 
@@ -866,6 +882,38 @@ export default function PluginsPage() {
   }, [showToast]);
 
   // ============================================================
+  // 官方办公应用（MCP）安装 / 停用（并入「办公应用」分类的卡片动作）
+  // ============================================================
+
+  const handleOfficialInstall = useCallback(async (app: OfficialOfficeApp) => {
+    const result = await installOfficialApp(app);
+    if (result.ok) {
+      showToast("success", `插件「${app.name}」已安装激活，新对话即可在「+」菜单勾选挂载使用`);
+    } else {
+      showToast("error", `安装失败：${result.error}`);
+    }
+  }, [installOfficialApp, showToast]);
+
+  // 停用与市场其他条目同口径走二次确认（移除 MCP 注册 + 软下架能力，可随时重装）
+  const handleOfficialUninstall = useCallback((app: OfficialOfficeApp) => {
+    setConfirmModal({
+      title: "停用插件",
+      message: `确认停用「${app.name}」？将移除官方 MCP 能力注册并软下线（不会物理删除数据），可随时重新安装。`,
+      confirmLabel: "确认停用",
+      danger: true,
+      onConfirm: async () => {
+        setConfirmModal(null);
+        const result = await uninstallOfficialApp(app);
+        if (result.ok) {
+          showToast("success", `插件「${app.name}」已停用`);
+        } else {
+          showToast("error", `停用失败：${result.error}`);
+        }
+      },
+    });
+  }, [uninstallOfficialApp, showToast]);
+
+  // ============================================================
   // 安装 / 停用动作（开关与安装按钮共用）
   // ============================================================
 
@@ -1054,6 +1102,29 @@ export default function PluginsPage() {
 
   const allItems = useMemo<MarketItem[]>(() => {
     const items: MarketItem[] = [];
+    // 官方办公应用（MCP）：并入「办公应用」，与市场其他条目同风格（安装按钮 / 开关）
+    for (const app of OFFICIAL_OFFICE_APPS) {
+      items.push({
+        key: `official:${app.pluginId}`,
+        name: app.name,
+        description: app.description,
+        icon: app.icon,
+        category: "office",
+        installed: Boolean(officialAppState[app.pluginId]?.installed),
+        busyId: app.pluginId,
+        upgradable: false,
+        skillMdValid: null,
+        skillMdErrors: [],
+        kind: "curated",
+        personalOnly: false,
+        repoOrigin: false,
+        detailHref: null,
+        openDetail: null,
+        install: () => void handleOfficialInstall(app),
+        uninstall: () => handleOfficialUninstall(app),
+        validate: null,
+      });
+    }
     // 精选外部插件（官方货架）；社区 gh-* 插件（对话框 LLM 安装）仅进「个人」
     for (const p of externalList) {
       const isCommunity = p.id.startsWith("gh-");
@@ -1164,6 +1235,7 @@ export default function PluginsPage() {
     externalStatus,
     clawhubSkills,
     devPlugins,
+    officialAppState,
     handleExternalInstall,
     handleExternalUninstall,
     handleClawhubInstall,
@@ -1171,6 +1243,8 @@ export default function PluginsPage() {
     handleDevInstall,
     handleDevUninstall,
     handleDevValidate,
+    handleOfficialInstall,
+    handleOfficialUninstall,
     openClawhubDetail,
   ]);
 
@@ -1224,7 +1298,7 @@ export default function PluginsPage() {
     [allItems, matchItem, isPersonalItem]
   );
 
-  const pageLoading = loading || clawhubLoading || devLoading;
+  const pageLoading = loading || clawhubLoading || devLoading || officialLoading;
 
   // ============================================================
   // 渲染
@@ -1267,8 +1341,6 @@ export default function PluginsPage() {
             </div>
           }
         />
-
-        <OfficialOfficeApps />
 
         {/* 公开 / 个人 分类导航 + 搜索 */}
         <div className="flex items-center gap-3 flex-wrap">
@@ -1393,7 +1465,7 @@ export default function PluginsPage() {
                   <MarketCard
                     key={p.key}
                     item={p}
-                    busy={busyKey === p.busyId || devBusy === p.busyId}
+                    busy={busyKey === p.busyId || devBusy === p.busyId || officialBusyId === p.busyId}
                   />
                 ))}
               </CategorySection>
