@@ -420,6 +420,9 @@ Hermes 与 OpenClaw 必须通过标准契约通信，不得以内联函数或私
     | `MEMORY_POLICY_CHANGE`      | `memory.policy.change`      | MemoryPolicy topK 变更审批               | `memory-policy-service.ts`                                                                          |
     | `EVAL_WINDOW_ADAPTIVE`      | `eval.window.adaptive`      | 评估窗口指标触发自适应优化规则审批                    | （预留，对应 HarnessProposal 侧 `ProposalTriggerReason.EVAL_WINDOW_ADAPTIVE`）                              |
     | `PROJECT_OWNER_TRANSFER`    | `project.owner.transfer`    | 项目负责人（群主）转移审批（公司管理员裁决后执行角色互换）     | `project-owner-transfer.ts` / `approvals/[id]/decide` 执行钩子                                        |
+    | `CONFIG_DOCTOR_REPAIR`      | `config.doctor.repair`      | 配置医生受控修复（单点审批 + 风险确认，见 §6.5.1）    | `config-doctor/repair-executor.ts` / `api/config-doctor/repair`                                     |
+
+    **2026-11-11 补登（配置医生 PR-3，Workspace 负责人批准，部署形态 B）**：新增 `CONFIG_DOCTOR_REPAIR`——配置医生修复属工作区级配置层动作，采用**单点审批 + 风险确认**例外（§6.5.1），并强制注册进 `AI_NEVER_APPROVABLE_REASONS`（禁止 AI 自动审批）。`automationLevel=L2`（AI 只提案不执行），风险等级取计划内最高，时效按 high=24h / 常规=72h 顶层常量。
 
     **2026-10-29 补登（空间项目职责重划批次，Workspace 负责人批准）**：新增第 13 个枚举值 `PROJECT_OWNER_TRANSFER`——项目群主唯一性变更属治理边界动作，必须经 ApprovalCheckpoint（riskLevel=high，24h 时效）由 workspace ADMIN/OWNER 审批，通过后由 decide 路由钩子在单事务内完成「原 OWNER→MEMBER、目标成员→OWNER」角色互换并写 `project.member.role.changed` 审计。
 
@@ -855,6 +858,35 @@ Harness Runtime 至少由以下对象组成：
 
 - 审计日志查询该发起人时，必须带上租户 `workspaceId` 条件做精确隔离过滤，防止多租户场景下数据越权。
 
+#### 6.5.1 配置医生修复审批例外（2026-11-11 v3.45.10-dev）
+
+> **背景与授权**：§6.5 的跨人审批防线用于防「一个人犯错或被诱导」。配置医生（Config Doctor）修复属于**工作区级、配置层、可自动回滚**的低爆炸半径操作，且企业独立服务器/本地安装版常为单管理员运维。经 Workspace ADMIN 批准（2026-11-11，部署形态 B），对 `triggerReason = config.doctor.repair` 引入**单点审批 + 风险确认**例外，并以工程手段替代双人控制。
+
+- **允许同一人发起与批准**，但必须同时满足以下 7 个条件，缺一不可：
+
+  1. 操作者角色为 `ADMIN` 或 `OWNER`（`MEMBER` 不得发起或批准修复）；
+  2. 请求体 `confirm === true`，且 `acknowledgedRisks` 非空并覆盖修复计划声明的全部风险项；
+  3. 关联沙盒状态为 `verified` 且沙盒归属该用户（`sandbox.userId === decidedBy`）；
+  4. 修复仅限**配置层白名单 op**，且**不含任何凭据类字段**（密钥/密码/Token 一律不提供修复 op）；
+  5. `beforeSnapshot` 在计划生成阶段冻结，保留 ≥7 天供回滚与审计；
+  6. 推广（promote）后由 `config-doctor-postcheck` cron 在 15 分钟窗口内自动复检，回归即自动回滚；
+  7. 部署形态为 `enterprise` 或 `local`，且 `DEPLOYMENT_PROFILE` 与 `BUILD_EDITION` **双信号一致**（服务端硬校验，单改环境变量无效）。
+
+- **补偿控制集合**（替代跨人审批，缺一即视为违规）：
+
+  | 控制 | 说明 |
+  |---|---|
+  | 零写沙盒校验 | 候选配置只在内存/JSON 中校验，推广前不写活表 |
+  | 冻结快照 | `beforeSnapshot` 审批时冻结，审批人看到的 diff 与实际应用一致 |
+  | 单事务推广 + 指纹守卫 | 目标对象版本指纹变化则自动拒绝（防覆盖他人修改） |
+  | 自动回滚 | postcheck cron 复检失败按 op 逆序补偿 |
+  | 作用域硬校验 | 目标必须属于 `ctx.workspaceId`，且拒绝 `SYSTEM_WORKSPACE_ID` / 全局对象 |
+  | 配额与熔断 | 每工作区每日修复上限 + 失败率熔断 + 全局 kill switch |
+
+- **禁止事项**：本例外**不得**适用于任何其他 `triggerReason`；不得以「配置变更」为由将本例外泛化；不得在对话中省略风险确认步骤。
+
+- 违反本条款即视为治理事件，需按 §13.4 事故档案流程复盘。
+
 ### 6.6 物理写连接器租约回校验（2026-06-25 v3.42.06-dev）
 
 - 执行面的所有物理写操作连接器（如 `http-connector.ts`、`email-connector.ts`），当接收到以 `acp-` 开头的 `leaseToken` 时，必须在调用发送网络 IO 前，通过数据库物理反向查验 `ApprovalCheckpoint` 的 `decision` 状态是否为 `approved` 且仍处于有效期内。
@@ -1023,6 +1055,24 @@ Harness Runtime 至少由以下对象组成：
 - 违反本规则的 PR 不允许合并；违反本规则已上线的版本必须立即触发回滚（参见 §4.5.1）。
 
 - 本规则属于 §4.2 「默认禁止自动修改的对象」范畴，任何自动化提案（Harness Proposal）不得修改本节内容。
+
+#### 6.7.6 配置医生技术明细的限定豁免（2026-11-11 v3.45.10-dev）
+
+> **背景与授权**：§6.7.4 规定配置摘要仅可在**非对话通道**由 ADMIN/OWNER 查看。经 Workspace 负责人明确选择（2026-11-11），配置医生（Config Doctor）的六域体检结果需在**对话内**直接呈现，以便用户当场定位问题。为避免把「对话通道整体豁免」的口子打开，本条款仅豁免**结构化卡片**，且以 schema 白名单从物理上限制泄露面。
+
+- 对话通道中，配置医生的 finding **技术明细**可通过**结构化卡片**展示，不受 §6.7.2 第 2 项中「数据模型表名与字段」「API 路由路径」「源码文件路径」等禁令约束，但必须同时满足：
+
+  1. 仅限**大脑六域配置键**（memory / knowledge / skill / plugin / connector / industry_pack）的白名单字段，如 `memoryPolicy.topK`、`connector.health`；
+  2. 卡片数据由 zod `.strict()` schema 校验，**物理上不含**环境变量名、源码路径、数据表名、API 路由、审计动作名、System Prompt 片段、任何凭据值；
+  3. `title` / `suggestedAction` 由服务端模板填充，**不取自模型自由生成文本**；模型只能引用既有 finding，不能自造字段；
+  4. 技术明细按角色分级：`ADMIN`/`OWNER` 为 `full`（含配置键与当前/期望值提示）；其他角色为 `summary`，**服务端不下发**技术字段（不是前端隐藏）；
+  5. 每次渲染技术明细写 `config.doctor.diagnosed` 审计可追溯（含 `runId` / `workspaceId` / `traceId`）；
+  6. 卡片**之外**的模型叙述仍完整适用 §6.7，通用输出过滤层**不得关闭或旁路**；
+  7. 原始配置快照与 diff 仍仅可在治理控制台（`/settings`、`/brain`）查看。
+
+- 本豁免为**限定豁免**：不得被解释为对话通道的一般性豁免，不得被任何 Skill / Prompt / Industry Pack 引用，不得扩展至六域之外的配置对象。
+
+- 违反第 1–3 条（泄露凭据、源码路径或表名）即按 §6.7.3 第 4 项写 `dialog.confidential.leak.blocked` 审计并阻断输出。
 
 ### 6.8 对话技能激活边界（2026-07-26 v3.44.07-dev）
 
