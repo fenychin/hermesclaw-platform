@@ -20,17 +20,21 @@ import { writeAuditLog } from "@/lib/server/audit"
 import { validateBody } from "@/lib/server/validators"
 import { z } from "zod"
 
-const ToggleSchema = z.object({ enabled: z.boolean() })
+const ToggleSchema = z.object({
+  enabled: z.boolean(),
+  /** 多 IM 绑定时指定通道（飞书 / WhatsApp 各自独立 activeProjectId） */
+  channel: z.string().min(1).max(32).optional(),
+})
 
-async function resolvePersonalBinding(workspaceId: string, userId: string | null) {
-  if (!userId) return null
-  // 个人入口优先飞书；其它渠道沿用同一字段（每个绑定各自独立）
-  const binding = await prisma.imUserBinding.findFirst({
+async function resolvePersonalBindings(workspaceId: string, userId: string | null) {
+  if (!userId) return []
+  // 每个渠道各自一条 active 绑定；项目开关按通道独立控制，避免飞书绑定
+  // 抢占 WhatsApp 的项目上下文（用户反馈：接入 WhatsApp 后项目开关仍只认飞书）。
+  return prisma.imUserBinding.findMany({
     where: { workspaceId, userId, status: "active" },
-    orderBy: [{ channel: "asc" }, { boundAt: "desc" }],
-    select: { id: true, channel: true, activeProjectId: true },
+    orderBy: [{ boundAt: "desc" }],
+    select: { id: true, channel: true, activeProjectId: true, platformName: true },
   })
-  return binding
 }
 
 export const GET = withRBAC<RouteContext<{ id: string }>>(async (_req, ctx, routeCtx) => {
@@ -38,12 +42,20 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(async (_req, ctx, rout
     const { id: projectId } = await routeCtx.params
     const access = await resolveProjectAccess(ctx, projectId)
     if (!access.ok) return errorResponse(access.message, access.status)
-    const binding = await resolvePersonalBinding(ctx.workspaceId, ctx.userId ?? null)
+    const bindings = await resolvePersonalBindings(ctx.workspaceId, ctx.userId ?? null)
+    const selected =
+      bindings.find((b) => b.activeProjectId === projectId) ?? bindings[0] ?? null
     return successResponse({
-      enabled: binding?.activeProjectId === projectId,
-      activeProjectId: binding?.activeProjectId ?? null,
-      hasBinding: Boolean(binding),
-      channel: binding?.channel ?? null,
+      enabled: selected?.activeProjectId === projectId,
+      activeProjectId: selected?.activeProjectId ?? null,
+      hasBinding: bindings.length > 0,
+      channel: selected?.channel ?? null,
+      bindings: bindings.map((b) => ({
+        channel: b.channel,
+        bindingId: b.id,
+        activeProjectId: b.activeProjectId,
+        platformName: b.platformName,
+      })),
     })
   } catch (e) {
     logger.error("GET /api/projects/[id]/im-context: 失败", {
@@ -61,9 +73,19 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
     const parsed = validateBody(await req.json(), ToggleSchema)
     if (parsed instanceof Response) return parsed
 
-    const binding = await resolvePersonalBinding(ctx.workspaceId, ctx.userId ?? null)
-    if (!binding) {
+    const bindings = await resolvePersonalBindings(ctx.workspaceId, ctx.userId ?? null)
+    if (bindings.length === 0) {
       return errorResponse("尚未绑定 IM 渠道账号：请先到「设置 → IM 渠道」完成扫码绑定", 409)
+    }
+    const requestedChannel = parsed.channel?.trim()
+    const binding = requestedChannel
+      ? bindings.find((b) => b.channel === requestedChannel) ?? null
+      : bindings.find((b) => b.activeProjectId === projectId) ?? bindings[0]
+    if (!binding) {
+      return errorResponse(
+        `未找到渠道「${requestedChannel}」的生效绑定，请先在「设置 → IM 渠道」完成绑定`,
+        400,
+      )
     }
 
     if (parsed.enabled) {
@@ -104,15 +126,19 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
       }).catch(() => {})
     }
 
-    const after = await prisma.imUserBinding.findUnique({
-      where: { id: binding.id },
-      select: { activeProjectId: true },
-    })
+    const afterBindings = await resolvePersonalBindings(ctx.workspaceId, ctx.userId ?? null)
+    const after = afterBindings.find((b) => b.id === binding.id) ?? null
     return successResponse({
       enabled: after?.activeProjectId === projectId,
       activeProjectId: after?.activeProjectId ?? null,
-      hasBinding: true,
+      hasBinding: afterBindings.length > 0,
       channel: binding.channel,
+      bindings: afterBindings.map((b) => ({
+        channel: b.channel,
+        bindingId: b.id,
+        activeProjectId: b.activeProjectId,
+        platformName: b.platformName,
+      })),
     })
   } catch (e) {
     logger.error("POST /api/projects/[id]/im-context: 失败", {

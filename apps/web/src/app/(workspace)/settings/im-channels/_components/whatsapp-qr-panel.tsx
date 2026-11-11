@@ -84,9 +84,12 @@ function toQrHttpError(json: { error?: string; reason?: QrErrorReason }, status:
 export function WhatsAppQrPanel({
   onConnected,
   onClose,
+  canForceLogout = false,
 }: {
   onConnected?: () => void
   onClose?: () => void
+  /** ADMIN/OWNER：允许跨工作区强制解绑（账号被旧工作区占用时的恢复路径） */
+  canForceLogout?: boolean
 }) {
   const [phase, setPhase] = useState<Phase>("loading")
   const [qr, setQr] = useState<string | null>(null)
@@ -267,7 +270,8 @@ export function WhatsAppQrPanel({
       const res = await fetchWithWorkspace("/api/im/channels/whatsapp/logout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: true }),
+        // 管理员走 force：单部署全局账号可能被旧工作区行占用，普通解绑会留下外部行
+        body: JSON.stringify({ confirm: true, force: canForceLogout }),
       })
       const json = await readJson(res)
       if (!res.ok || !json.success) throw new Error(json.error ?? `HTTP ${res.status}`)
@@ -276,6 +280,37 @@ export function WhatsAppQrPanel({
       onClose?.()
     } catch (err) {
       const msg = err instanceof Error ? err.message : "断开失败"
+      setError(msg)
+      toast.error(msg)
+    } finally {
+      if (!disposedRef.current) setBusy(false)
+    }
+  }
+
+  /** 账号被其他工作区占用：管理员强制清理全局绑定后立即重新出码 */
+  const handleForceLogout = async () => {
+    if (
+      !window.confirm(
+        "强制断开将清除当前部署唯一的 WhatsApp 绑定（含其他工作区的账号行），手机端「已链接的设备」同步移除。确认继续？",
+      )
+    ) {
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetchWithWorkspace("/api/im/channels/whatsapp/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true, force: true }),
+      })
+      const json = await readJson(res)
+      if (!res.ok || !json.success) throw new Error(json.error ?? `HTTP ${res.status}`)
+      toast.success("已强制断开旧绑定，正在生成新二维码…")
+      onConnected?.()
+      await start(false)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "强制断开失败"
       setError(msg)
       toast.error(msg)
     } finally {
@@ -353,6 +388,8 @@ export function WhatsAppQrPanel({
     const permissionDenied =
       errorReason === "permission_denied" ||
       (!errorReason && /operator\.admin|missing scope/i.test(error ?? ""))
+    // 账号被其他工作区占用：当前工作区没有账号行，普通「断开连接」按钮不会出现
+    const workspaceConflict = /其他工作区/.test(error ?? "")
     return (
       <div className="space-y-4">
         <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-3">
@@ -368,6 +405,30 @@ export function WhatsAppQrPanel({
             </p>
           </div>
         </div>
+        {!expired && workspaceConflict && (
+          <div className="space-y-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-[11px] leading-relaxed text-muted-foreground">
+            <p className="font-medium text-foreground">账号被其他工作区占用</p>
+            <p>
+              当前部署只有一个 WhatsApp 个人号，它仍绑定在旧工作区。本页没有该账号行，
+              所以不会出现普通「断开连接」按钮。
+            </p>
+            {canForceLogout ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleForceLogout()}
+                className="inline-flex h-9 w-full items-center justify-center gap-1 rounded-lg bg-danger px-4 text-xs font-medium text-destructive-foreground hover:bg-danger/90 disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Unlink className="size-3.5" />}
+                强制断开旧绑定并重新扫码
+              </button>
+            ) : (
+              <p className="text-warning">
+                请联系 Workspace ADMIN / OWNER 在本页执行「强制断开」后重新扫码。
+              </p>
+            )}
+          </div>
+        )}
         {!expired && gatewayDisabled && (
           <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-[11px] leading-relaxed text-muted-foreground">
             <p className="font-medium text-foreground">管理员启用步骤（Web 与网关需同一令牌）</p>

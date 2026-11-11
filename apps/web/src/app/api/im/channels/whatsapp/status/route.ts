@@ -13,7 +13,12 @@
  */
 import { errorResponse, successResponse } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
-import { buildWorkspaceContext, ForbiddenError, requireWritable } from "@/lib/workspace"
+import {
+  buildWorkspaceContext,
+  ForbiddenError,
+  UnauthorizedError,
+  requireWritable,
+} from "@/lib/workspace"
 import { actorFromSession } from "@/lib/server/audit"
 import { getChannelAccount, ChannelPurposeError } from "@/lib/server/im/channel-accounts"
 import {
@@ -29,6 +34,7 @@ export async function GET(request: Request) {
     const account = await getChannelAccount(ctx.workspaceId, "whatsapp", "personal")
     return successResponse({ link, account })
   } catch (e) {
+    if (e instanceof UnauthorizedError) return errorResponse(e.message, 401)
     logger.error("[im/channels/whatsapp/status] 读取状态失败", {
       error: e instanceof Error ? e.message : String(e),
     })
@@ -53,6 +59,7 @@ export async function POST(request: Request) {
     })
     return successResponse({ link, account, reconciled: true })
   } catch (e) {
+    if (e instanceof UnauthorizedError) return errorResponse(e.message, 401)
     if (e instanceof ForbiddenError) return errorResponse(e.message, 403)
     if (e instanceof WhatsAppWorkspaceConflictError) return errorResponse(e.message, 409)
     if (e instanceof ChannelPurposeError) return errorResponse(e.message, 409)

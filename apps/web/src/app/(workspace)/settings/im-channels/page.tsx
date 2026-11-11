@@ -46,6 +46,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ImQrAuthPanel } from "@/app/(workspace)/workspace/automations/_components/notification-auth-dialog";
 import { WhatsAppQrPanel } from "./_components/whatsapp-qr-panel";
+import { ImBindingPanel } from "./_components/im-binding-panel";
 
 // ============================================================
 // 渠道类型与凭据字段定义（对齐 channel-accounts.ts CREDENTIAL_SCHEMAS）
@@ -165,6 +166,7 @@ function ChannelUpsertDialog({
   presetPurpose = "personal",
   isExisting,
   oauthMeta,
+  canForceLogout,
   onOpenChange,
   onSaved,
 }: {
@@ -172,6 +174,8 @@ function ChannelUpsertDialog({
   presetPurpose?: ChannelPurpose;
   isExisting: boolean;
   oauthMeta: ImOAuthMeta | null;
+  /** ADMIN/OWNER：允许跨工作区强制解绑 WhatsApp 全局账号 */
+  canForceLogout: boolean;
   onOpenChange: (v: boolean) => void;
   onSaved: () => void;
 }) {
@@ -421,6 +425,7 @@ function ChannelUpsertDialog({
             <WhatsAppQrPanel
               onConnected={() => onSaved()}
               onClose={() => onOpenChange(false)}
+              canForceLogout={canForceLogout}
             />
           )}
 
@@ -798,6 +803,9 @@ export default function ImChannelsPage() {
           })}
         </div>
 
+        {/* 我的 IM 绑定：WhatsApp 个人号必须 /bind 才能把入站消息接到对话/项目 */}
+        <ImBindingPanel canWrite={canWrite} />
+
         {/* 项目客服入口（独立应用，服务外部客户；与个人入口物理隔离） */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -954,6 +962,7 @@ export default function ImChannelsPage() {
             presetPurpose={presetPurpose}
             isExisting={presetExisting}
             oauthMeta={oauthMeta}
+            canForceLogout={currentRole === "ADMIN" || currentRole === "OWNER"}
             onOpenChange={(v) => { if (!v) setUpsertOpen(false); }}
             onSaved={() => void fetchAccounts({ silent: true })}
           />
