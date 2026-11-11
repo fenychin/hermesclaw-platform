@@ -64,7 +64,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
         {item.label}
       </span>
       {isAgents && !collapsed && (
-        <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.2 scale-90 origin-right select-none  shadow-primary/5 shrink-0 ml-auto">
+        <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.5 scale-90 origin-right select-none  shadow-primary/5 shrink-0 ml-auto">
           CORE
         </span>
       )}

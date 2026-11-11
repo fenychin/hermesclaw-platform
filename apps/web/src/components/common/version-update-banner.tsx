@@ -96,11 +96,11 @@ export function VersionUpdateBanner() {
         >
           <div
             className={cn(
-              "flex items-center gap-3 rounded-card border border-brand-primary/30 bg-card px-4 py-2.5",
+              "flex items-center gap-3 rounded-card border border-brand/30 bg-card px-4 py-2.5",
               "shadow-lg",
             )}
           >
-            <Sparkles className="text-brand-primary size-4 shrink-0" />
+            <Sparkles className="text-brand size-4 shrink-0" />
             <span className="text-foreground text-sm font-medium">
               新版本已就绪，体验新功能
             </span>
@@ -108,8 +108,8 @@ export function VersionUpdateBanner() {
               type="button"
               onClick={handleReload}
               className={cn(
-                "bg-brand-primary text-primary-foreground rounded-md px-2.5 py-1",
-                "text-xs font-medium transition-colors hover:bg-brand-primary/80",
+                "bg-brand text-brand-foreground rounded-md px-2.5 py-1",
+                "text-xs font-medium transition-colors hover:bg-brand-muted",
               )}
             >
               立即体验

@@ -377,7 +377,7 @@ function CapabilityPanel({ manifest, packId }: { manifest?: PackManifestData; pa
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Sparkles className="size-3.5 text-brand" />
           <span>数字员工模板</span>
-          <span className="ml-auto text-[10px] bg-brand/10 text-brand px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-brand/10 text-brand px-1.5 py-0.5 rounded-full font-mono font-semibold">
             {displayAgents.length}
           </span>
         </div>
@@ -410,7 +410,7 @@ function CapabilityPanel({ manifest, packId }: { manifest?: PackManifestData; pa
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Zap className="size-3.5 text-warning" />
           <span>技能组件</span>
-          <span className="ml-auto text-[10px] bg-warning/10 text-warning px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-warning/10 text-warning px-1.5 py-0.5 rounded-full font-mono font-semibold">
             {displaySkills.length}
           </span>
         </div>
@@ -437,7 +437,7 @@ function CapabilityPanel({ manifest, packId }: { manifest?: PackManifestData; pa
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Boxes className="size-3.5 text-success" />
           <span>工作流模板</span>
-          <span className="ml-auto text-[10px] bg-success/10 text-success px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-success/10 text-success px-1.5 py-0.5 rounded-full font-mono font-semibold">
             {displayWorkflows.length}
           </span>
         </div>
@@ -464,7 +464,7 @@ function CapabilityPanel({ manifest, packId }: { manifest?: PackManifestData; pa
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Package className="size-3.5 text-info" />
           <span>系统连接器</span>
-          <span className="ml-auto text-[10px] bg-info/10 text-info px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-info/10 text-info px-1.5 py-0.5 rounded-full font-mono font-semibold">
             {displayConnectors.length}
           </span>
         </div>

@@ -93,7 +93,7 @@ function renderMarkdownComponents(
       const isSourceRef = /^\[来源\d+\]$/.test(childText.trim());
       const linkClassName = isSourceRef
         ? "text-muted-foreground underline underline-offset-2 hover:text-foreground"
-        : "text-brand-primary underline underline-offset-2 hover:text-brand-primary/80";
+        : "text-brand underline underline-offset-2 hover:text-brand/80";
       if (isExternal) {
         return (
           <a

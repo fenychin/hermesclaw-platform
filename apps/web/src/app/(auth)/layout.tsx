@@ -30,7 +30,7 @@ export default function AuthLayout({
       {/* 右侧：表单区（保持原 360px 居中容器） */}
       <main className="flex-1 relative flex items-center justify-center">
         {/* 背景微弱装饰光效 */}
-        <div className="absolute inset-0 bg-radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--brand) 5%, transparent), transparent 60%) pointer-events-none" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,color-mix(in_srgb,var(--brand)_5%,transparent),transparent_60%)] pointer-events-none" />
         <div className="w-full max-w-[360px] relative z-10 px-6 py-8">
           {children}
         </div>
