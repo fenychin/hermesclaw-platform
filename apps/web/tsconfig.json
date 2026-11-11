@@ -49,6 +49,7 @@
     "src/test/**/*",
     "e2e/**/*",
     "vitest.config.ts",
+    "vitest.stress.config.ts",
     "prisma.config.ts",
     "next.config.ts",
     "scripts/**/*"

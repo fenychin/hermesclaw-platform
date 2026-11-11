@@ -69,7 +69,8 @@ export class FeishuChannelAdapter implements MessageChannel {
    *   X-Lark-Request-Timestamp/Nonce/Signature 且
    *   Signature == base64(HMAC-SHA256(encryptKey, `${ts}${nonce}${rawBody}`))，
    *   且时间窗 ±5 分钟内（防重放）；签名不符 → 拒绝。
-   * - 加密载荷（encrypt 字段，AES 解密未实现）→ 拒绝。
+   *   密文 envelope 的 AES 解密由 webhook 接入层用同一 Encrypt Key 完成。
+   * - 未配置 encryptKey 但收到 encrypt 载荷 → 拒绝（不做明文降级）。
    */
   verifyWebhook(headers: Record<string, string>, body: string): boolean {
     let parsed: unknown
@@ -85,14 +86,14 @@ export class FeishuChannelAdapter implements MessageChannel {
       return parsed.token === this.creds.verificationToken
     }
 
-    // 加密场景（AES 解密未实现）→ fail-closed
-    if ("encrypt" in parsed) {
-      return false
-    }
-
+    // 加密模式：先校验 HMAC（密文 envelope 的解密由接入层用 Encrypt Key 完成）。
+    // 未配置 Encrypt Key 时加密载荷一律 fail-closed，避免把密文当明文解析。
     const encryptKey = this.creds.encryptKey
     if (encryptKey) {
       return this.verifyEncryptedEvent(headers, body)
+    }
+    if ("encrypt" in parsed) {
+      return false
     }
     // 明文模式：body 内 Verification Token 比对（+ v2.0 事件时间窗防重放）
     return this.verifyPlainTextEvent(parsed)

@@ -170,9 +170,22 @@ function StepRow({ step }: { step: ReasoningStepView }) {
         )}
       </div>
 
-      {/* reasoning 原文不展示：仅展示结构化摘要（label + status + duration + model）
-          reasoning 是 Hermes 内核的内部决策链，不是用户需要读的内容。
-          如需调试，管理员应通过审计控制台查看受权限控制的追踪记录。 */}
+      {/* reasoning 原文不在此处展示（由消息级 ThinkingBlock 统一呈现，避免同一内容两处重复）；
+          这里展示「关键节点结论」= 工具/步骤 outputs.summary（脱敏、截断），
+          让用户在不展开思考全文时也能看到每一步拿到了什么结论。 */}
+      {(() => {
+        const summary = step.outputs?.summary;
+        if (typeof summary !== "string" || !summary.trim()) return null;
+        return (
+          <p
+            data-testid="trace-step-summary"
+            className="text-[11px] leading-relaxed text-muted-foreground line-clamp-2"
+            title={summary}
+          >
+            {summary}
+          </p>
+        );
+      })()}
 
       {step.dataSources && step.dataSources.length > 0 && (
         <div className="flex flex-col gap-1.5 mt-0.5">

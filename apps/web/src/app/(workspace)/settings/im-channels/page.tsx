@@ -35,6 +35,7 @@ import {
   KeyRound,
   Check,
   MessageCircle,
+  Hash,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -44,18 +45,23 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ImQrAuthPanel } from "@/app/(workspace)/workspace/automations/_components/notification-auth-dialog";
+import { WhatsAppQrPanel } from "./_components/whatsapp-qr-panel";
+import { ImBindingPanel } from "./_components/im-binding-panel";
 
 // ============================================================
 // 渠道类型与凭据字段定义（对齐 channel-accounts.ts CREDENTIAL_SCHEMAS）
 // ============================================================
 
-type ImChannel = "feishu" | "wecom" | "telegram" | "discord" | "whatsapp";
+type ImChannel = "feishu" | "wecom" | "telegram" | "discord" | "whatsapp" | "slack";
 
-const IM_CHANNELS: ImChannel[] = ["feishu", "wecom", "telegram", "discord", "whatsapp"];
+// Slack（2026-11-11）：Events API 入站 + chat.postMessage 出站已闭环，
+// 凭据需 Bot Token + Signing Secret，回调地址在保存弹窗内展示。
+const IM_CHANNELS: ImChannel[] = ["feishu", "wecom", "slack", "telegram", "discord", "whatsapp"];
 
 const CHANNEL_LABELS: Record<ImChannel, string> = {
   feishu: "飞书",
   wecom: "企业微信",
+  slack: "Slack",
   telegram: "Telegram",
   discord: "Discord",
   whatsapp: "WhatsApp",
@@ -64,44 +70,61 @@ const CHANNEL_LABELS: Record<ImChannel, string> = {
 const CHANNEL_META: Record<ImChannel, { icon: React.ComponentType<{ className?: string }>; accent: string }> = {
   feishu: { icon: MessageSquare, accent: "bg-info/10 text-info" },
   wecom: { icon: Building2, accent: "bg-success/10 text-success" },
+  slack: { icon: Hash, accent: "bg-warning/10 text-warning" },
   telegram: { icon: Send, accent: "bg-info/10 text-info" },
   discord: { icon: Gamepad2, accent: "bg-info/10 text-info" },
   whatsapp: { icon: Smartphone, accent: "bg-success/10 text-success" },
 };
 
-/** 各渠道凭据表单字段（required: false 表示可留空——飞书 Verification Token 由后端首次握手自动捕获） */
+/**
+ * 各渠道凭据表单字段（required: false 表示可留空；飞书 Verification Token 自 2026-11-11 起必填）
+ *
+ * WhatsApp（2026-11-10）：个人号接入改为「手机扫码」，不再要求用户填写
+ * sessionName / phone。凭据由 OpenClaw Gateway 的 openclaw_state 卷持有，
+ * 页面只负责发起 `web.login.start` 并展示二维码（见 WhatsAppQrPanel）。
+ */
 const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: string; placeholder: string; secret?: boolean; required?: boolean }>> = {
   feishu: [
     { key: "appId", label: "App ID", placeholder: "cli_xxx", secret: false },
     { key: "appSecret", label: "App Secret", placeholder: "••••••••••••", secret: true },
-    { key: "verificationToken", label: "Verification Token", placeholder: "可留空，首次事件握手自动捕获", secret: true, required: false },
+    { key: "verificationToken", label: "Verification Token", placeholder: "飞书开放平台 → 事件订阅 → Verification Token", secret: true },
+    { key: "encryptKey", label: "Encrypt Key", placeholder: "启用「加密事件」时填写（可选）", secret: true, required: false },
   ],
   wecom: [
     { key: "corpId", label: "企业 ID (CorpID)", placeholder: "ww_xxx", secret: false },
     { key: "corpSecret", label: "应用 Secret", placeholder: "••••••••••••", secret: true },
     { key: "agentId", label: "Agent ID", placeholder: "1000002", secret: false },
+    { key: "token", label: "回调 Token", placeholder: "企微后台 → 接收消息服务器配置 → Token", secret: true },
+    { key: "encodingAESKey", label: "EncodingAESKey", placeholder: "43 位字符（接收消息服务器配置）", secret: true },
+  ],
+  slack: [
+    { key: "botToken", label: "Bot Token", placeholder: "xoxb-…（Slack App → OAuth & Permissions）", secret: true },
+    { key: "signingSecret", label: "Signing Secret", placeholder: "Slack App → Basic Information → App Credentials", secret: true },
   ],
   telegram: [
     { key: "botToken", label: "Bot Token", placeholder: "123456:ABC-xxx", secret: true },
   ],
+  // Discord：只填 Bot Token —— 保存时自动 /applications/@me 校验、获取 Ed25519 公钥、
+  // 注册 ORRIX 斜杠命令，并尽力写入 Interactions Endpoint URL（失败给出手填地址）。
   discord: [
-    { key: "botToken", label: "Bot Token", placeholder: "••••••••••••", secret: true },
-    { key: "publicKey", label: "Public Key (Ed25519)", placeholder: "Developer Portal 的 Public Key", secret: false },
+    { key: "botToken", label: "Bot Token", placeholder: "Developer Portal → Bot → Token", secret: true },
   ],
-  whatsapp: [
-    { key: "sessionName", label: "会话名称", placeholder: "gateway 中的 session 名", secret: false },
-    { key: "phone", label: "手机号", placeholder: "可选，绑定后附带", secret: false },
-  ],
+  // 个人号扫码：无表单字段（二维码由网关生成）
+  whatsapp: [],
 };
 
 /** 宁可少不可错：列表只展示脱敏提示，真正明文绝不下发前端 */
+type ChannelPurpose = "personal" | "project_cs";
+
 interface ChannelAccountSummary {
   id: string;
   channel: ImChannel;
+  purpose: ChannelPurpose;
   displayName: string | null;
   ingressMode: string;
   enabled: boolean;
   credentialHint: string | null;
+  projectId: string | null;
   lastEventAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -142,23 +165,63 @@ function formatRelativeTime(dateStr?: string): string {
 }
 
 // ============================================================
+// 回调地址提示（企微/Slack 必须逐字登记到平台后台）
+// ============================================================
+
+function CallbackUrlHint({ label, url, hint }: { label: string; url: string; hint: string }) {
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("回调地址已复制");
+    } catch {
+      toast.error("复制失败，请手动选中复制");
+    }
+  };
+  return (
+    <div className="rounded-lg border border-info/30 bg-info/5 p-3 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-foreground">{label}</span>
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="shrink-0 rounded-md border border-border bg-card px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+        >
+          复制
+        </button>
+      </div>
+      <code className="block break-all font-mono text-[10px] text-foreground">{url}</code>
+      <p className="text-[10px] text-hint leading-relaxed">{hint}</p>
+    </div>
+  );
+}
+
+// ============================================================
 // 新增/重新配置 渠道弹窗（POST upsert）
 // ============================================================
 
 function ChannelUpsertDialog({
   presetChannel,
+  presetPurpose = "personal",
   isExisting,
   oauthMeta,
+  workspaceId,
+  canForceLogout,
   onOpenChange,
   onSaved,
 }: {
   presetChannel: ImChannel | null;
+  presetPurpose?: ChannelPurpose;
   isExisting: boolean;
   oauthMeta: ImOAuthMeta | null;
+  /** 当前工作区 ID：企微/Slack 回调地址需逐字登记到平台后台 */
+  workspaceId: string | null;
+  /** ADMIN/OWNER：允许跨工作区强制解绑 WhatsApp 全局账号 */
+  canForceLogout: boolean;
   onOpenChange: (v: boolean) => void;
   onSaved: () => void;
 }) {
   const [channel, setChannel] = useState<ImChannel>(presetChannel ?? "feishu");
+  const [purpose, setPurpose] = useState<ChannelPurpose>(presetPurpose);
   const [displayName, setDisplayName] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState(true);
@@ -167,35 +230,59 @@ function ChannelUpsertDialog({
   // 统一入口：设置页一站式完成「凭据 + 扫码绑定」，自动化页只读展示连接状态。
   const [phase, setPhase] = useState<"form" | "qr">("form");
 
-  // 切换渠道时重置凭据字段
+  // 切换渠道时重置凭据字段；WhatsApp 个人号只能作为个人入口（客服需独立 Cloud API 应用）
   const handleChannelChange = (next: ImChannel) => {
     setChannel(next);
     setFields({});
+    if (next === "whatsapp") setPurpose("personal");
   };
 
-  // 沿用模式：自动化 OAuth 已配置 → 应用级密钥由后端 env 补齐，表单仅收剩余必填
+  // 沿用模式：自动化 OAuth 已配置 → 应用级密钥由后端 env 补齐，表单仅收剩余必填。
+  // 2026-11-07 入口隔离：项目客服入口必须使用独立应用，禁止沿用个人入口的应用凭据。
   const oauthReuse =
-    channel === "feishu"
-      ? oauthMeta?.feishu.oauthConfigured === true
-      : channel === "wecom"
-        ? oauthMeta?.wecom.oauthConfigured === true
-        : false;
+    purpose === "project_cs"
+      ? false
+      : channel === "feishu"
+        ? oauthMeta?.feishu.oauthConfigured === true
+        : channel === "wecom"
+          ? oauthMeta?.wecom.oauthConfigured === true
+          : false;
 
-  // 沿用模式下展示的字段（飞书仅 Verification Token，可留空自动捕获；企微零字段）
+  // 沿用模式下展示的字段（飞书仅 Verification Token + 可选 Encrypt Key；
+  // 企微仍需回调 Token / EncodingAESKey —— 应用密钥可沿用，但回调加密凭据不可）
   const visibleFields: typeof CHANNEL_CREDENTIAL_FIELDS[ImChannel] =
     channel === "feishu" && oauthReuse
-      ? CHANNEL_CREDENTIAL_FIELDS.feishu.filter((f) => f.key === "verificationToken")
+      ? CHANNEL_CREDENTIAL_FIELDS.feishu.filter(
+          (f) => f.key === "verificationToken" || f.key === "encryptKey",
+        )
       : channel === "wecom" && oauthReuse
-        ? []
+        ? CHANNEL_CREDENTIAL_FIELDS.wecom.filter(
+            (f) => f.key === "token" || f.key === "encodingAESKey",
+          )
         : (CHANNEL_CREDENTIAL_FIELDS[channel] ?? []);
 
   const requiredFields = visibleFields.filter((f) => f.required !== false);
   const filledRequiredCount = requiredFields.filter((f) => (fields[f.key] ?? "").trim().length > 0).length;
+  const isWhatsApp = channel === "whatsapp";
   const canSubmit = !submitting && filledRequiredCount === requiredFields.length;
   const isIMChannel = channel === "feishu" || channel === "wecom";
 
+  // 企微/Slack 的回调地址必须包含 workspaceId（多租户消歧）；
+  // 企微另需 purpose（个人入口 / 项目客服入口使用不同企业应用）。
+  const publicOrigin =
+    typeof window !== "undefined" ? window.location.origin : "https://os.acadai.cn";
+  const callbackUrl =
+    workspaceId && channel === "wecom"
+      ? `${publicOrigin}/api/openclaw/channels/webhook/wecom?workspaceId=${encodeURIComponent(workspaceId)}&purpose=${purpose}`
+      : workspaceId && channel === "slack"
+        ? `${publicOrigin}/api/openclaw/channels/webhook/slack?workspaceId=${encodeURIComponent(workspaceId)}&purpose=${purpose}`
+        : null;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // WhatsApp 走扫码面板（WhatsAppQrPanel 自行调 /login 与 /login/wait），
+    // 不允许通过凭据表单落一条「空壳账号」——那正是旧实现的假成功根因。
+    if (isWhatsApp) return;
     if (!canSubmit) {
       toast.error(`请填写必填的凭据字段（${filledRequiredCount}/${requiredFields.length}）`);
       return;
@@ -211,6 +298,7 @@ function ChannelUpsertDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           channel,
+          purpose,
           displayName: displayName.trim() || undefined,
           credentials,
           enabled,
@@ -220,9 +308,12 @@ function ChannelUpsertDialog({
       if (!res.ok || !json.success) {
         throw new Error(json.error ?? `HTTP ${res.status}`);
       }
-      toast.success(`${CHANNEL_LABELS[channel]} 凭据已保存（已加密落库）`);
+      toast.success(
+        `${CHANNEL_LABELS[channel]}${purpose === "project_cs" ? "（项目客服入口）" : "（个人入口）"}凭据已保存（已加密落库）`,
+      );
       onSaved();
-      if (isIMChannel) {
+      // 项目客服入口不做个人扫码绑定（它服务外部客户，不产生平台身份）
+      if (isIMChannel && purpose === "personal") {
         // 飞书/企微：不关弹窗，同弹窗进入"扫码授权"阶段，一站式完成绑定
         setPhase("qr");
       } else {
@@ -265,6 +356,13 @@ function ChannelUpsertDialog({
             </button>
           </div>
           <div className="p-5 space-y-4">
+            {callbackUrl && channel === "wecom" && (
+              <CallbackUrlHint
+                label="企业微信回调 URL（先登记再扫码）"
+                url={callbackUrl}
+                hint="企微后台「应用 → 接收消息 → 设置 API 接收」粘贴此 URL；Token / EncodingAESKey 与刚保存的一致。企微会立即 GET 校验，通过后才能收到消息。"
+              />
+            )}
             <p className="text-xs text-muted-foreground leading-relaxed">
               凭据已保存。用 {CHANNEL_LABELS[channel]} App 扫码并确认授权后，任务结果将推送到你的账号。
             </p>
@@ -332,33 +430,81 @@ function ChannelUpsertDialog({
             )}
           </div>
 
-          {/* 显示名 */}
+          {/* 渠道用途（2026-11-07 入口隔离） */}
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              显示名 <span className="text-hint">（可选）</span>
-            </label>
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={100}
-              placeholder="如：ORRIX 飞书机器人"
-              className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
-            />
+            <label className="block text-xs font-medium text-foreground mb-1.5">渠道用途</label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {([
+                { value: "personal" as const, label: "个人入口", hint: "定时任务 + 个人助手" },
+                { value: "project_cs" as const, label: "项目客服入口", hint: "外部客户客服（独立应用）" },
+              ]).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={isExisting || (isWhatsApp && opt.value === "project_cs")}
+                  onClick={() => setPurpose(opt.value)}
+                  className={cn(
+                    "rounded-lg border px-2 py-2 text-left transition-colors disabled:opacity-60",
+                    purpose === opt.value
+                      ? "border-primary/50 bg-primary/5"
+                      : "border-border hover:border-primary/30",
+                  )}
+                >
+                  <span className="block text-[11px] font-medium text-foreground">{opt.label}</span>
+                  <span className="block text-[9px] text-hint mt-0.5">{opt.hint}</span>
+                </button>
+              ))}
+            </div>
+            {purpose === "project_cs" && (
+              <p className="mt-1.5 text-[10px] text-warning leading-relaxed">
+                项目客服入口必须使用**独立飞书应用**（与个人入口不同的 App ID）；保存后到项目空间「智能客服渠道」绑定项目。
+              </p>
+            )}
+            {isWhatsApp && (
+              <p className="mt-1.5 text-[10px] text-hint leading-relaxed">
+                WhatsApp 个人号仅支持「个人入口」。对外的项目客服请使用 WhatsApp Cloud API 连接器（/brain/connectors），它支持独立企业号码。
+              </p>
+            )}
           </div>
 
+          {/* 显示名（WhatsApp 扫码流程无需；后续可在「编辑」弹窗修改） */}
+          {!isWhatsApp && (
+            <div>
+              <label className="block text-xs font-medium text-foreground mb-1.5">
+                显示名 <span className="text-hint">（可选）</span>
+              </label>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                maxLength={100}
+                placeholder="如：ORRIX 飞书机器人"
+                className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
+              />
+            </div>
+          )}
+
+          {/* WhatsApp：二维码扫码接入（凭据由网关持有，页面不收集任何技术字段） */}
+          {isWhatsApp && (
+            <WhatsAppQrPanel
+              onConnected={() => onSaved()}
+              onClose={() => onOpenChange(false)}
+              canForceLogout={canForceLogout}
+            />
+          )}
+
           {/* 凭据字段（按渠道动态渲染；沿用模式下飞书仅剩 verificationToken） */}
-          {oauthReuse && (
+          {!isWhatsApp && oauthReuse && (
             <div className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/5 p-3">
               <Check className="size-4 text-success shrink-0 mt-0.5" />
               <p className="text-xs text-muted-foreground leading-relaxed">
                 {channel === "feishu"
-                  ? <>已检测到自动化已配置飞书应用凭据（App ID：<span className="font-mono text-foreground">{oauthMeta?.feishu.appId}</span>），将自动沿用；下方 Verification Token 可留空，首次事件握手时自动捕获。</>
+                  ? <>已检测到自动化已配置飞书应用凭据（App ID：<span className="font-mono text-foreground">{oauthMeta?.feishu.appId}</span>），将自动沿用；下方 Verification Token 必填（飞书开放平台 → 事件订阅页复制，安全要求）。</>
                   : <>已检测到自动化已配置企业微信应用凭据（CorpID：<span className="font-mono text-foreground">{oauthMeta?.wecom.corpId}</span>），将自动沿用，无需再填应用密钥。</>}
               </p>
             </div>
           )}
-          {visibleFields.map((f) => (
+          {!isWhatsApp && visibleFields.map((f) => (
             <div key={f.key}>
               <label className="block text-xs font-medium text-foreground mb-1.5">
                 {f.label}
@@ -379,32 +525,75 @@ function ChannelUpsertDialog({
             </div>
           ))}
 
+          {channel === "telegram" && (
+            <p className="text-[10px] text-hint leading-relaxed">
+              保存时系统会自动校验 Token 并向 Telegram 注册本站回调地址（无需手动
+              setWebhook）。要求服务器可访问 api.telegram.org 且本站为公网 HTTPS 地址。
+            </p>
+          )}
+
+          {callbackUrl && channel === "wecom" && (
+            <CallbackUrlHint
+              label="企业微信回调 URL"
+              url={callbackUrl}
+              hint="先保存凭据，再到企微后台「应用 → 接收消息 → 设置 API 接收」粘贴此 URL；Token / EncodingAESKey 必须与上方填写一致。保存时企微会立即发起 GET 校验，通过后才能真正收到消息。"
+            />
+          )}
+
+          {callbackUrl && channel === "slack" && (
+            <CallbackUrlHint
+              label="Slack Events API Request URL"
+              url={callbackUrl}
+              hint="先保存凭据（账号落库后回调才可解析），再到 Slack App → Event Subscriptions 粘贴此 URL 并点 Verify。建议订阅 message.im / message.channels / app_mention；Bot 权限至少 chat:write、im:history、im:read、app_mentions:read。"
+            />
+          )}
+
+          {channel === "discord" && (
+            <p className="text-[10px] text-hint leading-relaxed">
+              保存时自动校验 Bot Token、获取 Ed25519 公钥并注册 ORRIX 斜杠命令
+              （/bind /ask /task /approve /reject /help /projects /project /personal）。
+              Interactions Endpoint URL 会尝试自动写入；若失败，请到 Developer Portal →
+              General Information 手动粘贴{" "}
+              <code className="text-foreground break-all">
+                {typeof window !== "undefined" ? window.location.origin : "https://os.acadai.cn"}
+                /api/openclaw/channels/webhook/discord
+              </code>
+              。邀请 Bot 时 OAuth2 链接需包含 <code>applications.commands</code> scope。
+            </p>
+          )}
+
           {isIMChannel && (
             <p className="text-[10px] text-hint leading-relaxed">
               保存后将进入扫码授权（用{CHANNEL_LABELS[channel]} App 扫码绑定任务通知推送），一站式完成接入。
             </p>
           )}
 
-          {/* 启用开关 */}
-          <div className="flex items-center justify-between gap-4 pt-1">
-            <div>
-              <p className="text-sm text-foreground">启用渠道</p>
-              <p className="text-[10px] text-hint">停用后该渠道 webhook 不再被验签使用（入站走 findAccountForIngress 仅命中文档启用项）</p>
+          {/* 启用开关（WhatsApp 的启停由扫码/解绑与「编辑」弹窗管理，不在扫码流程中） */}
+          {!isWhatsApp && (
+            <div className="flex items-center justify-between gap-4 pt-1">
+              <div>
+                <p className="text-sm text-foreground">启用渠道</p>
+                <p className="text-[10px] text-hint">停用后该渠道 webhook 不再被验签使用（入站走 findAccountForIngress 仅命中文档启用项）</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                onClick={() => setEnabled((v) => !v)}
+                className={cn("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors", enabled ? "bg-primary" : "bg-muted")}
+              >
+                <span className={cn("inline-block size-4 rounded-full bg-background shadow transition-transform", enabled ? "translate-x-6" : "translate-x-1")} />
+              </button>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enabled}
-              onClick={() => setEnabled((v) => !v)}
-              className={cn("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors", enabled ? "bg-primary" : "bg-muted")}
-            >
-              <span className={cn("inline-block size-4 rounded-full bg-background shadow transition-transform", enabled ? "translate-x-6" : "translate-x-1")} />
-            </button>
-          </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
-            <ButtonText type="button" variant="ghost" disabled={submitting} onClick={() => onOpenChange(false)}>取消</ButtonText>
-            <ButtonPrimary submitting={submitting} disabled={!canSubmit}>{submitting ? "保存中…" : "连接使用"}</ButtonPrimary>
+            <ButtonText type="button" variant="ghost" disabled={submitting} onClick={() => onOpenChange(false)}>
+              {isWhatsApp ? "关闭" : "取消"}
+            </ButtonText>
+            {!isWhatsApp && (
+              <ButtonPrimary submitting={submitting} disabled={!canSubmit}>{submitting ? "保存中…" : "连接使用"}</ButtonPrimary>
+            )}
           </div>
         </form>
       </div>
@@ -460,11 +649,14 @@ function ChannelEditDialog({
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetchWithWorkspace(`/api/im/channels/${encodeURIComponent(account.channel)}`, {
+      const res = await fetchWithWorkspace(
+        `/api/im/channels/${encodeURIComponent(account.channel)}?purpose=${account.purpose}`,
+        {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ displayName: displayName.trim() || null, enabled }),
-      });
+        },
+      );
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error ?? `HTTP ${res.status}`);
@@ -550,11 +742,13 @@ export default function ImChannelsPage() {
   const canAccess = !!session && !membersLoading;
 
   const [accounts, setAccounts] = useState<ChannelAccountSummary[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [oauthMeta, setOauthMeta] = useState<ImOAuthMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [upsertOpen, setUpsertOpen] = useState(false);
   const [presetChannel, setPresetChannel] = useState<ImChannel | null>(null);
+  const [presetPurpose, setPresetPurpose] = useState<ChannelPurpose>("personal");
   const [presetExisting, setPresetExisting] = useState(false);
   const [editAccount, setEditAccount] = useState<ChannelAccountSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChannelAccountSummary | null>(null);
@@ -570,6 +764,9 @@ export default function ImChannelsPage() {
         setLoadError(json.error ?? `HTTP ${res.status}`);
       } else {
         setAccounts((json.data?.channels ?? []) as ChannelAccountSummary[]);
+        if (typeof json.data?.workspaceId === "string") {
+          setWorkspaceId(json.data.workspaceId);
+        }
       }
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "加载失败");
@@ -601,7 +798,10 @@ export default function ImChannelsPage() {
   const handleDelete = async (account: ChannelAccountSummary) => {
     setMutatingId(account.id);
     try {
-      const res = await fetchWithWorkspace(`/api/im/channels/${encodeURIComponent(account.channel)}`, { method: "DELETE" });
+      const res = await fetchWithWorkspace(
+        `/api/im/channels/${encodeURIComponent(account.channel)}?purpose=${account.purpose}`,
+        { method: "DELETE" },
+      );
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error ?? `HTTP ${res.status}`);
@@ -626,7 +826,10 @@ export default function ImChannelsPage() {
     );
   }
 
-  const configuredChannels = new Map(accounts.map((a) => [a.channel, a]));
+  // 2026-11-07 入口隔离：渠道卡片网格只代表「个人入口」；项目客服入口单独成区
+  const personalAccounts = accounts.filter((a) => a.purpose !== "project_cs");
+  const csAccounts = accounts.filter((a) => a.purpose === "project_cs");
+  const configuredChannels = new Map(personalAccounts.map((a) => [a.channel, a]));
 
   return (
     <PageTransition>
@@ -639,7 +842,7 @@ export default function ImChannelsPage() {
         )}
         <PageHeader
           title="IM 渠道"
-          description="接入飞书 / 企微 / Telegram / Discord / WhatsApp 的 webhook 入站凭据。凭据经 AES-256-GCM 加密落库，不保留明文；密码字段不回显。"
+          description="接入飞书 / 企微 / Slack / Telegram / Discord / WhatsApp。WhatsApp 个人号支持手机扫码一键接入（无需 Token / 回调地址）；其余渠道凭据经 AES-256-GCM 加密落库，不保留明文，密码字段不回显。"
         />
         {/* 页头操作区：独立一行（右对齐 + 可换行），避免与长描述同行时被挤压换行 */}
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -647,7 +850,7 @@ export default function ImChannelsPage() {
             <RefreshCw className={cn("size-3.5 mr-1", loading && "animate-spin")} />刷新
           </ButtonText>
           {canWrite && (
-            <ButtonText type="button" variant="primary" disabled={loading} onClick={() => { setPresetChannel(null); setPresetExisting(false); setUpsertOpen(true); }}>
+            <ButtonText type="button" variant="primary" disabled={loading} onClick={() => { setPresetChannel(null); setPresetPurpose("personal"); setPresetExisting(false); setUpsertOpen(true); }}>
               <Plus className="size-3.5 mr-1" />接入渠道
             </ButtonText>
           )}
@@ -665,6 +868,7 @@ export default function ImChannelsPage() {
                 type="button"
                 onClick={() => {
                   setPresetChannel(c);
+                  setPresetPurpose("personal");
                   setPresetExisting(!!account);
                   setUpsertOpen(true);
                 }}
@@ -695,6 +899,90 @@ export default function ImChannelsPage() {
               </button>
             );
           })}
+        </div>
+
+        <p className="text-[10px] text-hint leading-relaxed">
+          Slack 同时支持个人 IM 对话（本页 Events API 接入）与办公应用 OAuth（
+          <a href="/brain/connectors" className="text-brand underline underline-offset-2">
+            连接器
+          </a>
+          ，用于 MCP 工具）。个人对话需在 Slack App 中启用 Event Subscriptions 并订阅消息事件。
+        </p>
+
+        {/* 我的 IM 绑定：个人号必须 /bind 才能把入站消息接到对话/项目 */}
+        <ImBindingPanel canWrite={canWrite} />
+
+        {/* 项目客服入口（独立应用，服务外部客户；与个人入口物理隔离） */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-semibold text-foreground">项目客服入口（{csAccounts.length}）</h3>
+              <p className="text-[10px] text-hint mt-0.5">
+                独立飞书应用，只服务外部客户；不参与个人绑定，消息只进项目客服会话。创建后到项目空间「智能客服渠道」绑定项目。
+              </p>
+            </div>
+            {canWrite && (
+              <ButtonText
+                type="button"
+                variant="ghost"
+                disabled={loading}
+                onClick={() => {
+                  setPresetChannel(null);
+                  setPresetPurpose("project_cs");
+                  setPresetExisting(false);
+                  setUpsertOpen(true);
+                }}
+              >
+                <Plus className="size-3.5 mr-1" />接入客服渠道
+              </ButtonText>
+            )}
+          </div>
+          {csAccounts.length === 0 ? (
+            <p className="text-[10px] text-hint bg-card border border-border rounded-lg px-3 py-2.5">
+              尚未配置项目客服入口。个人入口不能代替客服入口（服务端会拒绝个人入口绑定项目）。
+            </p>
+          ) : (
+            <div className="bg-card border border-border rounded-lg divide-y divide-border">
+              {csAccounts.map((a) => {
+                const meta = CHANNEL_META[a.channel];
+                const Icon = meta.icon;
+                const deleting = mutatingId === a.id;
+                return (
+                  <div key={a.id} className="px-4 py-3 flex items-center gap-3">
+                    <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", meta.accent)}>
+                      <Icon className="size-4.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-foreground">{CHANNEL_LABELS[a.channel]}</span>
+                        <span className="inline-flex items-center rounded-md border border-info/30 bg-info/10 px-1.5 py-0.5 text-[10px] font-medium text-info">项目客服入口</span>
+                        {a.displayName && <span className="text-xs text-hint truncate">{a.displayName}</span>}
+                        <span className="text-[10px] text-hint">
+                          {a.projectId ? "已绑定项目" : "未绑定项目"}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] mt-0.5">
+                        {a.credentialHint && <span className="font-mono text-hint">{a.credentialHint}</span>}
+                        <span className="text-hint">最近事件 {formatRelativeTime(a.lastEventAt ?? undefined)}</span>
+                      </div>
+                    </div>
+                    {canWrite && (
+                      <div className="shrink-0 flex items-center gap-1">
+                        <button type="button" onClick={() => setEditAccount(a)} title="编辑" aria-label="编辑"
+                          className="p-2 text-muted-foreground hover:text-foreground transition-colors">
+                          <KeyRound className="size-4" />
+                        </button>
+                        <button type="button" onClick={() => setDeleteTarget(a)} disabled={deleting} title="删除" aria-label="删除"
+                          className="p-2 text-muted-foreground hover:text-danger transition-colors disabled:opacity-50 disabled:cursor-wait">
+                          {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* 已接入渠道详情 */}
@@ -733,6 +1021,14 @@ export default function ImChannelsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-medium text-foreground">{CHANNEL_LABELS[a.channel]}</span>
+                        <span className={cn(
+                          "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium",
+                          a.purpose === "project_cs"
+                            ? "border-info/30 bg-info/10 text-info"
+                            : "border-border bg-muted/50 text-muted-foreground",
+                        )}>
+                          {a.purpose === "project_cs" ? "项目客服入口" : "个人入口"}
+                        </span>
                         {a.displayName && <span className="text-xs text-hint truncate">{a.displayName}</span>}
                         <IngressModePill mode={a.ingressMode} />
                       </div>
@@ -769,8 +1065,11 @@ export default function ImChannelsPage() {
         {upsertOpen && (
           <ChannelUpsertDialog
             presetChannel={presetChannel}
+            presetPurpose={presetPurpose}
             isExisting={presetExisting}
             oauthMeta={oauthMeta}
+            workspaceId={workspaceId}
+            canForceLogout={currentRole === "ADMIN" || currentRole === "OWNER"}
             onOpenChange={(v) => { if (!v) setUpsertOpen(false); }}
             onSaved={() => void fetchAccounts({ silent: true })}
           />

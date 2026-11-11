@@ -109,11 +109,11 @@ describe("getMicrosoftRedirectUri", () => {
     expect(getMicrosoftRedirectUri("https://os.acadai.cn", "conn-real-outlook")).toBe(REDIRECT_URI);
   });
 
-  it("未配置 MS_AUTH_REDIRECT_URI → 派生 origin + 连接器回调路径", () => {
+  it("未配置 MS_AUTH_REDIRECT_URI → 派生统一回调路径（2026-11-10 起不再带实例 ID）", () => {
     stubEnv(true);
     vi.stubEnv("MS_AUTH_REDIRECT_URI", "");
     expect(getMicrosoftRedirectUri("https://os.acadai.cn", "conn-real-outlook")).toBe(
-      "https://os.acadai.cn/api/connectors/conn-real-outlook/oauth/callback",
+      "https://os.acadai.cn/api/connectors/microsoft-oauth/callback",
     );
   });
 });
@@ -254,5 +254,45 @@ describe("getMicrosoftUserInfo", () => {
   it("resp 非 ok → 抛错", async () => {
     stubFetchError(403, { error: { code: "Forbidden" } });
     await expect(getMicrosoftUserInfo("bad")).rejects.toThrow(/403/);
+  });
+});
+
+// ═══ 2026-11-01 override 通道收口（#034，镜像 github #033 用例结构）═══
+describe("Microsoft OAuth 用户级凭据 override（#034 收口）", () => {
+  const OV = { clientId: "ov-ms-id", clientSecret: "ov-ms-secret" };
+
+  it("[长期红线] 仅 override、无 env → 配置可用", () => {
+    stubEnv(false);
+    const cfg = getMicrosoftOAuthConfig(OV);
+    expect(cfg?.clientId).toBe(OV.clientId);
+    expect(cfg?.clientSecret).toBe(OV.clientSecret);
+  });
+
+  it("[长期红线] override 优先于 env", () => {
+    stubEnv(true);
+    const cfg = getMicrosoftOAuthConfig(OV);
+    expect(cfg?.clientId).toBe(OV.clientId);
+  });
+
+  it("[长期红线] 仅 override → authorize URL 使用 override 的 client_id", () => {
+    stubEnv(false);
+    const url = buildMicrosoftAuthorizeUrl({ redirectUri: REDIRECT_URI, state: "s-ov", override: OV });
+    expect(url).toContain(`client_id=${OV.clientId}`);
+  });
+
+  it("[长期红线] 仅 override → 换 token 请求体使用 override 凭据", async () => {
+    stubEnv(false);
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ access_token: "Ew.ov", refresh_token: "M.R3_ov", token_type: "Bearer" }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const t = await exchangeCodeForToken("code-ov", REDIRECT_URI, OV);
+    expect(t.refreshToken).toBe("M.R3_ov");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = new URLSearchParams(String(init.body));
+    expect(body.get("client_id")).toBe(OV.clientId);
+    expect(body.get("client_secret")).toBe(OV.clientSecret);
   });
 });

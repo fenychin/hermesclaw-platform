@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus, Plus } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { mainNav, bottomNav, type NavItem } from "@/config/navigation";
+import { isNavRouteHidden } from "@/lib/restricted-pages";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
+import { useChatTopicsStore } from "@/stores/chat-topics-store";
 import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
@@ -28,6 +30,7 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "/workspace/automations": "nav.automations.label",
   "/brain/agents": "nav.agents.label",
   "/approvals": "nav.approvals.label",
+  "/diagnosis": "nav.diagnosis.label",
   "/settings": "nav.settings.label",
 };
 const NAV_DESC_KEYS: Record<string, string> = {
@@ -36,11 +39,17 @@ const NAV_DESC_KEYS: Record<string, string> = {
   "/workspace/automations": "nav.automations.desc",
   "/brain/agents": "nav.agents.desc",
   "/approvals": "nav.approvals.desc",
+  "/diagnosis": "nav.diagnosis.desc",
   "/settings": "nav.settings.desc",
 };
 
 /** 左侧固定侧边栏：品牌区 + 主导航 + 可展开最近 + 左下角固定设置 */
-export function Sidebar() {
+export function Sidebar({
+  hiddenNavRoutes = [],
+}: {
+  /** 受限页面（销售工具机制）：当前账户不可见的导航路由前缀（服务端 layout 注入；未注入 = 不隐藏） */
+  hiddenNavRoutes?: string[];
+}) {
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const mobileSidebarOpen = useUiStore((s) => s.mobileSidebarOpen);
@@ -56,10 +65,13 @@ export function Sidebar() {
   const isGlobalAdmin = session?.user?.role === "admin";
   const visibleMainNav = mainNav.filter((item) => {
     if (item.href === "/growth" && !isGlobalAdmin) return false;
+    if (isNavRouteHidden(item.href, hiddenNavRoutes)) return false;
     return !item.roles || item.roles.includes(role);
   });
   const visibleBottomNav = bottomNav.filter(
-    (item) => !item.roles || item.roles.includes(role),
+    (item) =>
+      !isNavRouteHidden(item.href, hiddenNavRoutes) &&
+      (!item.roles || item.roles.includes(role)),
   );
 
   /** 响应式检测：< 1024px 为移动端 */
@@ -90,6 +102,10 @@ export function Sidebar() {
 
   // ---- 提升 usePathname 到父组件，减少子组件 context 订阅 re-render ----
   const pathname = usePathname();
+  // 2026-11-05：新增话题改走客户端路由——window.location.assign 整页刷新会
+  // 摧毁模块级单例（深度研究 live-state / EventSource），导致后台运行的话题
+  // 「返回查看就消失」，且刷新竞态造成一次点击双开话题的观感。
+  const router = useRouter();
 
   // ✅ pathname 变化时一次性计算所有激活项，O(N) 而非每个 item 单独判断
   const activeSet = useMemo(() => {
@@ -225,6 +241,36 @@ export function Sidebar() {
                 collapsed={sidebarCollapsed}
                 isActive={isActive(item.href)}
               />
+            );
+          }
+          // 【新对话】右侧【+】：随时新增话题框，正在沟通的对话继续在后台运行
+          if (item.href === "/workspace/chat") {
+            return (
+              <div key={item.href} className="flex items-center gap-1">
+                <div className="flex-1 min-w-0">
+                  <SidebarNavItem
+                    item={localizeItem(item)}
+                    collapsed={sidebarCollapsed}
+                    isActive={isActive(item.href)}
+                  />
+                </div>
+                {!sidebarCollapsed && (
+                  <button
+                    type="button"
+                    title="新增话题（当前对话继续在后台运行）"
+                    aria-label="新增话题"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useChatTopicsStore.getState().addTopic();
+                      if (pathname !== "/workspace/chat") router.push("/workspace/chat");
+                      if (isMobile) setMobileSidebarOpen(false);
+                    }}
+                    className="shrink-0 flex items-center justify-center size-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                )}
+              </div>
             );
           }
           return (

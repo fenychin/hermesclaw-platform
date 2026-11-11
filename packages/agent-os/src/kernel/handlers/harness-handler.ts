@@ -421,7 +421,7 @@ export async function rollbackHarnessProposal(
         where: { workspaceId: input.workspaceId },
         create: {
           workspaceId: input.workspaceId,
-          defaultModel: snapshot.settings.defaultModel ?? "deepseek-v4-flash-vision-exp",
+          defaultModel: snapshot.settings.defaultModel ?? "deepseek-flash",
           taskProviderMap: snapshot.settings.taskProviderMap ?? "{}",
           workflowEngine: snapshot.settings.workflowEngine ?? "local",
         },

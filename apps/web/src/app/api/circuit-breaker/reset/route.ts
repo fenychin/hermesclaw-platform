@@ -68,11 +68,16 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
 
   if (action === "request") {
     // 阶段 1：创建审批 checkpoint
+    // 2026-10-17 L4 死单修复：automationLevel 由 L4 改 L3。
+    //   原值 L4 使该 checkpoint 在 decide 路由（runL3Gate 对 L4 硬 403）与
+    //   前端（L4 前置拦截）双侧永远不可批，只能等 24h 过期 —— 形成必然死单。
+    //   熔断解除本就是人工显式发起（管理员点「申请解除」），批准动作另有多签 +
+    //   critical 二次确认双保险，L3 语义与其治理强度匹配；riskLevel=critical 不变。
     const checkpoint = await createApprovalCheckpoint({
       workspaceId: ctx.workspaceId,
       triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
       riskLevel: "critical",
-      automationLevel: "L4",
+      automationLevel: "L3",
       actionSummary: `解除上下文熔断器（原因: ${breakerState.reason}, 触发者: ${breakerState.trippedBy}）`,
       inputSnapshot: {
         breakerReason: breakerState.reason,

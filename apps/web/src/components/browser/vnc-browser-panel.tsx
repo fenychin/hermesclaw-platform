@@ -86,6 +86,16 @@ const HIDDEN_DISCONNECT_GRACE_MS = 5 * 60 * 1000;
 /** 断线后的自动重连次数上限（超出后提示用户手动重连） */
 const MAX_AUTO_RECONNECTS = 6;
 
+/**
+ * 服务端视口 resize 开关（2026-11-06 默认停用）。
+ *
+ * 运行时 RandR mode 切换会让 x11vnc 0.9.16 的 XDamage 增量跟踪失效
+ * （生产实测 damage 事件 100% 丢失 → 画面冻结/卡顿，自 2026-10-28 起）。
+ * 帧缓冲固定 1280x800 + scaleViewport 客户端缩放是当前验证过的稳定形态。
+ * 重新启用前必须完成下方 resize effect 注释中列出的配套改造。
+ */
+const SERVER_RESIZE_ENABLED = false;
+
 export function VncBrowserPanel({ className }: { className?: string }) {
   const {
     isOpen,
@@ -398,17 +408,27 @@ export function VncBrowserPanel({ className }: { className?: string }) {
     };
   }, [isOpen, sessionId]);
 
-  // 服务端视口 resize（2026-09-16 卡顿根治）：
-  //   面板 canvas 尺寸变化 → 防抖 400ms → POST resize 路由 → orchestrator 在
-  //   容器内 xrandr --fb → 帧缓冲变为面板实际尺寸（scaleViewport 兜底缩放）。
-  //   - ResizeObserver 首次 observe 立即回调 → 连接后自动完成首屏对齐；
-  //     容器重启（帧缓冲回到 1280x800 默认值）后重开面板也会自动纠正；
-  //   - 16px 死区：抑制"滚动条出现/消失 → 布局微变 → resize"的振荡；
-  //   - <200px 视为面板折叠/隐藏，不调（与路由/orchestrator 校验下限一致）；
-  //   - 与连接状态解耦：xrandr 改的是 Xvfb，断线时调同样生效（重连即见）；
-  //   - 失败静默：下一次 observer 回调会带最新尺寸重试，无需前端补偿逻辑。
+  // 服务端视口 resize —— 2026-11-06 起默认停用（生产卡顿根因，详见下方取证）。
+  //
+  // 背景（2026-11-06 动态浏览器卡顿根因排障，scripts/_diag13* 系列）：
+  //   运行时 RandR mode 切换（orchestrator resize）会重建 X 帧缓冲，而 x11vnc 0.9.16
+  //   的 XDamage 跟踪不会在 NewFBSize 后对新的 screen pixmap 重新注册 —— 结果 damage
+  //   事件 100% 丢失（生产日志 "XDAMAGE is not working well... misses: 236/236"，
+  //   自 2026-10-28 起每个 per-profile 会话都在报），画面增量更新彻底失效，表现为
+  //   严重卡顿/残影/冻结。对照实验：从未被 resize 的共享容器 miss 计数为 0。
+  //   叠加因素：面板宽度在 382↔1364px 间振荡（16px 死区 + 400ms 防抖不够），
+  //   每次切换都放大故障并触发全帧重发。
+  // 处置：
+  //   1. 默认停用服务端 resize —— 帧缓冲恒为容器启动尺寸（1280x800），XDamage 保持
+  //      工作，画面走增量更新；显示端由 rfb.scaleViewport 缩放适配面板（2026-09-10
+  //      修复后的稳定形态，带宽成本经 Tight+quality 3 压缩后可接受）。
+  //   2. 若未来重启「服务端 resize」，必须配套：vnc-setup.sh 支持记忆最后一次目标
+  //      分辨率（镜像内文件，非 bind mount），且 orchestrator 在 mode 切换后
+  //      supervisorctl restart x11vnc 使 XDamage 对新帧缓冲重新初始化，并对宽度做
+  //      分档量化（如 200px 步进）+ 最小间隔限制，杜绝 resize 风暴。
+  //   3. 本 effect 仅在 SERVER_RESIZE_ENABLED=true 时才挂载 observer，默认零开销。
   useEffect(() => {
-    if (!isOpen || !sessionId) return;
+    if (!SERVER_RESIZE_ENABLED || !isOpen || !sessionId) return;
     const el = containerRef.current;
     if (!el) return;
 

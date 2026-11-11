@@ -153,6 +153,8 @@ describe("suspendCampaignAccount（P2 账户暂停）", () => {
       revokedTokenCount: 1,
       disabledScheduleCount: 2,
       cancelledRunCount: 2,
+      // 92a4ae8e 停用保活豁免批次新增：disableUser 默认 true，mock userUpdateMany count=1
+      disabledUserCount: 1,
     })
 
     // 1. binding 条件更新（WHERE status='ACTIVE' 防并发）

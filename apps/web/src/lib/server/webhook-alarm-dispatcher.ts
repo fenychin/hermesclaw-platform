@@ -118,7 +118,18 @@ export function createWebhookAlarmDispatcher(
       const settings = await prisma.workspaceSettings.findUnique({
         where: { workspaceId: input.workspaceId },
       })
-      const webhookUrl = settings?.webhookUrl
+      let webhookUrl = settings?.webhookUrl
+      if (!webhookUrl) {
+        // v3.00.25 闭环兜底：用户在自动化页面连接的 webhook 可能只写入了通知渠道 store
+        //（双写机制上线前的存量连接），此处回读 store，避免「UI 已连接、分发报未配置」断环。
+        try {
+          const { getBinding, ensureLoaded } = await import("./notification-channels/store")
+          await ensureLoaded(input.workspaceId)
+          webhookUrl = getBinding(input.workspaceId, "webhook").webhookUrl
+        } catch {
+          // store 读取失败时保持原错误路径
+        }
+      }
       if (!webhookUrl) {
         return { delivered: false, error: "workspace 未配置 webhookUrl" }
       }
@@ -339,14 +350,21 @@ export function createWebhookAlarmDispatcher(
         })
         if (imBinding) {
           const [mapping, account] = await Promise.all([
+            // 2026-11-07 入口隔离：定时任务结果只允许投递到**个人入口**的私聊会话
+            // —— 过滤掉项目上下文映射（projectId 非空），否则任务结果会落进项目客服会话，
+            //    造成"个人日程数据出现在项目空间"的跨域泄漏。
             prisma.imChatMapping.findFirst({
-              where: { bindingId: imBinding.id, channel: "feishu" },
+              where: { bindingId: imBinding.id, channel: "feishu", projectId: null },
               orderBy: { lastActiveAt: "desc" },
               select: { chatId: true },
             }),
             prisma.imChannelAccount.findUnique({
               where: {
-                workspaceId_channel: { workspaceId: input.workspaceId, channel: "feishu" },
+                workspaceId_channel_purpose: {
+                  workspaceId: input.workspaceId,
+                  channel: "feishu",
+                  purpose: "personal",
+                },
               },
             }),
           ])

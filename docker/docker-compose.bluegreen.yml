@@ -26,6 +26,29 @@
 # 注意：不含 image / container_name / ports / stop_grace_period（双色差异字段，各实例单独声明）
 x-app-common: &app-common
   restart: unless-stopped
+  # 网关启动门禁（2026-10-14）：复刻镜像 CMD 并对 openclaw gateway 进程加
+  # START_OPENCLAW_GATEWAY 开关（默认 true 保持镜像行为）。⚠️ 镜像 Dockerfile CMD
+  # 变更时必须同步本处（已知漂移风险，以 Dockerfile 为对照源）。
+  command:
+    - sh
+    - -c
+    - >-
+      set -e && cd apps/web &&
+      NODE_PATH=/app/node_modules/.pnpm/node_modules:/app/node_modules:/app/apps/web/node_modules
+      node ./node_modules/prisma/build/index.js migrate deploy --schema=../../prisma/schema.prisma &&
+      cd /app && node scripts/m10-verify-tables.js &&
+      (node scripts/seed-auto-workflow.js || true) &&
+      { if [ "$$START_OPENCLAW_GATEWAY" != "false" ]; then
+        if [ ! -f /home/hermes/.openclaw/.whatsapp-plugin-ready ]; then
+          (cd /usr/local/lib/node_modules/openclaw &&
+           NPM_CONFIG_REGISTRY=https://registry.npmmirror.com timeout 300 openclaw plugins install @openclaw/whatsapp@2026.11.2 &&
+           touch /home/hermes/.openclaw/.whatsapp-plugin-ready) || true;
+        fi;
+        (cd /usr/local/lib/node_modules/openclaw &&
+      NODE_OPTIONS=--max-old-space-size=512 openclaw gateway run --port 18789 --force
+      --allow-unconfigured --auth token || true); fi; } &
+      sleep 2 && cd apps/web &&
+      NODE_OPTIONS=--max-old-space-size=1024 exec node server.js
   depends_on:
     postgres:
       condition: service_healthy
@@ -39,6 +62,13 @@ x-app-common: &app-common
     # ── 应用认证 ──
     AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET 必须设置}
     CRON_SECRET: ${CRON_SECRET:?CRON_SECRET 必须设置}
+
+    # ── 配置医生（Config Doctor）──
+    # 双信号门禁（AGENTS.md §6.5.1 第 7 条）：运行期形态 + 构建期 BUILD_EDITION
+    # 必须一致且均为 enterprise/local 才开启修复能力。缺省 cloud = 关闭（fail-closed）。
+    # 诊断/体检恒可用，不受此开关影响。
+    DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-cloud}
+    CONFIG_DOCTOR_DISABLED: ${CONFIG_DOCTOR_DISABLED:-false}
 
     # ── LLM Provider ──
     DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
@@ -171,6 +201,11 @@ x-app-common: &app-common
 
     # ── 出站代理 / 视频归档 / yt-dlp cookie ──
     OUTBOUND_PROXY: ${OUTBOUND_PROXY:-}
+    # ── 标准代理环境（2026-10-14 WhatsApp 接入）：OpenClaw 网关读 HTTPS_PROXY/NO_PROXY，
+    #    Baileys 出站连 WhatsApp 服务器必须经大陆出站代理；境内 API 走 NO_PROXY 直连 ──
+    HTTP_PROXY: ${HTTP_PROXY:-}
+    HTTPS_PROXY: ${HTTPS_PROXY:-}
+    NO_PROXY: ${NO_PROXY:-}
     VIDEO_ARCHIVE_STORAGE: ${VIDEO_ARCHIVE_STORAGE:-local}
     OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}
     OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}
@@ -219,6 +254,9 @@ services:
     image: ghcr.io/fenychin/hermesclaw-app:${IMAGE_TAG_BLUE:?IMAGE_TAG_BLUE 必须设置（如 IMAGE_TAG_BLUE=6be0445）}
     <<: *app-common
     container_name: hermesclaw-app-blue
+    # 活跃色持有 OpenClaw 网关（WhatsApp 长连接 + 共享会话状态唯一写入者）
+    env_file:
+      - /opt/hermesclaw/env/gateway-active.env
     ports:
       # 绑 0.0.0.0（超集）：兼容「前置反代公网直连源站:3000」+「本机 Nginx 反代 127.0.0.1:3000」。
       # ⚠️ 若公网入口后续改经源站 Nginx（前置反代 → 源站 443），可收紧回 127.0.0.1。
@@ -231,6 +269,9 @@ services:
     image: ghcr.io/fenychin/hermesclaw-app:${IMAGE_TAG_GREEN:?IMAGE_TAG_GREEN 必须设置（如 IMAGE_TAG_GREEN=7a1bc2d）}
     <<: *app-common
     container_name: hermesclaw-app-green
+    # 回滚色不启动网关（共享卷防双 Baileys；promote 时 active/standby 内容互换后 recreate）
+    env_file:
+      - /opt/hermesclaw/env/gateway-standby.env
     ports:
       # 2026-08-25 起公网流量经 router-3000(0.0.0.0:3000) 路径路由，green 仅绑定本机 3001。
       - "127.0.0.1:3001:3000"

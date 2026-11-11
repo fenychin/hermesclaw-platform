@@ -1,9 +1,9 @@
 # AGENTS.md — HermesClaw-v3 项目最高规则文档
 
-> 版本: V3.44.07-dev
+> 版本: V3.44.08-dev
 > 项目: HermesClaw
 > 状态: 生效中
-> 最后更新: 2026-10-06
+> 最后更新: 2026-11-10（§12.9.4 血统表：OpenClaw Gateway 2026.6.11 → 2026.11.2（Node 24.22.1），HEP #043；WhatsApp 个人号扫码接入）
 
 ***
 
@@ -403,7 +403,7 @@ Hermes 与 OpenClaw 必须通过标准契约通信，不得以内联函数或私
 
   - **Canary 评估唯一阈值源（2026-06-25 v3.28.00-dev）**：Canary 升级与回滚评估所需的全部指标阈值（如成功率/错误率），必须全部统一继承或推导自 `@hermesclaw/hermes-kernel` 导出的 `DEFAULT_CANARY_THRESHOLDS` 对象，严禁在 apps 业务侧或定时任务 Cron 中私自硬编码。
 
-  - **ApprovalTriggerReason 枚举强契约（2026-07-25 v3.44.07-dev）**：`HumanApprovalCheckpoint.triggerReason` 字段必须使用 `ApprovalTriggerReason` 枚举常量（定义于 `packages/event-contracts/src/human-approval-checkpoint.ts`，含 const object + zod enum schema），禁止以自由字符串、模板字符串拼接、`riskLevel=... & automationLevel=...` / `skill_binding_l4_approval` / `用户手动调整...` 等形式写入。风险/自动化等级已通过 `riskLevel` / `automationLevel` 顶层字段传递，`triggerReason` 仅记录触发来源类别。合法枚举值共 12 个：
+  - **ApprovalTriggerReason 枚举强契约（2026-07-25 v3.44.07-dev）**：`HumanApprovalCheckpoint.triggerReason` 字段必须使用 `ApprovalTriggerReason` 枚举常量（定义于 `packages/event-contracts/src/human-approval-checkpoint.ts`，含 const object + zod enum schema），禁止以自由字符串、模板字符串拼接、`riskLevel=... & automationLevel=...` / `skill_binding_l4_approval` / `用户手动调整...` 等形式写入。风险/自动化等级已通过 `riskLevel` / `automationLevel` 顶层字段传递，`triggerReason` 仅记录触发来源类别。合法枚举值共 13 个（2026-10-29 增补 `PROJECT_OWNER_TRANSFER`）：
 
     | 枚举常量                        | 字面量                         | 触发场景                                 | 典型调用方                                                                                               |
     | --------------------------- | --------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
@@ -419,6 +419,12 @@ Hermes 与 OpenClaw 必须通过标准契约通信，不得以内联函数或私
     | `SKILL_DRAFT_REVIEW`        | `skill.draft.review`        | Skill 自学习草稿评审                        | `memory-service.ts`                                                                                 |
     | `MEMORY_POLICY_CHANGE`      | `memory.policy.change`      | MemoryPolicy topK 变更审批               | `memory-policy-service.ts`                                                                          |
     | `EVAL_WINDOW_ADAPTIVE`      | `eval.window.adaptive`      | 评估窗口指标触发自适应优化规则审批                    | （预留，对应 HarnessProposal 侧 `ProposalTriggerReason.EVAL_WINDOW_ADAPTIVE`）                              |
+    | `PROJECT_OWNER_TRANSFER`    | `project.owner.transfer`    | 项目负责人（群主）转移审批（公司管理员裁决后执行角色互换）     | `project-owner-transfer.ts` / `approvals/[id]/decide` 执行钩子                                        |
+    | `CONFIG_DOCTOR_REPAIR`      | `config.doctor.repair`      | 配置医生受控修复（单点审批 + 风险确认，见 §6.5.1）    | `config-doctor/repair-executor.ts` / `api/config-doctor/repair`                                     |
+
+    **2026-11-11 补登（配置医生 PR-3，Workspace 负责人批准，部署形态 B）**：新增 `CONFIG_DOCTOR_REPAIR`——配置医生修复属工作区级配置层动作，采用**单点审批 + 风险确认**例外（§6.5.1），并强制注册进 `AI_NEVER_APPROVABLE_REASONS`（禁止 AI 自动审批）。`automationLevel=L2`（AI 只提案不执行），风险等级取计划内最高，时效按 high=24h / 常规=72h 顶层常量。
+
+    **2026-10-29 补登（空间项目职责重划批次，Workspace 负责人批准）**：新增第 13 个枚举值 `PROJECT_OWNER_TRANSFER`——项目群主唯一性变更属治理边界动作，必须经 ApprovalCheckpoint（riskLevel=high，24h 时效）由 workspace ADMIN/OWNER 审批，通过后由 decide 路由钩子在单事务内完成「原 OWNER→MEMBER、目标成员→OWNER」角色互换并写 `project.member.role.changed` 审计。
 
     违反此契约的 PR 不允许合并（P2-3 波修复 1 处模板字符串，P2-5 波修复 4 处自由字符串）。
 
@@ -775,10 +781,24 @@ Harness Runtime 至少由以下对象组成：
 | 13 | `skill.binding.approved`    | medium | 项目技能绑定通过审批（治理动作）               | `lib/server/project-context-service.ts:496` / `lib/server/skill-binding-service.ts:534,625` |
 | 14 | `skill.binding.rejected`    | medium | 项目技能绑定被驳回                      | `lib/server/project-context-service.ts:551` / `lib/server/skill-binding-service.ts:710`     |
 
+**2026-10-15 补登（项目多用户协作 + 讨论引擎，经 Workspace 批准的实施计划 §十 随首个 PR 写入）**：
+
+| #  | 审计动作                            | 风险级   | 触发场景                                   | 实现位置                                                        |
+| -- | ---------------------------------- | ------ | ---------------------------------------- | ------------------------------------------------------------- |
+| 15 | `project.member.added`             | low    | 添加项目成员（真人/智能体，detail 记 memberType） | `lib/server/project-member-service.ts` / `api/projects/[id]/members` |
+| 16 | `project.member.removed`           | medium | 移出项目成员（唯一群主保护）                    | `lib/server/project-member-service.ts`                          |
+| 17 | `project.member.role.changed`      | medium | 变更项目角色（群主唯一性保护）                  | `lib/server/project-member-service.ts`                          |
+| 18 | `project.member.backfill`          | medium | 存量项目成员补录（策略 A，仅回填脚本写入）        | `prisma/backfill-project-members.ts`                            |
+| 19 | `project.discussion.started`       | low    | 发起多 Agent 讨论                             | `lib/server/project-discussion-service.ts`                      |
+| 20 | `project.discussion.concluded`     | low    | 讨论收敛/超时结束（含纪要）                     | `lib/server/project-discussion-service.ts`                      |
+| 21 | `project.discussion.aborted`       | medium | 人工熔断结束讨论                               | `lib/server/project-discussion-service.ts`                      |
+
+同步收拢进 `AuditAction` 枚举的历史裸字符串（本项目同 PR 完成，消除双轨命名）：`project.soft_deleted` / `project.context.updated` / `project.context.injected` / `project.skill.bound` / `project.skill.unbound` / `project.skill.binding.approved` / `project.skill.binding.rejected` / `project.file.added` / `project.file.removed` / `project.connector.added` / `project.connector.removed` / `skill.binding.rollback` / `chat.project.access_denied` / `conversation.create` / `conversation.update` / `conversation.message` / `project.update` / `project.delete` / `project.created` / `maintenance.discussion-timeout.completed` / `maintenance.discussion-timeout.failed`。§6.2.1 约束第 5 条的「project.skill.binding.approved/rejected 收口到 13/14 项」目标由本次枚举收拢达成（枚举值保持原字面量，检索不断链）。
+
 **约束**：
 
-1. **未注册即禁止调用**：上述 14 类之外的 `project.*` / `skill.binding.*` 审计动作必须在 §6.2.1 补登注册后方可使用。
-2. **顶层字段强关联**：所有 14 类动作的 `writeAuditLog` 调用必须显式传入 `workspaceId` / `targetType` / `targetId` 顶层字段（§3.5 四层日志链顶层关联约定），禁止仅藏入 `detail` JSON 字符串。
+1. **未注册即禁止调用**：上述 21 类之外的 `project.*` / `skill.binding.*` 审计动作必须在 §6.2.1 补登注册后方可使用。
+2. **顶层字段强关联**：全部已注册动作的 `writeAuditLog` 调用必须显式传入 `workspaceId` / `targetType` / `targetId` 顶层字段（§3.5 四层日志链顶层关联约定），禁止仅藏入 `detail` JSON 字符串。
 3. **软删除治理**：`project.soft_deleted` 必须与 `project.delete` 物理删除路径互斥（参见 §11.2 R-03 软删除方案），同一项目只能走其一。
 4. **ContextBroker 拒绝留痕**：当 `project.context.injected` 因 §B RestrictedBlocklist 拒绝部分资源时，必须额外写入 `project.context.denied` 子动作（默认 riskLevel=medium，detail 中枚举被拒资源类与 reasonCode）—— 本条作为 P0-3 测试覆盖项的契约来源。
 5. **历史并行实现收口**：代码中存在的 `project.skill.binding.approved` / `project.skill.binding.rejected`（带 `project.` 前缀）应统一收口到本表第 13/14 项的命名，避免双轨命名造成审计检索断链。
@@ -837,6 +857,35 @@ Harness Runtime 至少由以下对象组成：
 - API 层在处理决定时，应主动比对 `requestedBy`（通过检索 `approval.requested` 审计日志的 actor 获得）与当前的登录用户 ID，如果两者不一致则直接予以拦截并返回 `403 Forbidden`。仅 `ADMIN` 与 `OWNER` 豁免此规则。
 
 - 审计日志查询该发起人时，必须带上租户 `workspaceId` 条件做精确隔离过滤，防止多租户场景下数据越权。
+
+#### 6.5.1 配置医生修复审批例外（2026-11-11 v3.45.10-dev）
+
+> **背景与授权**：§6.5 的跨人审批防线用于防「一个人犯错或被诱导」。配置医生（Config Doctor）修复属于**工作区级、配置层、可自动回滚**的低爆炸半径操作，且企业独立服务器/本地安装版常为单管理员运维。经 Workspace ADMIN 批准（2026-11-11，部署形态 B），对 `triggerReason = config.doctor.repair` 引入**单点审批 + 风险确认**例外，并以工程手段替代双人控制。
+
+- **允许同一人发起与批准**，但必须同时满足以下 7 个条件，缺一不可：
+
+  1. 操作者角色为 `ADMIN` 或 `OWNER`（`MEMBER` 不得发起或批准修复）；
+  2. 请求体 `confirm === true`，且 `acknowledgedRisks` 非空并覆盖修复计划声明的全部风险项；
+  3. 关联沙盒状态为 `verified` 且沙盒归属该用户（`sandbox.userId === decidedBy`）；
+  4. 修复仅限**配置层白名单 op**，且**不含任何凭据类字段**（密钥/密码/Token 一律不提供修复 op）；
+  5. `beforeSnapshot` 在计划生成阶段冻结，保留 ≥7 天供回滚与审计；
+  6. 推广（promote）后由 `config-doctor-postcheck` cron 在 15 分钟窗口内自动复检，回归即自动回滚；
+  7. 部署形态为 `enterprise` 或 `local`，且 `DEPLOYMENT_PROFILE` 与 `BUILD_EDITION` **双信号一致**（服务端硬校验，单改环境变量无效）。
+
+- **补偿控制集合**（替代跨人审批，缺一即视为违规）：
+
+  | 控制 | 说明 |
+  |---|---|
+  | 零写沙盒校验 | 候选配置只在内存/JSON 中校验，推广前不写活表 |
+  | 冻结快照 | `beforeSnapshot` 审批时冻结，审批人看到的 diff 与实际应用一致 |
+  | 单事务推广 + 指纹守卫 | 目标对象版本指纹变化则自动拒绝（防覆盖他人修改） |
+  | 自动回滚 | postcheck cron 复检失败按 op 逆序补偿 |
+  | 作用域硬校验 | 目标必须属于 `ctx.workspaceId`，且拒绝 `SYSTEM_WORKSPACE_ID` / 全局对象 |
+  | 配额与熔断 | 每工作区每日修复上限 + 失败率熔断 + 全局 kill switch |
+
+- **禁止事项**：本例外**不得**适用于任何其他 `triggerReason`；不得以「配置变更」为由将本例外泛化；不得在对话中省略风险确认步骤。
+
+- 违反本条款即视为治理事件，需按 §13.4 事故档案流程复盘。
 
 ### 6.6 物理写连接器租约回校验（2026-06-25 v3.42.06-dev）
 
@@ -1006,6 +1055,24 @@ Harness Runtime 至少由以下对象组成：
 - 违反本规则的 PR 不允许合并；违反本规则已上线的版本必须立即触发回滚（参见 §4.5.1）。
 
 - 本规则属于 §4.2 「默认禁止自动修改的对象」范畴，任何自动化提案（Harness Proposal）不得修改本节内容。
+
+#### 6.7.6 配置医生技术明细的限定豁免（2026-11-11 v3.45.10-dev）
+
+> **背景与授权**：§6.7.4 规定配置摘要仅可在**非对话通道**由 ADMIN/OWNER 查看。经 Workspace 负责人明确选择（2026-11-11），配置医生（Config Doctor）的六域体检结果需在**对话内**直接呈现，以便用户当场定位问题。为避免把「对话通道整体豁免」的口子打开，本条款仅豁免**结构化卡片**，且以 schema 白名单从物理上限制泄露面。
+
+- 对话通道中，配置医生的 finding **技术明细**可通过**结构化卡片**展示，不受 §6.7.2 第 2 项中「数据模型表名与字段」「API 路由路径」「源码文件路径」等禁令约束，但必须同时满足：
+
+  1. 仅限**大脑六域配置键**（memory / knowledge / skill / plugin / connector / industry_pack）的白名单字段，如 `memoryPolicy.topK`、`connector.health`；
+  2. 卡片数据由 zod `.strict()` schema 校验，**物理上不含**环境变量名、源码路径、数据表名、API 路由、审计动作名、System Prompt 片段、任何凭据值；
+  3. `title` / `suggestedAction` 由服务端模板填充，**不取自模型自由生成文本**；模型只能引用既有 finding，不能自造字段；
+  4. 技术明细按角色分级：`ADMIN`/`OWNER` 为 `full`（含配置键与当前/期望值提示）；其他角色为 `summary`，**服务端不下发**技术字段（不是前端隐藏）；
+  5. 每次渲染技术明细写 `config.doctor.diagnosed` 审计可追溯（含 `runId` / `workspaceId` / `traceId`）；
+  6. 卡片**之外**的模型叙述仍完整适用 §6.7，通用输出过滤层**不得关闭或旁路**；
+  7. 原始配置快照与 diff 仍仅可在治理控制台（`/settings`、`/brain`）查看。
+
+- 本豁免为**限定豁免**：不得被解释为对话通道的一般性豁免，不得被任何 Skill / Prompt / Industry Pack 引用，不得扩展至六域之外的配置对象。
+
+- 违反第 1–3 条（泄露凭据、源码路径或表名）即按 §6.7.3 第 4 项写 `dialog.confidential.leak.blocked` 审计并阻断输出。
 
 ### 6.8 对话技能激活边界（2026-07-26 v3.44.07-dev）
 
@@ -1568,13 +1635,44 @@ AI Coding Agent（Claude Code / Trae / Cursor 等）接到任何「修复 / 新�
 
 | 组件                   | 血统类别       | 冻结版本                                         | 上游状态  | 升级策略            |
 | -------------------- | ---------- | -------------------------------------------- | ----- | --------------- |
-| OpenClaw Gateway     | upstream   | `2026.6.11`（镜像 `2026.6.11-e085fa1`）          | 🔴 冻结 | 树内接管候选（另行 HEP）  |
+| OpenClaw Gateway     | upstream   | `2026.11.2`（配套 `@openclaw/whatsapp@2026.11.2`；运行于 Node `24.22.1`） | 🟢 活跃 | 选点冻结 + HEP 升级轨道（#043） |
 | hermes-agent         | upstream   | `v0.21.0`（tag `v2026.8.31`，commit `29112be`） | 🟢 活跃 | 选点冻结 + HEP 升级轨道 |
 | `@orrix/agent-os` 伞包 | self-built | —                                            | —     | 主仓自持            |
+
+> **2026-11-10 变更（HEP #043，Workspace ADMIN 会话授权）**：OpenClaw Gateway 由 `2026.6.11` 升级至 `2026.11.2`，血统类别仍为 upstream。升级动因：官方 WhatsApp 个人号插件 `@openclaw/whatsapp` 要求插件 API ≥ `2026.11.2`（旧版安装被硬拒绝），而 2026.11.2 的运行时准入下限为 Node `24.16`（安全补丁下限 `24.22.1`），故镜像同步升级到 Node `24.22.1`。三要件复核：① 月更节奏（`2026.11.2` → `2026.11.5-beta` 持续发布）；② ClawHub 官方插件目录持续维护；③ 版本内嵌 Node 安全补丁下限并随上游更新。下次重新评估：**2027-05-10**（§12.9.3 六个月条款）。回滚约束：`openclaw_state` SQLite 会前向迁移（state 22 / agent 27），降级不保证兼容，promote 前必须做卷内一致性备份（见 `docs/deploy/whatsapp-gateway-2026.11.2-candidate.md`）。
 
 **12.9.5 版本口径纪律**：仓库内版本号须区分三套口径——适配层抽象版本（adapter-config.ts）、契约版本（contract-versions.ts）、上游真实版本（镜像锁定值），禁止混用；adapter-config 抽象版本与上游真实版本的漂移须在 M11 清理（对应 m10 遗留风险 #3）。
 
 > 依据：UCA-2026-001（2026-09-03 Workspace ADMIN 批准），取证与裁决记录见 [docs/upstream-decisions.md #017](docs/upstream-decisions.md)、#018。
+
+### 12.10 Base-First 双轨开发规则（2026-10-25 生效，禁止 AI 自动修改）
+
+> **背景**：ORRIX OS 底座（`orrix-os` 分支，孵化期同仓）与生产线（`V3.00.24.x-Beta`）曾发生真相源双向漂移——`audit-action.ts` 两分支各自进化、生产线 3 个提交日的 A 类改动零登记（详见 docs/spec/base-sync-log.md 2026-10-25 状态块）。本节把"两个版本分开迭代"定性为 P0 治理事故风险，确立以下强制规则。
+
+**12.10.1 分支拓扑与流动方向**：
+
+- `orrix-os` 分支 = **A 类共通核唯一开发主干**（底座是未来迭代核心）；`main` = 长期主干（Draft PR #61 合并决策另议）；`V3.00.24.x-Beta` = 发行版发布分支（部署线）。
+- **A 类改动必须 Base-First**：先提交 `orrix-os`，再由 Beta 通过 merge 消化；Beta 分支**禁止独立演进 A 类**（含 cherry-pick 出新变体）。
+- Beta 允许的改动：行业语义、发行版 UI/文案、部署配置；判定不清时按 A 类从严处理。
+- 流动节奏：Beta **每周一次 + 每次发布前** `git merge origin/orrix-os`（单向流动，禁止反向 merge Beta → orrix-os；生产 hotfix 走协议 §3 的 7 步流程）。
+
+**12.10.2 A 类范围**（与 docs/orrix/base-sync-protocol.md §2 对齐）：`packages/agent-os/**`、`apps/web/src/lib/server/**`（行业无关模块：认证/RBAC/审批/审计/邀约治理/用量计量/LLM Gateway/运行时池等）、`prisma/schema.prisma` 共有部分、`scripts/**` 门禁。
+
+**12.10.3 无 CI 环境的强制机制**（GitHub 免费版无 Actions）：
+
+- 门禁脚本：`pnpm check:sync-log`（A 类改动必须登记 docs/spec/base-sync-log.md）、`pnpm check:divergence`（A 类分歧审计，合并窗口手动执行）；
+- **强制点 = git hook**：仓库内 `githooks/pre-push` 在 push 前自动执行上述检查（orrix-os 比对 origin/main，其余分支比对 origin/orrix-os）；每克隆一次性启用：`git config core.hooksPath githooks`；
+- 未来 GitHub Actions 可用后，`sync-divergence.yml`（orrix-os 分支已有）可直接挂回，本节 hook 保留作为第二道防线。
+
+**12.10.4 违规处置**：绕过 hook（`--no-verify`）推送未登记 A 类改动视为 P0 治理事故；发现双实现苗头（同名能力两处进化）必须当轮登记 base-sync-log 并立案清偿。
+
+**12.10.5 新行业定制业务启动规则（保证行业业务始终基于最新底座）**：
+
+- 新行业包（B 类：`industry-packs/<pack>/`、`prisma/packs/<pack>.prisma`）**一律在 orrix-os 分支开发**——行业包是底座插件层资产，随底座主干演进（协议 §2）；
+- 新行业发行版分支必须**从 orrix-os 最新 HEAD 切出**（`git checkout -b <industry>-release origin/orrix-os`），禁止从生产线 Beta 直接切出后再追赶底座；
+- 行业发行版分支受与 Beta 完全相同的 Base-First 约束：A 类先落 orrix-os、发行版分支每周 + 发布前 merge orrix-os、`githooks/pre-push` 对所有非 orrix-os 分支强制登记检查（hook 默认基线即 origin/orrix-os）；
+- 行业发行版创建后**立即**在 base-sync-log.md 登记分支名与切出 SHA；每次 merge 底座后更新水印；启动与发布前跑 `node scripts/check-orrix-divergence.mjs --base origin/orrix-os --head HEAD --fail-on-drift` 确认 A 类零落后；
+- 门禁自动化由 postinstall（`scripts/setup-githooks.mjs`）保证：新克隆 `pnpm install` 即自动启用 hooksPath，无 .git 环境静默跳过。
 
 ## Agent skills
 
@@ -1646,13 +1744,20 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 
 1. **构建候选镜像**（服务器内存 8G 硬约束）：
 
-   - **禁止依赖 CI/GitHub Actions 构建镜像**（2026-08-26 实测 GitHub Actions 额度不可用，build-push.yml 镜像长期不出，等待 CI 会卡死部署流程并拖垮服务器内存）。镜像**必须**在服务器本地构建。
+   - **禁止依赖 CI/GitHub Actions 构建镜像**（2026-08-26 实测 GitHub Actions 额度不可用，build-push.yml 镜像长期不出，等待 CI 会卡死部署流程并拖垮服务器内存）。镜像默认在服务器本地构建；**2026-11-02 起优先走「开发机构建 + 阿里云 ACR 中转」**：开发机（或专用 Linux 构建机，用 `-BuildHost` 指定；本机装不了容器引擎时只需 docker CLI）执行 `pwsh scripts/acr-build.ps1` 构建并 push 到 ACR 个人版（免费），生产执行 `bash scripts/deploy-quick.sh --acr` / `IMAGE_SOURCE=acr bash scripts/deploy-bluegreen.sh green` 从专网(VPC)地址 pull（免公网流量、秒级）后 retag 为 ghcr 引用，compose/回滚/版本口径不变。ACR 模式下**生产禁止再执行 `docker compose build app`**，也**禁止把生产机当构建机**。详见 [docs/acr-image-pipeline.md](docs/acr-image-pipeline.md)。
 
-   - 构建前停非核心 sidecar（cron / research / vision-ocr / browser-vnc）释放内存；Dockerfile 已内置 `NODE_OPTIONS=--max-old-space-size=2048`，**严禁**在活跃实例 + sidecar 全跑时并发构建（2026-08-26 内存爆 → 公网 502 事故，见 v0.8）。
+   - 构建前停非核心 sidecar（cron / research / vision-ocr / browser-vnc）释放内存；Dockerfile 已内置 `NODE_OPTIONS=--max-old-space-size=2048`，**严禁**在活跃实例 + sidecar 全跑时并发构建（2026-08-26 内存爆 → 公网 502 事故，见 v0.8）。停 sidecar 的可用性代价与约束见 §13.9 第 5 条（动态浏览器停机窗口纪律）。
 
    - 必须用 `git worktree add --detach /opt/hermesclaw/repo-<tag> <SHA>` 在独立目录构建，避免污染服务器工作区（服务器 `/opt/hermesclaw/repo` 工作区可能带未提交热修复，pull/构建会冲突）。
+
+   - **磁盘硬检查**（2026-10-20 增补）：构建前 `df -h /` 可用空间必须 **≥10G**；不足时先执行 `docker builder prune -f` + 清理退役镜像（`docker images` 对照 `docker ps` 逐个确认无容器使用）+ `git worktree prune`，仍不足则禁止构建；构建全程监控 `df -h`，≥95% 立即中止（2026-10-19 事故：磁盘 88% 时构建触发满盘 + 内存复合抖动，整机瘫痪宕机 75 分钟，见 §13.10）。
+
+   - **构建会话纪律**（2026-10-20 增补）：构建必须在**前台 SSH 会话**中执行（实证唯一可靠路径），输出直接可见；**禁止** `nohup`/`&` 后台托管（SSH 会话关闭时 systemd 销毁 user slice 会整组 SIGKILL，2026-10-19 实证）与 `| tail` 式管道缓冲（瘫痪期零进度可见 = 盲飞）；备选 `systemd-run --setenv=HOME=/root` 瞬时单元（需先 `git config --system --add safe.directory <repo>`，且本机实测可能被主机安全策略快速 SIGKILL，仅作降级选项）。
+
+   - **恢复循环清点**（2026-10-20 增补）：事故恢复期间部署的任何 pkill/监控后台循环，必须在服务恢复确认后立即终止并 `ps aux` 清点无残留；构建启动前再次清点（2026-10-19 实证：恢复循环的 `pkill -f "docker build"` 在恢复后静默杀死 3 次重建，定位耗时 40 分钟，详见 §13.9/§13.10）。
+
 2. **准备候选色**（旧服务全程不动）：`docker compose -p docker -f prod.yml -f bluegreen.yml up -d app-<目标色>`，目标色 = 非活跃色；用 stop-then-up 模式（`docker stop -t 5` + rm + up）替代 `--force-recreate`（v0.7 事故：force-recreate 触发 10m 优雅停机等待导致公网 502）。
-3. **健康检查**：轮询目标色 `/api/health` 至 healthy；再 `docker exec` 冒烟 `/api/version` 必须等于目标 SHA；冒烟目标色 loopback 端口（3001=green / 3002=blue）返回目标 SHA。
+3. **健康检查**：轮询目标色 `/api/health` 至 healthy；再 `docker exec` 冒烟 `/api/version` 必须等于目标 SHA；冒烟目标色 loopback 端口（3001=green / 3002=blue）返回目标 SHA。构建期可观测性（2026-10-20 增补）：构建日志必须可被独立会话轮询（前台会话天然满足）；另开 SSH 窗口每 ~5 分钟巡检 `docker images | grep <sha>` 与 `free -h`/`df -h`；SSH 连续 2 次 ConnectTimeout 即按 §13.10 一级事故信号上报管理员走控制台路径，禁止反复重试加重负载。
 4. **promote（切流，router-3000 三切流点全改；前置：§13.7.2 管理员对该版本 SHA 的显式批准已完成，未批准禁止执行本步）**：
 
    - `router-3000.conf`：① `upstream app_pool` primary 切到目标色端口；② `/api/notification-channels` 硬编码端口；③ `/api/schedules` 硬编码端口。三处一起改（用 sed 后 `nginx -t` 校验，失败即中止）；
@@ -1687,7 +1792,13 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 
 - [ ] 已阅读本章与 [docs/blue-green-deploy-design.md](docs/blue-green-deploy-design.md)；
 
-- [ ] **不使用 CI/GitHub Actions 构建镜像（额度不可用）**，镜像在服务器本地构建（worktree + 停 sidecar）；
+- [ ] **不使用 CI/GitHub Actions 构建镜像（额度不可用）**；镜像来源二选一：① 优先「开发机/专用构建机构建 + ACR 中转」（`scripts/acr-build.ps1`，本机无引擎时加 `-BuildHost` → `deploy-quick.sh --acr`，见 [docs/acr-image-pipeline.md](docs/acr-image-pipeline.md)）；② 兜底在服务器本地构建（worktree + 停 sidecar）。ACR 模式下生产不得再 build，构建机不得是生产机；
+
+- [ ] 构建前磁盘可用 ≥10G（`df -h /`），builder cache / 退役镜像已按需清理（§13.10）；
+
+- [ ] 无事故恢复类后台循环残留（`ps aux | grep -E "pkill|while.*ssh"` 清点，§13.10）；
+
+- [ ] 构建在前台 SSH 会话执行，进度可被独立会话轮询观测（§13.10）；
 
 - [ ] 已确认当前活跃色（`cat /opt/hermesclaw/active-color`）与 Nginx upstream 一致；
 
@@ -1799,4 +1910,184 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 6. **事故记录（2026-09-15）**：promote(cf34a275) 后 `/brain/mcp` 持续转圈 + 前端 "Unexpected token '<'"（nginx 504 HTML 页）。根因：管理员浏览器 ModHeader 残留 `X-Hermes-Preview: green`（旧指引"改回 green"的遗留），把请求钉死在已退役的 green(3001, cfe9952c 旧 CLI-bridge 构建，认证后 MCP 读挂死)。**服务端路由/promote 本身无故障**——清头后实测认证 GET /api/openclaw/mcp 公网全链 0.17s 返回 200。
    - 加固：`router-3000.conf` 注入 `log_format router3000`（`preview=[...] upstream=[...] rt=...`），日志 `/var/log/nginx/router3000_access.log`。今后凡"疑似被钉在某色"，先查该日志 preview 字段，一步定位。
    - promote 检查清单追加：promote 后确认管理员浏览器无预览头残留（查 router3000_access.log 最近 `preview=[green|blue]` 条目）。
+
+### 13.9 构建期与恢复期任务纪律（2026-10-20 增补，强制生效）
+
+> 依据：2026-10-19 构建爆仓事故复盘（§13.10）+ 提案
+> [docs/chapter13-revision-proposal-20261019.md](docs/chapter13-revision-proposal-20261019.md)
+>（Workspace ADMIN 已批准）。
+
+1. **后台循环生命周期**：事故恢复期间的任何后台循环（自动重试、pkill 看护、健康巡检）必须声明退出条件与最大时长；服务恢复确认后**立即终止**，并以 `ps aux` 清点无残留。凡后台循环包含 `pkill -f <pattern>` 的，恢复后该 pattern 命中的新进程同样会被误杀（2026-10-19 实证：恢复循环静默杀死 3 次重建，定位耗时 40 分钟）。
+2. **长任务托管**：服务器长任务（构建/迁移/压缩）优先前台 SSH 会话；`nohup`/`&` 会随 SSH 会话的 systemd user slice 销毁而被整组 SIGKILL（2026-10-19 实证）；`systemd-run` 瞬时单元需补 `--setenv=HOME=/root` 与系统级 `safe.directory`（/etc/gitconfig），并接受其可能被主机安全策略干扰的实测风险。
+3. **事故升级路径**：构建/运维期间 SSH ConnectTimeout 连续失败 2 次，判定 §13.10 级信号 —— 立即通知管理员走阿里云控制台（VNC/Workbench 或强制重启），禁止继续叠加 SSH 重试加重负载。
+4. **部署脚本存档惯例**：每轮部署的四件套 `build_<sha>_<色>.sh / deploy_<sha>_<色>.sh / promote_<sha>_<色>.sh / smoke_<sha>_<色>.sh` 必须提交至 `scripts/deploy/` 存档（脚本经 scp 上传服务器执行 —— 简单引号写法，杜绝嵌套转义/PowerShell 兼容问题）。
+
+5. **构建窗口与动态浏览器可用性纪律（2026-11-06 增补，Workspace ADMIN 指令入章）**：
+
+   - **背景**：生产机本地构建需停 browser 三 sidecar（browser-orchestrator / browser-vnc / browser-use-svc）释放内存，窗口内「动态浏览器」功能确定性不可用（容器停止 → DNS 别名注销 → 应用侧 503 ENOTFOUND）。2026-11-05 21:18 与 2026-11-06 08:34 两个窗口内用户点击全部失败（36 小时内三次同类窗口），属结构性可预期中断，非代码缺陷；窗口内失败由应用侧 cause 透出 + 重试指引兜底（orchestrator-client 2026-11-05 加固）。
+
+   - **首选路径 = ACR 管线（零停机窗口）**：ACR 模式下生产零构建、无需停任何 sidecar，动态浏览器全程可用。凡 ACR 管线可用的常规升级，**禁止在生产机本地构建**（细化 §13.3 的 ACR 优先约定）；确需本地构建时必须能说明 ACR 不可用的具体原因。
+
+   - **本地构建窗口时段约束**：二选一 —— ① 窗口安排在用户低峰时段（本地时间 22:00–08:00）；② 窗口开始前向管理员/用户公告「动态浏览器预计不可用约 15 分钟」。2026-11-06 08:34 窗口（用户活跃时段且未公告）为违规样例。
+
+   - **禁止构建中途拉起 browser sidecar「抢修」**：构建堆峰值 + 用户点击触发 per-profile Chromium 容器（单容器约 400M）≈ §13.10 OOM 复演路径；窗口内失败请求按既定 503 指引处理，不做内存冒险。
+
+   - **构建结束立即恢复**：无论构建成败，必须立即恢复三 sidecar 并验证 orchestrator `/health` 返回 200 后，方可进入后续 promote 步骤（promote 三切流点本身不要求停 sidecar）。
+
+### 13.10 事故档案：2026-10-19 构建期整机瘫痪（公网宕机 75 分钟，严禁重演）
+
+- **现象**：候选镜像构建（`880de9f5`）期间服务器进入用户态全面饥饿 —— sshd / nginx / app 容器全部无响应，公网 `os.acadai.cn` 完全不可达，持续约 **75 分钟**（14:42 构建启动 → 16:4x 管理员控制台强制重启）。ICMP ping 正常（内核网络栈存活），与 §13.4 的 502 形态不同但同级。
+- **根因链**：
+  1. 构建前磁盘已用 88%（仅 8.5G 可用），构建层写入 + BuildKit GC 在满盘边缘反复挣扎，叠加内存压力造成整机抖动 —— §13.3 的「停 sidecar 释放内存」是必要不充分条件，**磁盘水位是第二硬约束**（本次已增补为构建前置硬检查）；
+  2. 构建输出经 SSH 管道 `| tail` 缓冲 —— 卡死期间零进度可见，无法区分「正常编译」与「已经瘫痪」；
+  3. 事故恢复期间部署的后台自动恢复循环（每 15~30s `pkill -9 -f "docker build"`）在服务恢复后未及时清点，静默杀死后续 3 次重建。
+- **处置**：管理员控制台强制重启 → 清理 11.4G（builder cache 3.4G + 两个退役镜像 8G）→ 前台 SSH 会话重建成功（12~18 分钟）→ 完成本轮全部发布（`880de9f5` 打样 → `c7ac368b` → `1451f9a8` → `462c98d9`，均经候选验证 + 管理员逐 SHA 批准）。
+- **同源发现（候选验收连带修复）**：compass_proposals 生产缺表（schema/migration 历史 drift，`1451f9a8` 补建）、/api/recent 未登录 500（`c7ac368b` 修复）、动态浏览器 CDP 被出站代理拦截 503（`462c98d9` 修复，约束见第十三章附录认知 —— NO_PROXY 无前导点条目仅精确匹配主机名）。
+- **教训**：磁盘水位与可观测性是构建期两大硬约束；事故恢复动作本身会变成新事故源（残留 pkill 循环）；黑盒管道等于盲飞。
+
+### 13.11 账户底座统一原则（2026-11-05 强制生效，Workspace ADMIN 指令入章）
+
+> **一句话**：全系统只允许存在**一条升级轨道、一个底座**——只升级管理员账户所验收的构建版本；普通用户账户永远运行**同一构建的受限制视图**。严禁出现「管理员版」与「用户版」两套底座（第二套代码基线 / 第二套镜像 / 按账户分流的独立升级通道）。
+
+1. **单一升级轨道**：任何生产升级的目标构建只有一份（同一镜像 SHA）。管理员账户先行验收候选色；promote 后普通用户账户运行**完全相同的构建**，不存在面向用户账户的独立构建、独立镜像 tag 或错峰升级通道。
+
+2. **受限制版本模型的唯一合法差异层**：普通用户与管理员所见差异只允许来自以下两层，此外任何按账户的功能分叉均视为双底座违规——
+   - **角色门禁层**：RBAC、全局管理员判定（`User.role === "admin"`）、受限页三层机制（layout 守卫 + API 403 + 侧栏隐藏，见 `restricted-pages.ts` 范式）；普通用户对未开放功能看到锁定屏/隐藏入口，而非功能缺失的旧界面；
+   - **工作区数据层**：技能/连接器/插件等按工作区安装的数据行差异（目录类资产应跨工作区对齐，如行业技能包目录）。
+
+3. **验收主体唯一**：promote 前的管理员候选验收**即代表普通用户验收**（同一构建的受限视图）。禁止「管理员版本先上、用户版本另上/缓上/不上」的分轨验收与分轨发布。
+
+4. **违规后果**：任何按账户类型分流构建、分流部署、双镜像并行升级的操作，一律按 §13.4 / §13.10 事故等级复盘追责；相关 PR 一律拒绝合并。
+
+5. **入章依据**：2026-11-05 生产候选验收中发现两账户功能差异被误判为「版本分叉」——经深挖为工作区数据面差异（目录类资产未跨工作区对齐）+ 角色门禁（设计使然），管理员据此明确：**只升级管理员账户所验收的底座，普通用户是管理员的受限制版本，不得分开升级**。
+
+### 13.12 镜像获取与零构建部署通道（2026-11-06 增补，Workspace ADMIN 指令入章）
+
+> **背景**：2026-11-06 飞书入站修复轮，生产机本地构建在 19:08 再次触发用户态饥饿（§13.10 同型：可用内存 4.1G，构建峰值把整机打穿，公网与 SSH 同时不可达，管理员控制台强制重启恢复）。事后改走「GitHub Actions 构建 → GHCR → 逐层下载 + `docker load`」，实现零编译、零 sidecar 停机部署。本节固化该通道，**下次快速部署按本节执行，不得再默认走生产机本地构建**。
+
+#### 13.12.1 镜像来源优先级（细化 §13.3 第 1 条）
+
+> **2026-11-11 修订（Workspace ADMIN 指令入章，即时生效）**
+>
+> 本仓库部署**不再使用 GHCR 与 ACR 两种镜像通道**（构建/拉取所需硬件条件不具备）。
+>
+> 除管理员特别说明外，**只要服务器磁盘可用 ≥10G 且内存闸门可达 ≥4.0G（§13.12.4），一律优先使用「服务器本地构建」**：即 §13.12.4 配方 + `scripts/deploy/build_<sha>_<色>.sh / deploy_<sha>_<色>.sh / promote_<sha>_<色>.sh / smoke_<sha>_<色>.sh` 四件套存档。
+>
+> 下方第 1–3 条的三级优先级（ACR → GHCR → 本地）**已被本条取代，仅作历史存档**；`ghcr.io/fenychin/hermesclaw-app:<sha>` 只是本地 `docker build -t` 的命名习惯，不代表从 GHCR 拉取。
+>
+> 内存闸门不可达时，允许按「重启活跃色容器释放内存 → 复核闸门」的顺序尝试（2026-11-11 实测：活跃 green 连续运行 3h 后 RSS 1.7G，重启可回收数百 MB）；仍不可达则等待低峰窗口，**禁止下调闸门强行构建**。
+
+1. ~~**ACR 管线**~~（历史存档，2026-11-11 起不启用）：开发机/专用构建机构建 → push 阿里云 ACR → 生产从 VPC 地址 pull（见 `docs/acr-image-pipeline.md`）。凭据为 ACR 控制台「访问凭证」页的 **RAM 子账号全名 + 固定密码**，不是实例 ID（`crpi-…` 是实例 ID，作为用户名会得到 `access=[]`、push 401）。
+2. ~~**GitHub Actions + GHCR**~~（历史存档，2026-11-11 起不启用）：push 到 `build-push.yml` 列出的分支（含 `v3.00.26.00-beta`）自动构建并推送，生产从 GHCR 拉取。**这是当前网络条件下最可靠、且完全不需要构建机的方式**。
+3. **服务器本地构建**（2026-11-11 起为**默认通道**）：必须同时满足 §13.9.5 窗口纪律与 §13.12.4 内存硬闸门。
+
+#### 13.12.2 Actions 构建的触发与 tag 口径（最常见的 404 根因）
+
+- **触发**：push 即触发（`.github/workflows/build-push.yml`），不必手动 dispatch；也可在 Actions 页面 `workflow_dispatch`。
+- **tag = commit 短 SHA 前 7 位**（workflow 内 `${GITHUB_SHA::7}`），**不是 8 位**。用 8 位去查 manifest 必然 404（2026-11-06 实测踩坑）。
+- **`/api/version` 的 `sha` 是完整 40 位 SHA**（`GIT_SHA` build-arg 传的是全量 SHA），候选/实现比对一律用**前缀匹配**，禁止全等比较。
+- **判断镜像是否就绪**（GHCR 包为 public，可匿名查询，生产无需 `docker login`）：
+
+  ```bash
+  T=$(curl -s "https://ghcr.io/token?scope=repository:fenychin/hermesclaw-app:pull&service=ghcr.io" | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
+  curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $T" \
+    -H 'Accept: application/vnd.oci.image.index.v1+json' \
+    https://ghcr.io/v2/fenychin/hermesclaw-app/manifests/<sha7>   # 200=就绪，404=未构建/失败
+  ```
+
+#### 13.12.3 dockerd 直连 GHCR 卡死时的绕行（本网络实测）
+
+- **症状**：`docker pull` 长时间停在若干层的 `Download complete`/`Waiting`，`/var/lib/docker` 与磁盘水位无增长，进程 0% CPU；`journalctl -u docker` 无 error。
+- **原因**：GHCR blob 的部分 CDN 节点直连被限速/挂起。实测同一层**直连 3 KB/s、经 outbound 代理 7.6 MB/s**（差 2500 倍）。
+- **绕行命令**（零编译、不重启 Docker、不占构建内存）：
+
+  ```bash
+  python3 scripts/ghcr_fetch_load.py fenychin/hermesclaw-app <sha7> \
+    --proxy http://127.0.0.1:10809 --workdir /opt/hermesclaw/img-<sha7>
+  ```
+
+  脚本行为：取匿名 token → index/manifest（自动选 linux/amd64）→ 逐层下载（`--speed-limit 20480 --speed-time 30` 快速识别假死并重试）→ **逐层 sha256 校验** → 组装 docker-archive → `docker load`。
+- **磁盘闸门**：下载 + 组装峰值约 3G，`docker load` 完成后必须立即 `rm -rf` 工作目录（本轮曾触及 92% 水位）。docker load 期间若水位 ≥95%，先删 `layer-*.tar` 保 archive。
+- **禁止**使用第三方 GHCR 镜像代理/加速站（镜像完整性不可控）。
+
+#### 13.12.4 服务器本地构建的可复现配方（2026-11-07 五次实证；**这是唯一被验证成功的本地构建参数组合**）
+
+> **结论先行**：7.3G 生产机**可以**完成本地构建，但只在下面这组参数下成立——
+> **不 prune BuildKit 缓存 + 停 sidecar 与闲置候选色 + 看门狗 128MB + 保住活跃色**。
+> 该组合于 2026-11-07 06:0x 一次成功：`pnpm build` 5m23s、layer export 168.7s、
+> 镜像 4.12GB，全程公网 health 保持 200，未发生整机饥饿。
+
+**一、成功参数（必须逐条满足）**
+
+| 参数 | 要求 | 理由 |
+| --- | --- | --- |
+| BuildKit 缓存 | **禁止无谓 prune** | 热缓存是增量构建；prune 后变冷构建，layer 导出要重写全部 4GB，内存/磁盘尖峰显著放大（第 2、4 次失败的直接诱因） |
+| 磁盘闸门 | 构建前 `df /` ≥ 10G；**满足即可，不要为了凑数 prune 缓存** | 缓存本身就是磁盘占用，清了会反噬 |
+| 停用对象 | 停 6 个非核心 sidecar（cron/research/vision/browser×3）+ **闲置候选色**；**活跃色全程不动** | 释放约 1.4G；活跃色是服务主体，不可停 |
+| 内存闸门 | 停上述对象后 `MemAvailable` ≥ **4.0G**（实测成功值 ≈5.3G） | Turbopack 峰值 RSS ≈4.9G |
+| 看门狗阈值 | `MemAvailable < 128MB` 才 kill 构建 | **关键教训**：600MB/256MB 阈值会在 layer export 的写回尖峰处误杀已编译成功的构建（第 4 次就死在这里） |
+| swappiness | 保持 **0**（不要临时调 60） | 4G swap 兜底实测无效：换页过慢，公网仍 000（第 1 次整机饥饿） |
+| 缓存挂载 | 保留 Dockerfile 的 `RUN --mount=type=cache`（pnpm store / .next/cache） | 冷构建会让 pnpm install 从零下载，时间与内存双增 |
+| 执行方式 | 前台 SSH 会话（本工具用 `run_in_background` 保持连接亦可），禁止 `nohup/&` | §13.9 |
+| 恢复兜底 | `trap` 在成功/失败/中断时恢复 sidecar + 校验 orchestrator `/health` | §13.9.5 |
+
+**二、2026-11-07 五次尝试复盘（照抄教训，勿重复踩坑）**
+
+| # | 参数组合 | 结果 | 根因 |
+| --- | --- | --- | --- |
+| 1 | prune 缓存 + `swappiness=60` + 无看门狗 | **整机饥饿，公网 000，需控制台重启** | 冷构建 + swap 换页过慢，内核直接回收抖动（§13.10 同型） |
+| 2 | prune 缓存 + 看门狗 600MB | 544MB 处中止，公网保持 200 | 阈值过高，误杀 |
+| 3 | `next build --webpack`（改 package.json） | 立即失败 | Next 16.2.12 webpack 管线内部错误 `WebpackError is not a constructor`；已回退，**禁止再用 webpack 构建** |
+| 4 | 不 prune（但缓存已被清空）+ 看门狗 256MB | 编译成功 5m26s，**export 阶段被 kill** | 导出写回尖峰把可用内存压到 256MB 以下，看门狗误杀 |
+| 5 | **不 prune + 停 sidecar/候选 + 看门狗 128MB** | **完全成功**（`BUILD a65cf0d DONE`） | 正确组合 |
+
+**三、执行顺序（可直接照做）**
+
+```bash
+# 0) 先看磁盘；≥10G 才继续。不要 prune 缓存！
+df -h /
+# 1) 停 sidecar + 闲置候选色（活跃色绝不动）
+docker stop -t 5 docker-cron-1 docker-research-service-1 docker-vision-ocr-service-1 \
+  docker-browser-vnc-1 docker-browser-use-svc-1 docker-browser-orchestrator-1
+docker stop -t 5 hermesclaw-app-<候选色>
+# 2) 闸门：MemAvailable ≥ 4.0G
+awk '/MemAvailable/{printf "%.1fG\n", $2/1048576}' /proc/meminfo
+# 3) 看门狗（128MB，超 60 分钟自停）
+( end=$((SECONDS+3600)); while [ $SECONDS -lt $end ]; do
+    a=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
+    [ "$a" -lt 131072 ] && { pkill -9 -f "next build"; pkill -9 -f "docker build"; break; }
+    sleep 3; done ) &
+# 4) 构建（保留 cache mount；GIT_SHA=短SHA 用于 /api/version）
+docker build --progress=plain \
+  --build-arg GIT_SHA=<sha7> --build-arg NEXT_PUBLIC_GIT_SHA=<sha7> \
+  --build-arg NEXT_PUBLIC_APP_URL=https://os.acadai.cn \
+  --build-arg VNC_PASSWORD="$(grep -m1 '^VNC_PASSWORD=' /opt/hermesclaw/env/production.env | cut -d= -f2-)" \
+  -t ghcr.io/fenychin/hermesclaw-app:<sha7> -f docker/Dockerfile .
+# 5) 无论成败：恢复 sidecar（trap/手动），校验 orchestrator /health
+```
+
+**四、构建成功后立即做 ACR 留存（防本地镜像被清理）**
+
+```bash
+ACR=crpi-3e480b9v9irpdz87-vpc.cn-shanghai.personal.cr.aliyuncs.com   # 生产在 VPC 内，用 -vpc 地址最快
+echo "$ACR_PASSWORD" | docker login --username="$ACR_USERNAME" --password-stdin "$ACR"
+docker tag ghcr.io/fenychin/hermesclaw-app:<sha7> "$ACR/orrix-os/orrix-os1102:<sha7>"
+docker push "$ACR/orrix-os/orrix-os1102:<sha7>"
+# 校验（匿名 token + manifest 200 即可确认已落库）
+```
+
+**五、仍然禁止的做法**
+
+- **停活跃色做构建**（=全站停机，管理员 2026-11-07 明确否决）；
+- `next build --webpack`（Next 16.2.12 内部错误）；
+- 用第三方 GHCR 镜像代理；
+- 构建中途拉起 browser sidecar「抢修」（§13.9.5，会复演 OOM）。
+
+#### 13.12.5 验收与留痕（与 §13.7 衔接）
+
+1. 镜像到位后先做**镜像内冒烟**：`docker run --rm --entrypoint openclaw <img> --version` 不得为 `0.0.0`（防符号链接被 COPY 解引用）。
+2. 再跑 `scripts/deploy/deploy_<sha7>_<色>.sh` 部署候选色（活跃色全程不动）。
+3. 候选验收：`/api/health`=200、候选 `/api/version` 前缀=目标 SHA、公网无头=旧 SHA、公网 `X-Hermes-Preview: <色>`=新 SHA、端口只绑 loopback、网关门禁（候选 `START_OPENCLAW_GATEWAY=false`）。
+4. **promote 仍须 §13.7.2 逐 SHA 显式批准**；promote 脚本须把 `approvedBy` 与目标 SHA 写入 `/opt/hermesclaw/deployed.json`。
+5. 四件套脚本（`build/deploy/smoke/promote_<sha7>_<色>.sh`）按 §13.9.4 提交 `scripts/deploy/` 存档；本轮起 `build_<sha7>_<色>.sh` 允许是「拉取 + 镜像冒烟」记录，而非本地编译脚本。
 

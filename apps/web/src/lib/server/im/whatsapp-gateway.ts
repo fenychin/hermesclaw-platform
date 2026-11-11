@@ -19,7 +19,10 @@
  * 3. sessionKey 反解（src/routing/session-key.ts buildAgentPeerSessionKey）：
  *    - 群：agent:<agentId>:whatsapp[:<account>]:group:<jid @g.us>
  *    - DM：agent:<agentId>:whatsapp[:<account>]:direct:<peerId E.164>
- *    - main scope DM：agent:<agentId>:whatsapp:<peerId E.164>
+ *    - main scope DM：agent:<agentId>:main（OpenClaw 默认 session.dmScope=main
+ *      会把私聊折叠进主会话，键里没有渠道段）→ 靠转录信封 `[WhatsApp ...]`
+ *      识别，对端从信封提取；不解则默认配置下私聊入站全部丢弃
+ *    （反解与路由纯函数集中在 ./whatsapp-routing.ts）
  *
  * 回环防护（三层）：
  * - role 过滤：转录 role=assistant/system 不回灌（agent 自身回复）
@@ -44,102 +47,19 @@ import {
   findAccountForIngress,
 } from "./channel-accounts"
 import { runInboundPipeline } from "./inbound-pipeline"
+import { extractSessionRows } from "./whatsapp-session-rows"
+import {
+  isMainScopeSessionKey,
+  isWhatsappSessionKey,
+  resolveWhatsappInboundTarget,
+} from "./whatsapp-routing"
 import {
   isRecentOutboundMessageId,
   resetWhatsappOutboundEchoForTests,
 } from "./outbound"
 
-// ============================================================
-// sessionKey 反解
-// ============================================================
-
-export interface WhatsappSessionRef {
-  chatType: "direct" | "group"
-  /** DM：E.164 号码；群：JID（@g.us） */
-  peerId: string
-  /** per-account 作用域的账户段（openclaw 侧 WhatsApp 账户标识，非 Hermes 账号 ID） */
-  accountSegment: string | null
-}
-
-/**
- * 反解 WhatsApp 会话键为聊天类型与对端标识。
- * 兼容四种形态：per-channel/per-account × direct/group，以及 main scope DM。
- */
-export function parseWhatsappSessionKey(sessionKey: string): WhatsappSessionRef | null {
-  const segments = sessionKey.split(":")
-  if (segments.length < 4 || segments[0] !== "agent" || segments[2] !== "whatsapp") {
-    return null
-  }
-  const peerId = segments[segments.length - 1]
-  if (!peerId) return null
-  const kindSegment = segments[segments.length - 2]
-  if (kindSegment === "direct" || kindSegment === "group") {
-    const accountSegment =
-      segments.length >= 5 && segments[segments.length - 3] !== "whatsapp"
-        ? segments[segments.length - 3]
-        : null
-    return { chatType: kindSegment, peerId, accountSegment }
-  }
-  // main scope DM（agent:<agentId>:whatsapp:<peerId>）：
-  // 4 段时 kindSegment 必为 "whatsapp"（segments[2] 已校验），直接按 main scope 处理
-  if (segments.length === 4) {
-    return { chatType: "direct", peerId, accountSegment: null }
-  }
-  return null
-}
-
-/** 会话键是否属于 WhatsApp 渠道（agent:<agentId>:whatsapp[:...]） */
-export function isWhatsappSessionKey(sessionKey: string): boolean {
-  return /^agent:[^:]+:whatsapp(?::|$)/.test(sessionKey)
-}
-
-// ============================================================
-// 信封文本解析
-// ============================================================
-
-export interface WhatsappEnvelopeParseResult {
-  body: string
-  /** 信封内提取的发送者标识（JID / E.164）；群消息缺失时调用方应丢弃 */
-  senderHint: string | null
-  isSelfEcho: boolean
-}
-
-// 信封 header：[WhatsApp <from> <ts> ...]（envelope.ts formatAgentEnvelope）
-const ENVELOPE_HEADER_RE = /^\[\s*WhatsApp\s+[^\]]*\]\s*/i
-// 个人号自身发言标记（DM fromMe 回声）
-const SELF_ECHO_RE = /^\(\s*self\s*\)\s*:\s*/i
-// 发送者前缀形态一：JID（群真实发送者 msg.key.participant / DM directSender）
-const SENDER_JID_RE = /^([\w.+\-]+@[\w.\-]+):\s*/
-// 发送者前缀形态二：E.164（+8613...)
-const SENDER_E164_RE = /^(\+\d{3,20}):\s*/
-// 发送者前缀形态三：`pushname (jid):`（resolvedSender 带昵称标注）
-const SENDER_NAMED_JID_RE = /^(?:.{1,80}?)\s*\(([\w.+\-]+@[\w.\-]+)\)\s*:\s*/
-
-/**
- * 解析 WhatsApp 信封文本为 body 与发送者标识。
- *
- * 防误切约束：发送者前缀仅识别 JID / E.164 / pushname(jid) 三种形态，
- * 普通正文（如 "note: 明天开会"）不会被误剥 sender。
- */
-export function parseWhatsappEnvelopeText(raw: string): WhatsappEnvelopeParseResult {
-  const text = raw.trim()
-  if (SELF_ECHO_RE.test(text)) {
-    return { body: "", senderHint: null, isSelfEcho: true }
-  }
-  const rest = text.replace(ENVELOPE_HEADER_RE, "")
-  if (SELF_ECHO_RE.test(rest)) {
-    return { body: "", senderHint: null, isSelfEcho: true }
-  }
-  for (const re of [SENDER_JID_RE, SENDER_E164_RE, SENDER_NAMED_JID_RE]) {
-    const match = re.exec(rest)
-    const body = match ? rest.slice(match[0].length).trim() : ""
-    if (match && body) {
-      return { body, senderHint: match[1], isSelfEcho: false }
-    }
-  }
-  // 无发送者前缀 → 整段视为 body（DM main scope 场景），sender 由调用方按 chatType 决定
-  return { body: rest, senderHint: null, isSelfEcho: false }
-}
+// 会话键反解 / 信封解析 / 入站目标路由：见 ./whatsapp-routing（纯函数，可单测）
+// —— whatsapp 键与 main 主会话（默认 dmScope=main）两种语义都在那里处理
 
 // ============================================================
 // 转录投影提取与回环防护
@@ -175,13 +95,11 @@ async function handleSessionMessagePayload(payload: unknown): Promise<void> {
   if (!payload || typeof payload !== "object") return
   const record = payload as Record<string, unknown>
   const sessionKey = typeof record.sessionKey === "string" ? record.sessionKey : null
-  if (!sessionKey || !isWhatsappSessionKey(sessionKey)) return
+  if (!sessionKey) return
 
-  const ref = parseWhatsappSessionKey(sessionKey)
-  if (!ref) {
-    logger.info("[im/whatsapp-gateway] 无法反解 WhatsApp 会话键，忽略", { sessionKey })
-    return
-  }
+  // 快筛：whatsapp 会话键，或 main 主会话（默认 dmScope=main 的私聊落点）。
+  // 其他键直接忽略，避免订阅面上的无关会话进入解析。
+  if (!isWhatsappSessionKey(sessionKey) && !isMainScopeSessionKey(sessionKey)) return
 
   const { role, text } = extractRoleAndText(record.message)
   // 回环防护 ①：agent 自身回复（assistant/system）不回灌
@@ -193,30 +111,12 @@ async function handleSessionMessagePayload(payload: unknown): Promise<void> {
   // 回环防护 ②：出站 send RPC 登记的 messageId 命中即丢弃
   if (messageId && isRecentOutboundMessageId(messageId)) return
 
-  const parsed = parseWhatsappEnvelopeText(text)
-  // 回环防护 ③：(self) 信封 = 个人号自身发言的 DM 回声
-  if (parsed.isSelfEcho) return
-  if (!parsed.body) {
-    logger.warn("[im/whatsapp-gateway] 信封解析后正文为空，忽略", { sessionKey })
-    return
-  }
+  // 回环防护 ③（(self) 回声）/ main 会话非 WhatsApp 信封 / 群消息缺发送者：
+  // 统一由纯函数判定，返回 null 即丢弃
+  const target = resolveWhatsappInboundTarget(sessionKey, text)
+  if (!target) return
 
-  // 身份与回复目标：
-  // - 群：chatId=群 JID（sessionKey.peerId），senderId=信封内真实发送者（msg.key.participant）
-  // - DM：chatId=senderId=peerId（E.164）
-  let senderId: string
-  let chatId: string
-  if (ref.chatType === "group") {
-    if (!parsed.senderHint) {
-      logger.warn("[im/whatsapp-gateway] 群消息信封缺少发送者标识，丢弃", { sessionKey })
-      return
-    }
-    chatId = ref.peerId
-    senderId = parsed.senderHint
-  } else {
-    chatId = ref.peerId
-    senderId = ref.peerId
-  }
+  const { chatId, senderId, body } = target
 
   // 账号解析：多工作区启用时无法唯一定位，忽略并告警（与 webhook 入口语义一致）
   const resolution = await findAccountForIngress("whatsapp")
@@ -238,7 +138,7 @@ async function handleSessionMessagePayload(payload: unknown): Promise<void> {
     chatId,
     senderId,
     msgType: "text",
-    text: parsed.body,
+    text: body,
     traceId: null,
     accountId: resolution.account.id,
     replyCredentials: credentials,
@@ -278,14 +178,18 @@ async function resubscribeAllWhatsappSessions(): Promise<void> {
     const client = getGatewayWsClient()
     subscribedKeys.clear()
     try {
-      const result = await client.request<{ sessions?: unknown }>("sessions.list", {
+      const result = await client.request("sessions.list", {
         limit: 500,
       })
-      const rows = Array.isArray(result?.sessions) ? result.sessions : []
+      const rows = extractSessionRows(result)
       for (const row of rows) {
-        const key =
-          row && typeof row === "object" ? (row as Record<string, unknown>).key : null
-        if (typeof key === "string" && isWhatsappSessionKey(key)) {
+        const key = row.key
+        // main 主会话也订阅：默认 dmScope=main 时 WhatsApp 私聊落在
+        // agent:<id>:main（无渠道段），不订阅则私聊永远收不到
+        if (
+          typeof key === "string" &&
+          (isWhatsappSessionKey(key) || isMainScopeSessionKey(key))
+        ) {
           await subscribeSessionSafe(client, key)
         }
       }
@@ -310,7 +214,12 @@ async function handleSessionsChangedPayload(payload: unknown): Promise<void> {
     payload && typeof payload === "object"
       ? (payload as Record<string, unknown>).sessionKey
       : null
-  if (typeof sessionKey !== "string" || !isWhatsappSessionKey(sessionKey)) return
+  if (
+    typeof sessionKey !== "string" ||
+    (!isWhatsappSessionKey(sessionKey) && !isMainScopeSessionKey(sessionKey))
+  ) {
+    return
+  }
   if (subscribedKeys.has(sessionKey)) return
   const client = getGatewayWsClient()
   if (!client.isConnected()) return

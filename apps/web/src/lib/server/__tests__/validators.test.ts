@@ -87,3 +87,121 @@ describe("validateBody — 旧调用方兼容性", () => {
     expect(json.details?.[0]).toHaveProperty("code");
   });
 });
+// ==============================
+// 消息内容按角色差异化上限（2026-11-04 PPT 交付物落库修复）
+// ==============================
+import {
+  ConversationMessageSchema,
+  ConversationCreateSchema,
+  USER_MESSAGE_MAX_CHARS,
+  ASSISTANT_MESSAGE_MAX_CHARS,
+} from "../validators";
+
+describe("消息内容按角色差异化上限", () => {
+  const base = { trace: null, taskId: null, workflowRunId: null, traceId: null, senderAgentId: null };
+
+  it("assistant 消息可落库 100K-400K（拼接模板后的完整 PPT 交付物）", () => {
+    const len = 120000; // 旧统一上限会拒掉的尺寸（瑞士风 deck 实际 105-120K 字符）
+    const result = validateBody(
+      { role: "assistant", content: "x".repeat(len), ...base },
+      ConversationMessageSchema,
+    );
+    expect(result).not.toBeInstanceOf(Response);
+  });
+
+  it("assistant 消息超过 400K 仍拒绝", async () => {
+    const result = validateBody(
+      { role: "assistant", content: "x".repeat(ASSISTANT_MESSAGE_MAX_CHARS + 1), ...base },
+      ConversationMessageSchema,
+    );
+    expect(result).toBeInstanceOf(Response);
+    const res = result as Response;
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { reason: string };
+    expect(json.reason).toContain("400000");
+  });
+
+  it("user 消息维持 100K 输入护栏（不受 assistant 放宽影响）", async () => {
+    const result = validateBody(
+      { role: "user", content: "x".repeat(USER_MESSAGE_MAX_CHARS + 1), ...base },
+      ConversationMessageSchema,
+    );
+    expect(result).toBeInstanceOf(Response);
+    const res = result as Response;
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { reason: string };
+    expect(json.reason).toContain("100000");
+  });
+
+  it("批量导入路径同样按角色校验（user 100K / assistant 400K）", () => {
+    const ok = validateBody(
+      {
+        title: "t",
+        messages: [
+          { role: "user", content: "q" },
+          { role: "assistant", content: "x".repeat(150000) },
+        ],
+      },
+      ConversationCreateSchema,
+    );
+    expect(ok).not.toBeInstanceOf(Response);
+
+    const bad = validateBody(
+      {
+        title: "t",
+        messages: [
+          { role: "user", content: "q" },
+          { role: "assistant", content: "x".repeat(ASSISTANT_MESSAGE_MAX_CHARS + 1) },
+        ],
+      },
+      ConversationCreateSchema,
+    );
+    expect(bad).toBeInstanceOf(Response);
+  });
+});
+
+// ── /api/chat 输入历史按角色差异化上限（2026-11-05：PPT 交付物作为历史回传）──
+import { ChatMessageSchema as ChatMsgSchema } from "../validators";
+
+describe("ChatMessageSchema 历史消息角色化上限", () => {
+  it("assistant 历史 120K（完整 PPT 交付物）放行", () => {
+    const result = validateBody(
+      {
+        messages: [
+          { role: "user", content: "生成 PPT" },
+          { role: "assistant", content: "<!DOCTYPE html>" + "x".repeat(120000) },
+          { role: "user", content: "下一句" },
+        ],
+      },
+      ChatMsgSchema,
+    );
+    expect(result).not.toBeInstanceOf(Response);
+  });
+
+  it("user 历史超 100K 仍拒绝（输入护栏不变）", () => {
+    const result = validateBody(
+      {
+        messages: [
+          { role: "user", content: "y".repeat(USER_MESSAGE_MAX_CHARS + 1) },
+          { role: "assistant", content: "ok" },
+          { role: "user", content: "下一句" },
+        ],
+      },
+      ChatMsgSchema,
+    );
+    expect(result).toBeInstanceOf(Response);
+  });
+
+  it("assistant 历史超 400K 拒绝", () => {
+    const result = validateBody(
+      {
+        messages: [
+          { role: "assistant", content: "z".repeat(ASSISTANT_MESSAGE_MAX_CHARS + 1) },
+          { role: "user", content: "下一句" },
+        ],
+      },
+      ChatMsgSchema,
+    );
+    expect(result).toBeInstanceOf(Response);
+  });
+});

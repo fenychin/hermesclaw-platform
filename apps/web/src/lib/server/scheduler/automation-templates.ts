@@ -106,16 +106,22 @@ export interface AutomationTemplate {
 }
 
 /**
- * 18 张标准自动化任务模板（新闻 4 + 生产率 4 + 研究 3 + 生活方式 3 + 开发 4）
+ * 14 张标准自动化任务模板（新闻 4 + 生产率 4 + 研究 3 + 生活方式 3）
  *
- * v3.00.18.04-beta 优化重点:
+ * v3.00.25 变更：移除开发类 4 张模板（安全漏洞扫描 / 扫描提交发现 Bug /
+ * 补充测试覆盖 / 每日变更摘要）—— 自动化定位为「新准快」的网页检索型任务，
+ * Git/依赖扫描类开发向任务依赖仓库上下文，不适合定时网页检索执行链。
+ * category 类型保留 "development" 以兼容存量数据；已用被移除模板创建的
+ * 存量任务由 user-cron-runner 降级为自定义指令真实执行路径。
+ *
+ * 历史优化重点:
  *   1. 每张模板的 inputTemplate 补充更具体的 topic/keywords 字段
  *   2. 品牌舆情等需要用户配置品牌的模板,显式声明 brandKeywordsPlaceholder
  *   3. 所有模板默认通知通道为 ["email"],用户可在表单中扩展
  *   4. 每张模板都有 executionHint 告知具体执行动作,提升用户信任度
  *
- * 分组顺序（与页面 CATEGORY_ORDER 保持一致，开发类移到最后）：
- *   news → productivity → research → lifestyle → development
+ * 分组顺序（与页面分组保持一致）：
+ *   news → productivity → research → lifestyle
  */
 export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
   {
@@ -500,115 +506,6 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     notifyChannelsDefault: ["email"],
     executionHint:
       "每晚 19:00 自动调用深度研究服务,生成包含词汇/语法/翻译的每日简短语言课程,通过邮件推送。",
-    requiredUserInputs: [],
-  },
-  {
-    id: "tpl-security-scan",
-    title: "安全漏洞扫描",
-    description: "定期扫描依赖库与代码仓库的安全漏洞，生成修复建议",
-    icon: "ShieldCheck",
-    defaultCron: "0 2 * * *",
-    defaultCronLabel: "每天 02:00",
-    riskLevel: "high",
-    requiredAutomationLevel: "L3",
-    capabilityKey: "security-scan",
-    targetWorkflowTemplateId: "auto-schedule-default",
-    inputTemplate: {
-      action: "security_scan",
-      scan_scope: "dependencies",
-      output_format: "vulnerability_report",
-    },
-    enabled: true,
-    // v3.00.20.02-beta: 分组与口语化指令
-    category: "development",
-    instructionPrompt:
-      "扫一遍当前项目依赖库和代码仓库的安全漏洞，看看最新 CVE 公告里有没有影响我们的。给一份报告，标出来哪些是高危的、需要立刻修。",
-    brandKeywordsPlaceholder: null, // 安全扫描针对项目依赖,无需品牌
-    notifyChannelsDefault: ["email"],
-    executionHint:
-      "每日 02:00 自动调用深度研究服务,检索最新 CVE 漏洞公告与修复方案,针对项目依赖库生成安全扫描报告,通过邮件推送(高危漏洞建议立即处理)。",
-    requiredUserInputs: [],
-  },
-  {
-    id: "tpl-bug-scan",
-    title: "扫描提交发现 Bug",
-    description: "定期扫描最近提交记录，使用 LLM 识别潜在 Bug 与回归风险",
-    icon: "Bug",
-    defaultCron: "0 6 * * *",
-    defaultCronLabel: "每天 06:00",
-    riskLevel: "low",
-    requiredAutomationLevel: "L2",
-    capabilityKey: "bug-scan",
-    targetWorkflowTemplateId: "auto-schedule-default",
-    inputTemplate: {
-      action: "scan_commits",
-      lookback_hours: 24,
-      use_llm: true,
-      output_format: "bug_report",
-    },
-    enabled: true,
-    // v3.00.20.02-beta: 分组与口语化指令
-    category: "development",
-    instructionPrompt:
-      "看一遍过去 24 小时的提交记录，帮我识别一下哪里有潜在 Bug 或者回归风险。给一份扫描报告，列出具体提交和风险等级。",
-    brandKeywordsPlaceholder: null, // 针对 Git 提交,无需品牌
-    notifyChannelsDefault: ["email"],
-    executionHint:
-      "每日 06:00 自动调用深度研究服务,检索过去 24 小时项目提交记录相关讨论,使用 LLM 识别潜在 Bug 与回归风险,生成 Bug 扫描报告,通过邮件推送。",
-    requiredUserInputs: [],
-  },
-  {
-    id: "tpl-test-coverage",
-    title: "补充测试覆盖",
-    description: "分析测试覆盖率缺口，生成测试用例草案等待人工审批",
-    icon: "FileCheck",
-    defaultCron: "0 0 * * 0",
-    defaultCronLabel: "每周日 00:00",
-    riskLevel: "low",
-    requiredAutomationLevel: "L2",
-    capabilityKey: "test-coverage",
-    targetWorkflowTemplateId: "auto-schedule-default",
-    inputTemplate: {
-      action: "analyze_coverage",
-      generate_drafts: true,
-      require_approval: true,
-    },
-    enabled: true,
-    // v3.00.20.02-beta: 分组与口语化指令
-    category: "development",
-    instructionPrompt:
-      "分析一下项目当前的测试覆盖率，找出缺口，帮我生成一些测试用例草案。草案先不合并，等我审批。",
-    brandKeywordsPlaceholder: null, // 针对项目测试,无需品牌
-    notifyChannelsDefault: ["email"],
-    executionHint:
-      "每周日 00:00 自动调用深度研究服务,检索项目测试覆盖率最佳实践与缺口分析,生成测试用例草案(等待人工审批后合并),通过邮件推送。",
-    requiredUserInputs: [],
-  },
-  {
-    id: "tpl-changelog-daily",
-    title: "每日变更摘要",
-    description: "汇总当日 Git 提交与 PR 合并情况，生成团队变更日报",
-    icon: "GitCommitHorizontal",
-    defaultCron: "0 20 * * *",
-    defaultCronLabel: "每天 20:00",
-    riskLevel: "low",
-    requiredAutomationLevel: "L2",
-    capabilityKey: "changelog-daily",
-    targetWorkflowTemplateId: "auto-schedule-default",
-    inputTemplate: {
-      action: "generate_changelog",
-      period: "daily",
-      output_format: "team_digest",
-    },
-    enabled: true,
-    // v3.00.20.02-beta: 分组与口语化指令
-    category: "development",
-    instructionPrompt:
-      "帮我汇总一下今天项目里的 Git 提交和 PR 合并情况，按功能/修复/重构分类整理，给团队一份变更日报。",
-    brandKeywordsPlaceholder: null, // 针对 Git 变更,无需品牌
-    notifyChannelsDefault: ["email"],
-    executionHint:
-      "每日 20:00 自动调用深度研究服务,检索当日项目 Git 提交与 PR 合并情况,生成团队变更日报(含功能/修复/重构分类),通过邮件推送。",
     requiredUserInputs: [],
   },
 ];

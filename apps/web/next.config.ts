@@ -11,6 +11,12 @@ const withBundleAnalyzer = bundleAnalyzer({
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
+  // 2026-10-17 修复：允许 127.0.0.1 等本机回环变体的 dev Origin。
+  //   Next 16 对 HMR WebSocket 做 Origin 校验，非白名单 Origin（如 127.0.0.1 访问
+  //   localhost 启动的 dev server）握手被拒 → HMR 连接失败 → dev 水合被拖死，
+  //   页面可渲染但全部交互失效（「新建连接器」模板选不动的根因之一）。
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
+
   // P1-7 修复：关闭 ignoreBuildErrors，恢复构建时类型检查
   // —— 类型错误可能掩盖运行时漏洞，生产构建必须拦截类型不安全的代码
   //
@@ -22,6 +28,13 @@ const nextConfig: NextConfig = {
   //   TaskEnvelope / AutomationLevel 等 40+ 类型未从 @hermesclaw/event-contracts
   //   导出），完成后改为 `ignoreBuildErrors: false`（全环境严格）
   typescript: { ignoreBuildErrors: process.env.NODE_ENV !== "production" },
+  // 配置医生（PR-3）：构建期版本信号。
+  // 与运行期 DEPLOYMENT_PROFILE 组成双信号门禁（见 docs/design/config-doctor-plan-v2.md §1.2）：
+  // BUILD_EDITION 在打包时内联，运行时改环境变量无效；单点泄露不足以打开修复通道。
+  // 默认 cloud = 关闭修复（fail-closed）。
+  env: {
+    BUILD_EDITION: process.env.BUILD_EDITION ?? "cloud",
+  },
   // ★ Next.js 15.3+ 默认启用 Instrumentation Hook，无需 experimental.instrumentationHook
 
   // ★ 按 CLAUDE.md §11.3(L1) — 对 barrel-export 库做模块级 tree-shaking

@@ -101,13 +101,37 @@ export const POST = withRBAC(async (req: Request, ctx) => {
     } else {
       const requiredEnvVars = config.requiredEnvVars ?? [];
       if (requiredEnvVars.length > 0) {
-        // 行业包语义：requiredEnvVars → process.env
-        const missing = requiredEnvVars.filter((k) => !process.env[k]);
-        if (missing.length > 0) {
-          checks.push({ label: "凭证有效性", key: "credential", status: "fail", detail: `缺少环境变量：${missing.join(", ")}` });
+        // 2026-11-10：凭据真相源统一 —— 连接器页「保存并连接」写入的是
+        // ConnectorSetup（加密），而旧实现只看 process.env，导致用户在页面填完
+        // 凭据后点「验证连接」仍报「缺少环境变量」。现两者都算已配置。
+        const setup = await prisma.connectorSetup.findUnique({
+          where: { workspaceId_connectorId: { workspaceId, connectorId: connector.id } },
+          select: { status: true, encryptedCredentials: true },
+        });
+        const configuredKeys = new Set<string>(
+          (() => {
+            try {
+              return Object.keys(JSON.parse(setup?.encryptedCredentials ?? "{}")) as string[];
+            } catch {
+              return [];
+            }
+          })(),
+        );
+        if (setup?.status === "pending_approval") {
+          checks.push({ label: "凭证有效性", key: "credential", status: "skip", detail: "凭据已加密提交，等待审批" });
+        } else if (setup?.status === "failed") {
+          checks.push({ label: "凭证有效性", key: "credential", status: "fail", detail: "上次配置执行失败，请重新配置凭据" });
           overallSuccess = false;
         } else {
-          checks.push({ label: "凭证有效性", key: "credential", status: "pass", detail: `${requiredEnvVars.length} 项凭证已配置` });
+          const missing = requiredEnvVars.filter(
+            (k) => !process.env[k]?.trim() && !configuredKeys.has(k),
+          );
+          if (missing.length > 0) {
+            checks.push({ label: "凭证有效性", key: "credential", status: "fail", detail: `尚未配置凭据：${missing.join(", ")}` });
+            overallSuccess = false;
+          } else {
+            checks.push({ label: "凭证有效性", key: "credential", status: "pass", detail: `${requiredEnvVars.length} 项凭据已配置（环境变量或加密存储）` });
+          }
         }
       } else {
         // 模板连接器：按结构化 formEnvVars 的 required 项校验 ConnectorSetup

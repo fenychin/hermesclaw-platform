@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import WaitlistApplicationsClient from "./page-client"
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
  * /invite-campaigns/applications
@@ -15,7 +16,7 @@ import WaitlistApplicationsClient from "./page-client"
  *         移除 session.user.role（来自 User.role 的旧冗余检查）。
  */
 export default async function WaitlistApplicationsPage() {
-  const session = await auth()
+  const session = await safeAuth()
   if (!session?.user?.id) {
     redirect("/login?callbackUrl=/invite-campaigns/applications")
   }

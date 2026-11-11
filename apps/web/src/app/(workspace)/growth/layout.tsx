@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import type { ReactNode } from "react";
 import { Wrench } from "lucide-react";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
  * 营销工作室主板块路由守卫
@@ -9,7 +10,7 @@ import { Wrench } from "lucide-react";
  * —— 侧边栏已对非管理员隐藏入口，此处为服务端兜底（拦截直接 URL / 历史链接访问）。
  */
 export default async function GrowthLayout({ children }: { children: ReactNode }) {
-  const session = await auth();
+  const session = await safeAuth();
   const isGlobalAdmin = session?.user?.role === "admin";
 
   if (!isGlobalAdmin) {

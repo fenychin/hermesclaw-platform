@@ -4,9 +4,12 @@ import { z } from "zod"
 import { validateBody } from "@/lib/server/validators"
 import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
 import { patchProject, deleteProject, ProjectMutationError } from "@/lib/server/project-mutations"
+import { assertProjectAccess } from "@/lib/server/project-access"
 import { logger } from "@/lib/logger"
 
-const ProjectPatchSchema = z.object({ name: z.string().optional(), type: z.string().optional(), status: z.string().optional(), owner: z.string().optional(), relatedClient: z.string().nullable().optional(), country: z.string().nullable().optional(), productLine: z.string().nullable().optional(), activeAgents: z.array(z.string()).optional(), riskPoints: z.array(z.string()).optional(), nextActions: z.array(z.string()).optional(), tags: z.array(z.string()).optional() })
+// P0-2（2026-10-29 审查修复）：status 收紧为枚举校验（此前自由 string，脏值可直接入库）；
+// P1-5/P2-11：补 description / industryId 字段，与 ProjectCreateSchema 对齐
+const ProjectPatchSchema = z.object({ name: z.string().optional(), type: z.string().optional(), status: z.enum(["active", "completed", "on-hold", "failed"]).optional(), owner: z.string().optional(), relatedClient: z.string().nullable().optional(), country: z.string().nullable().optional(), industryId: z.string().max(64).nullable().optional(), description: z.string().max(2000).nullable().optional(), productLine: z.string().nullable().optional(), activeAgents: z.array(z.string()).optional(), riskPoints: z.array(z.string()).optional(), nextActions: z.array(z.string()).optional(), tags: z.array(z.string()).optional() })
 
 function handleErr(e: unknown) { if (e instanceof ProjectMutationError) return errorResponse(e.message, e.httpStatus); if (e instanceof ForbiddenError) return errorResponse(e.message, 403); return errorResponse("服务器内部错误") }
 
@@ -57,9 +60,9 @@ function extractRiskMeta(run: WorkflowRunBrief): { automationLevel: string | nul
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await buildWorkspaceContext(request); const { id } = await params
-    // R-03: 排除软删除项目
-    const project = await prisma.project.findFirst({ where: { id, workspaceId: ctx.workspaceId, deletedAt: null } })
-    if (!project) return errorResponse("项目不存在", 404)
+    // 2026-10-15 项目多用户协作：项目成员门禁（非成员 404 防枚举，管理员豁免）
+    const project = await assertProjectAccess(ctx, id, "VIEWER")
+    if (project instanceof Response) return project
 
     // 并行获取：中期记忆 + 关联工作流运行
     const [memories, workflowRuns] = await Promise.all([
@@ -133,6 +136,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   try {
     const ctx = await buildWorkspaceContext(request); requireWritable(ctx.role); const { id } = await params
     const parsed = validateBody(await request.json(), ProjectPatchSchema); if (parsed instanceof Response) return parsed
+    // 2026-10-15：项目元数据变更 = 群主权限（workspace 管理员豁免由门禁内部处理）
+    const access = await assertProjectAccess(ctx, id, "OWNER")
+    if (access instanceof Response) return access
     return successResponse({ project: serializeProject(await patchProject(id, ctx.workspaceId, parsed)) })
   } catch (e) { return handleErr(e) }
 }
@@ -140,6 +146,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await buildWorkspaceContext(request); requireWritable(ctx.role); const { id } = await params
+    // 2026-10-15：删除项目 = 群主权限（workspace 管理员豁免由门禁内部处理）
+    const access = await assertProjectAccess(ctx, id, "OWNER")
+    if (access instanceof Response) return access
     return successResponse(await deleteProject(id, ctx.workspaceId))
   } catch (e) { return handleErr(e) }
 }

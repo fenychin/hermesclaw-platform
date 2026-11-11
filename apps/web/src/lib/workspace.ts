@@ -338,6 +338,11 @@ export async function buildWorkspaceContext(
     // 此前 header 值被直接透传（如历史遗留的字面量 "__dev_bypass__"），
     // conversation.create 等写操作会因外键违反抛 500；现校验不存在则回退
     // DB 首个 workspace（与无 header 行为对齐），仍保持 OWNER 语义。
+    //
+    // 2026-11-03 PPT 插件挂载修复：回退优先取 DEV_BYPASS_WORKSPACE_ID（与
+    // workspace/layout.tsx 注入逻辑对齐）。诊断/压测工作空间创建早于业务工作空间时，
+    // 盲取「首个 workspace」会把 bypass 流量路由到空工作空间（0 技能 0 插件），
+    // 插件挂载/技能列表等全链路空态。
     let devWorkspaceId: string | undefined;
     if (headerWorkspaceId) {
       const headerWs = await prisma.workspace.findUnique({
@@ -345,6 +350,16 @@ export async function buildWorkspaceContext(
         select: { id: true },
       });
       devWorkspaceId = headerWs?.id;
+    }
+    if (!devWorkspaceId) {
+      const bypassTarget = process.env.DEV_BYPASS_WORKSPACE_ID?.trim();
+      if (bypassTarget) {
+        const target = await prisma.workspace.findFirst({
+          where: { id: bypassTarget },
+          select: { id: true },
+        });
+        devWorkspaceId = target?.id;
+      }
     }
     if (!devWorkspaceId) {
       const firstWs = await prisma.workspace.findFirst({

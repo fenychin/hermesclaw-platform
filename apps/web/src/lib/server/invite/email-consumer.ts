@@ -503,7 +503,7 @@ function buildInviteEmailHtml(vars: {
   </p>
 
   <ul style="color: #555; font-size: 14px; line-height: 1.8;">
-    <li>体验 AI 智能询盘分诊与客户画像分析</li>
+    <li>体验 AI 智能需求分诊与客户画像分析</li>
     <li>查看 AI 决策路径与执行证据</li>
     <li>在受控场景内进行有限操作</li>
   </ul>

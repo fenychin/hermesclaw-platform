@@ -55,6 +55,10 @@ export const AI_NEVER_APPROVABLE_REASONS: ReadonlySet<ApprovalTriggerReason> = n
   ApprovalTriggerReason.RISK_LEVEL_CRITICAL,
   // 不可逆动作（预留）
   ApprovalTriggerReason.IRREVERSIBLE_ACTION,
+  // 配置医生修复（2026-11-11 §6.5.1）：单点审批已把跨人防线换成风险确认，
+  // 若再允许 AI 自动审批，等于「AI 提案 + AI 批准 + AI 执行」三重闭环，
+  // 治理上不可接受。必须由真人确认风险（acknowledgedRisks）后放行。
+  ApprovalTriggerReason.CONFIG_DOCTOR_REPAIR,
 ]);
 
 /**

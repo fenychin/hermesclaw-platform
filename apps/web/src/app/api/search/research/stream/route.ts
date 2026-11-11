@@ -31,7 +31,9 @@ export const dynamic = "force-dynamic"
 
 // 路由最大执行时长（秒）。平台层兜底上限：即使被平台强制切断，EventSource 也会
 // 携带 Last-Event-ID 自动重连并从 Python 运行注册表续传，不再是致命中断。
-export const maxDuration = 330;
+// 2026-11-04：与研究全局预算（RESEARCH_TIMEOUT_SECONDS=900）对齐——330 时平台
+// 托管部署下每 5.5 分钟必然重连一次（续传可自愈但徒增抖动），直接对齐消除无效循环。
+export const maxDuration = 900;
 
 // ─── 防御性参数校验（GET query 参数） ──────────────────────────────
 
@@ -49,7 +51,42 @@ const StreamQuerySchema = z.object({
   model: z.string().max(120).optional(),
   /** 2026-09-01 断线续传：前端为每次研究会话生成的运行键（重连复用同一键 → 续传不重跑） */
   run_key: z.string().max(64).optional(),
+  /**
+   * 2026-11-03 挂载技能透传：用户在 + 菜单勾选的插件/技能 ID（逗号分隔）。
+   * 代理在本服务端解析 SKILL.md 摘要 → custom_prompt 注入 Python aggregator，
+   * 让深度研究报告遵循用户挂载技能的结构/视角/风格（此前深研路径完全丢弃挂载技能）。
+   */
+  skill_ids: z.string().max(2000).optional(),
 })
+
+/** custom_prompt 总长上限：技能指引只是风格约束，报告正文仍由研究资料驱动 */
+const CUSTOM_PROMPT_MAX_CHARS = 2400
+const SKILL_MD_PER_SKILL_CAP = 1200
+
+/** 把挂载技能解析为 aggregator 风格指引文本（workspace 隔离 + active 校验，失败返回 null 不阻断） */
+async function resolveSkillPrompt(skillIds: string[], workspaceId: string): Promise<string | null> {
+  if (skillIds.length === 0) return null
+  try {
+    const { prisma } = await import("@/lib/prisma")
+    const skills = await prisma.skill.findMany({
+      where: { workspaceId, id: { in: skillIds }, status: "active" },
+      select: { name: true, skillMdContent: true, description: true },
+    })
+    if (skills.length === 0) return null
+    const parts = skills.map((s) => {
+      const body = (s.skillMdContent?.trim() || s.description || "").slice(0, SKILL_MD_PER_SKILL_CAP)
+      return `### ${s.name}\n${body}`
+    })
+    const joined = parts.join("\n\n")
+    return joined.length > CUSTOM_PROMPT_MAX_CHARS ? joined.slice(0, CUSTOM_PROMPT_MAX_CHARS) : joined
+  } catch (err) {
+    logger.warn("[research/stream] 挂载技能解析失败（忽略技能指引继续研究）", {
+      workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return null
+  }
+}
 
 // 空闲超时：上游连续无字节的容忍上限。必须大于 Python 心跳间隔（20s），
 // 否则正常心跳间隙会被误杀。
@@ -84,7 +121,7 @@ function getNoProxyDispatcher(): Dispatcher | undefined {
 }
 
 export const GET = withRBAC<{ params: Promise<Record<string, string>> }>(
-  async (request: Request, _ctx: WorkspaceContext) => {
+  async (request: Request, ctx: WorkspaceContext) => {
     const url = new URL(request.url)
     const queryParsed = StreamQuerySchema.safeParse(Object.fromEntries(url.searchParams))
     if (!queryParsed.success) {
@@ -94,7 +131,13 @@ export const GET = withRBAC<{ params: Promise<Record<string, string>> }>(
       return errorResponse(`查询参数校验失败: ${detail}`, 400)
     }
 
-    const { topic, answers, plan_id, industry_id, language, model, run_key } = queryParsed.data
+    const { topic, answers, plan_id, industry_id, language, model, run_key, skill_ids } = queryParsed.data
+
+    // 挂载技能 → aggregator 风格指引（服务端解析，前端只传 ID；失败静默忽略不阻断研究）
+    const customPrompt = await resolveSkillPrompt(
+      (skill_ids ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+      ctx.workspaceId,
+    )
 
     // 构造上游 URL（research_service_url/research/stream?topic=...）
     const upstreamUrl = new URL(`${env.researchServiceUrl}/research/stream`)
@@ -105,6 +148,7 @@ export const GET = withRBAC<{ params: Promise<Record<string, string>> }>(
     if (language) upstreamUrl.searchParams.set("language", language)
     if (model) upstreamUrl.searchParams.set("model", model)
     if (run_key) upstreamUrl.searchParams.set("run_key", run_key)
+    if (customPrompt) upstreamUrl.searchParams.set("custom_prompt", customPrompt)
 
     // Last-Event-ID：浏览器 EventSource 断线自动重连时携带最后收到的事件 id，
     // 必须透传到 Python service 才能命中运行注册表续传（不透传 = 每次重连都重跑）。

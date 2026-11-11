@@ -17,6 +17,7 @@ import {
   isExternalInstalled,
   getExternalPlugin,
 } from "@/lib/server/external-plugin-adapter";
+import { installDevPlugin, getDevPluginDetail } from "@/lib/server/dev-marketplace";
 
 export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   const actor = await actorFromSession();
@@ -25,6 +26,37 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     const body = await request.json();
     id = String(body?.id || "");
     if (!id) return ApiResponse.error("缺少插件 id", 400);
+    // dev: 前缀 → 本地 dev 市场安装/更新（详情页「安装」按钮同链路）
+    if (id.startsWith("dev:")) {
+      const devId = id.slice(4);
+      const detail = await getDevPluginDetail(ctx.workspaceId, devId);
+      if (!detail) return ApiResponse.error(`dev 插件不存在: ${id}`, 404);
+      const gate = await checkAutomationGate({
+        automationLevel: "L2",
+        riskLevel: "medium",
+        confirmed: body?.confirm === true,
+        actionName: `${detail.upgradable ? "更新" : "安装"} dev 插件: ${detail.manifest.name}`,
+      });
+      if (!gate.ok) return gate.response;
+      const auditEntry = await createAuditEntry({
+        actor,
+        action: "plugin.dev.install",
+        targetType: "skill",
+        targetId: devId,
+        detail: `${detail.upgradable ? "更新" : "安装"} dev 市场插件: ${detail.manifest.name} (v${detail.manifest.version})`,
+        riskLevel: "medium",
+        workspaceId: ctx.workspaceId,
+        automationLevel: "L2",
+        triggeredBy: "user",
+      });
+      const devResult = await installDevPlugin(devId, ctx.workspaceId);
+      await updateAuditEntry({
+        auditId: auditEntry.auditId,
+        status: "success",
+        detail: `dev 插件${devResult.updated ? "更新" : "安装"}成功: ${detail.manifest.name} v${devResult.version}`,
+      });
+      return ApiResponse.ok({ skillId: devResult.skillId, version: devResult.version, updated: devResult.updated, reinstalled: devResult.updated });
+    }
     const plugin = await getExternalPlugin(id);
     if (!plugin) return ApiResponse.error(`外部插件不存在: ${id}`, 404);
 

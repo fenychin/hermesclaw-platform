@@ -23,6 +23,8 @@ import { checkConnectorActivationGate } from "@/lib/server/connector-automation"
 import { REAL_CONNECTORS, buildConnectorConfigFromDef } from "@/lib/server/connectors/real-connectors";
 // 凭据表单元数据解析（行业包 requiredEnvVars → 结构化 envVars）
 import { resolveFormEnvVars } from "@/lib/server/connector-form-metadata";
+// 行业包连接器元数据自愈（生产旧行仍要求 3 个 WhatsApp 字段的根因修复）
+import { refreshPackConnectorMetadata } from "@/lib/server/pack-connector-metadata";
 import type { WorkspaceContext } from "@/lib/workspace";
 // R-04 修复（2026-07-19）：首次 seeding 后调用 registerAllConnectors
 //   将 13 个 connector（6 builtin + 7 OAuth/API Key）注册到 CapabilityRegistry
@@ -53,6 +55,22 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
 }
 
 /**
+ * 2026-10-30 清理批次：已下线模板 ID（模板行回收范围）
+ *   - conn-real-code-executor：执行器模块已删除（无执行路由 + spawnSync 最高风险面）
+ *   - conn-real-stripe：无业务调用链 + L4 真实扣款风险
+ * 仅回收「从未配置凭据且无执行回执」的残留行，用户真实使用过的连接器不受影响。
+ */
+const PRUNED_TEMPLATE_IDS = ["conn-real-code-executor", "conn-real-stripe"] as const;
+
+/**
+ * 元数据刷新节流（2026-10-30 性能优化）：非首启时每次 GET 都会执行 15 组
+ * findFirst+update（约 30 条 SQL）。模块级 TTL 缓存让同一 workspace 5 分钟内
+ * 只刷新一次，页面加载更快（稳定简单快速连通目标）；首启 seed 不受节流影响。
+ */
+const SEED_REFRESH_TTL_MS = 5 * 60 * 1000;
+const seedRefreshCache = new Map<string, number>();
+
+/**
  * 首启 fallback：DB 无 connector 时按 real-connectors 元数据幂等建档。
  * —— 上线后运行 `pnpm exec prisma db seed` 也会触发同样的写入。
  * —— config JSON 构造统一走 buildConnectorConfigFromDef（real-connectors.ts 单一真相源）。
@@ -65,14 +83,20 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
 async function ensureRealConnectorsSeeded(workspaceId: string) {
   const count = await prisma.connector.count({ where: { workspaceId } });
   const isFirstSeed = count === 0;
-
   // 元数据刷新策略：
   // - 空库 → 全量 create（首启 seed；每行独立 UUID，与其它 workspace 互不冲突）
   // - 非空库 → 只 update 本 workspace 已存在的模板行（id 或 config.templateId 匹配），
   //   不 create 新行 —— 保证用户删除过的连接器不会被"复活"。
   //   （新增模板（如 Zoho）通过「新建 → 从模板创建」手动补建，尊重删除决策。）
+  //   2026-10-30：非首启刷新受 5 分钟 TTL 节流（见 SEED_REFRESH_TTL_MS）。
   // 修复：老库在 config JSON 字段引入前 seed 的行没有 applyUrl/envVars，
   // 导致前端「去官网授权」按钮与凭据表单完全不渲染（表现为按钮无响应/假链接）。
+  const refreshFresh =
+    !isFirstSeed && Date.now() - (seedRefreshCache.get(workspaceId) ?? 0) < SEED_REFRESH_TTL_MS;
+  if (refreshFresh) {
+    await pruneDeprecatedTemplateRows(workspaceId);
+    return;
+  }
   for (const c of REAL_CONNECTORS) {
     const cfg = buildConnectorConfigFromDef(c);
     if (isFirstSeed) {
@@ -121,10 +145,11 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
       });
     }
   }
+  seedRefreshCache.set(workspaceId, Date.now());
 
   // 仅首次 seed（DB 从空到有）时注册 CapabilityRegistry，避免每次 GET 重复注册
   if (isFirstSeed) {
-    // R-04 修复（2026-07-19）：首次 seeding 后注册 13 个 connector 到 CapabilityRegistry
+    // R-04 修复（2026-07-19）：首次 seeding 后注册 connector 到 CapabilityRegistry
     //   - 幂等：已注册的会跳过
     //   - 注册失败不影响主流程（仅日志告警），用户可手动触发 registerAllConnectors
     try {
@@ -140,6 +165,53 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
   }
 }
 
+/**
+ * 回收已下线模板的残留行（2026-10-30 清理批次）。
+ * 护栏：仅删除「无 ConnectorSetup 凭据且无 ActionReceipt 回执」的行 —— 用户配置过
+ * 或执行过的连接器一律保留（尊重使用痕迹）；删除动作写审计可追溯。
+ * 单行失败（如存在外键租约引用）仅日志告警，不阻断主流程。
+ */
+async function pruneDeprecatedTemplateRows(workspaceId: string) {
+  for (const templateId of PRUNED_TEMPLATE_IDS) {
+    try {
+      const row = await prisma.connector.findFirst({
+        where: {
+          workspaceId,
+          OR: [
+            { id: templateId },
+            { config: { path: ["templateId"], equals: templateId } },
+          ],
+        },
+        select: { id: true, name: true },
+      });
+      if (!row) continue;
+      const [setup, receiptCount] = await Promise.all([
+        prisma.connectorSetup.findUnique({
+          where: {
+            workspaceId_connectorId: { workspaceId, connectorId: row.id },
+          },
+          select: { connectorId: true },
+        }),
+        prisma.actionReceipt.count({ where: { connectorId: row.id } }),
+      ]);
+      if (setup || receiptCount > 0) continue;
+      await prisma.connector.delete({ where: { id: row.id } });
+      await writeAuditLog({
+        actor: "system",
+        action: "connector.template.pruned",
+        targetType: "Connector",
+        targetId: row.id,
+        workspaceId,
+        riskLevel: "medium",
+        detail: `已下线模板「${row.name}」的未使用残留行已自动回收（无凭据配置、无执行回执）`,
+        contextSnapshot: { templateId, reason: "connector-cleanup-2026-10-30" },
+      });
+    } catch (err) {
+      console.error(`[brain/connectors] 回收下线模板 ${templateId} 失败（跳过）`, err);
+    }
+  }
+}
+
 export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
     const workspaceId = ctx.workspaceId;
@@ -151,6 +223,14 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
 
     // 首启 fallback：DB 无 connector 时自动按 real-connectors 元数据写入
     await ensureRealConnectorsSeeded(workspaceId);
+
+    // 2026-11-10：行业包连接器元数据自愈 —— mapping.yaml 的 UX 元数据（envVars /
+    // applyUrl / authType / healthCheckUrl）只在新装时写库，已安装旧行永不刷新，
+    // 导致生产 WhatsApp 仍要求 3 个字段。此处按当前 mapping 回写（5 分钟节流，
+    // 失败不影响页面）。
+    await refreshPackConnectorMetadata(workspaceId).catch((err) => {
+      console.warn("[brain/connectors] 行业包连接器元数据刷新失败（不影响列表）", err);
+    });
 
     // 使用富化后的连接器列表（含真实健康数据）
     const enriched = await getEnrichedConnectors(workspaceId);
@@ -199,7 +279,12 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
         applyUrl: (cfg?.applyUrl as string) ?? null,
         docsUrl: (cfg?.docsUrl as string) ?? null,
         applyHint: (cfg?.applyHint as string) ?? null,
-        envVars: resolveFormEnvVars(cfg),
+        // 2026-11-10：附带 envConfigured —— 服务器环境变量已配置时前端可「一键连接」，
+        // 用户无需重复粘贴同一个 Token（只暴露布尔，不暴露任何值）
+        envVars: resolveFormEnvVars(cfg).map((v) => ({
+          ...v,
+          envConfigured: Boolean(process.env[v.key]?.trim()),
+        })),
         requiredEnvVars: (cfg?.requiredEnvVars as string[] | undefined) ?? null,
         registryType: (cfg?.registryType as string) ?? null,
         credentialKind: (cfg?.credentialKind as string) ?? null,
@@ -210,12 +295,20 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       };
     });
 
-    const grouped = groupBy(formatted, (c) => c.category || "other");
+    // 2026-11-01：平台内部执行面（config.internal=true，Edge Chat/Gateway 等底座自有
+    // I/O 通道）不出现在连接器控制台——它们不是用户可配置的外部集成，网关地址/密钥属
+    // 部署级 env 配置；DB 行保留，chat-capability/channel-bridge 等运行时消费不受影响。
+    // 「从模板创建」下拉同步隐藏（internal 模板不应被用户重建为可配置行）。
+    const userVisible = formatted.filter(
+      (c) => (c as { config?: Record<string, unknown> | null }).config?.internal !== true,
+    );
+
+    const grouped = groupBy(userVisible, (c) => c.category || "other");
 
     // 2026-10-05：模板摘要 —— 供「新建 → 从模板创建」下拉使用（§8.2：brain 页面数据
     // 统一走 api/brain/* 管道，不另开接口）。含全部 REAL_CONNECTORS（含用户已删除、
     // 需要重建的模板）。
-    const templates = REAL_CONNECTORS.map((c) => ({
+    const templates = REAL_CONNECTORS.filter((c) => !c.internal).map((c) => ({
       id: c.id,
       name: c.name,
       category: c.category,
@@ -227,10 +320,10 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     }));
 
     return ApiResponse.ok({
-      connectors: formatted,
+      connectors: userVisible,
       grouped,
       templates,
-      totalCount: formatted.length,
+      totalCount: userVisible.length,
     });
   } catch (error) {
     return ApiResponse.apiError(

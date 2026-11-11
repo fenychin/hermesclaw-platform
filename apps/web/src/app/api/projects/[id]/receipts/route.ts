@@ -17,6 +17,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { logger } from "@/lib/logger";
 import { getProjectWorkflowRunIds } from "@/lib/server/project-service";
+import { assertProjectAccess } from "@/lib/server/project-access";
 import { getEnrichedReceiptsByWorkflowRun, type EnrichedReceipt } from "@/lib/server/receipt-store";
 import type { WorkspaceContext } from "@/lib/workspace";
 
@@ -32,6 +33,9 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext, routeCon
   );
 
   try {
+    // 0. 项目成员门禁（2026-10-15 项目多用户协作）：非成员 404 防枚举
+    const access = await assertProjectAccess(ctx, projectId, "VIEWER");
+    if (access instanceof Response) return access;
     // 1. 校验 project 属于当前 workspace（防越权），并取 workflowRunIds
     const projectRuns = await getProjectWorkflowRunIds(ctx.workspaceId, projectId);
     if (!projectRuns.ok) {

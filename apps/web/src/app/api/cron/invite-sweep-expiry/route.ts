@@ -35,12 +35,13 @@ export async function POST(request: NextRequest) {
       action: "maintenance.invite-sweep-expiry.completed",
       targetType: "system",
       targetId: "invite-sweep-expiry",
-      detail: `Sweep completed: expiredTokens=${result.expiredTokens}, expiredCampaigns=${result.expiredCampaigns}`,
+      detail: `Sweep completed: expiredTokens=${result.expiredTokens}, expiredCampaigns=${result.expiredCampaigns}, suspendedAccounts=${result.suspendedAccounts}`,
       riskLevel: "low",
       workspaceId: SYSTEM_WORKSPACE_ID,
       contextSnapshot: {
         expiredTokens: result.expiredTokens,
         expiredCampaigns: result.expiredCampaigns,
+        suspendedAccounts: result.suspendedAccounts,
         scannedAt: result.scannedAt,
       },
     }).catch((err) => {

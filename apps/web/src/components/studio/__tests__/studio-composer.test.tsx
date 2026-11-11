@@ -119,8 +119,9 @@ describe("StudioComposer", () => {
     const { onBriefChange } = setup({ tab: "video" });
 
     await userEvent.click(screen.getByRole("button", { name: /Seedance 2\.5/ }));
-    expect(await screen.findByText(/视频模型 · 积分制/)).toBeInTheDocument();
-    expect(screen.getByText(/28 积分\/条/)).toBeInTheDocument(); // MiniMax H3 $0.28
+    // 24bd9ca2 起定价从积分制改为人民币结算价（单价=USD 指导价×汇率×损耗，跨环境非确定值，断言格式不锚数值）
+    expect(await screen.findByText(/视频模型 · 人民币结算价/)).toBeInTheDocument();
+    expect(screen.getAllByText(/\/条/).length).toBeGreaterThan(0); // 各模型行 ¥x.xx/条 · 5 秒档
 
     const miniRow = screen.getByText("MiniMax H3", { exact: true }).closest("button");
     if (!miniRow) throw new Error("MiniMax H3 行不存在");
@@ -157,8 +158,9 @@ describe("StudioComposer", () => {
     const { onBriefChange } = setup();
 
     await userEvent.click(screen.getByRole("button", { name: /GPT Image 2\.5 Sunburst/ }));
-    expect(await screen.findByText(/积分制/)).toBeInTheDocument();
-    expect(screen.getByText(/14 积分\/张/)).toBeInTheDocument(); // Nano Banana Pro $0.14
+    // 24bd9ca2 起定价从积分制改为人民币结算价（断言格式不锚数值，理由同视频目录用例）
+    expect(await screen.findByText(/出图模型 · 人民币结算价/)).toBeInTheDocument();
+    expect(screen.getAllByText(/\/张/).length).toBeGreaterThan(0); // 各模型行 ¥x.xx/张
 
     await userEvent.click(screen.getByRole("button", { name: /Nano Banana Pro/ }));
     expect(onBriefChange).toHaveBeenCalledWith({ modelId: "nano-banana-pro" });
@@ -205,7 +207,8 @@ describe("StudioComposer", () => {
     expect(await screen.findByText("上传媒体")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "头像" }));
-    await userEvent.click(await screen.findByRole("button", { name: /avatar\.png/ }));
+    // MediaSquareCard 重构后：全卡按钮 = 预览（title 含文件名），选用按钮 = hover 层「设为出镜头像」
+    await userEvent.click(await screen.findByRole("button", { name: "设为出镜头像" }));
     expect(onBriefChange).toHaveBeenCalledWith({ avatarAssetId: "a1", avatarAssetName: "avatar.png" });
   });
 
@@ -250,7 +253,8 @@ describe("StudioComposer", () => {
     // 面板选头像
     await userEvent.click(screen.getByRole("button", { name: "添加素材来源" }));
     await userEvent.click(screen.getByRole("button", { name: "头像" }));
-    await userEvent.click(await screen.findByRole("button", { name: /avatar\.png/ }));
+    // MediaSquareCard 重构后选用走 hover 层「设为出镜头像」按钮（全卡按钮是预览）
+    await userEvent.click(await screen.findByRole("button", { name: "设为出镜头像" }));
 
     // 小图条在输入框最前（textarea 之前），按添加顺序：产品在前、头像在后
     const productThumb = screen.getByTitle("推广产品");

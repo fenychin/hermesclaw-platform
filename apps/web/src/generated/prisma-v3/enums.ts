@@ -88,3 +88,22 @@ export const PluginPromotionStatus = {
 } as const
 
 export type PluginPromotionStatus = (typeof PluginPromotionStatus)[keyof typeof PluginPromotionStatus]
+
+
+export const PackKeyStatus = {
+  active: 'active',
+  retired: 'retired',
+  compromised: 'compromised'
+} as const
+
+export type PackKeyStatus = (typeof PackKeyStatus)[keyof typeof PackKeyStatus]
+
+
+export const OutboxStatus = {
+  pending: 'pending',
+  sent: 'sent',
+  failed: 'failed',
+  dead: 'dead'
+} as const
+
+export type OutboxStatus = (typeof OutboxStatus)[keyof typeof OutboxStatus]

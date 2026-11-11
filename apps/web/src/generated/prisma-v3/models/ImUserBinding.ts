@@ -35,6 +35,7 @@ export type ImUserBindingMinAggregateOutputType = {
   status: string | null
   bindCode: string | null
   bindCodeExpireAt: Date | null
+  activeProjectId: string | null
   boundAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -51,6 +52,7 @@ export type ImUserBindingMaxAggregateOutputType = {
   status: string | null
   bindCode: string | null
   bindCodeExpireAt: Date | null
+  activeProjectId: string | null
   boundAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -67,6 +69,7 @@ export type ImUserBindingCountAggregateOutputType = {
   status: number
   bindCode: number
   bindCodeExpireAt: number
+  activeProjectId: number
   boundAt: number
   createdAt: number
   updatedAt: number
@@ -85,6 +88,7 @@ export type ImUserBindingMinAggregateInputType = {
   status?: true
   bindCode?: true
   bindCodeExpireAt?: true
+  activeProjectId?: true
   boundAt?: true
   createdAt?: true
   updatedAt?: true
@@ -101,6 +105,7 @@ export type ImUserBindingMaxAggregateInputType = {
   status?: true
   bindCode?: true
   bindCodeExpireAt?: true
+  activeProjectId?: true
   boundAt?: true
   createdAt?: true
   updatedAt?: true
@@ -117,6 +122,7 @@ export type ImUserBindingCountAggregateInputType = {
   status?: true
   bindCode?: true
   bindCodeExpireAt?: true
+  activeProjectId?: true
   boundAt?: true
   createdAt?: true
   updatedAt?: true
@@ -206,6 +212,7 @@ export type ImUserBindingGroupByOutputType = {
   status: string
   bindCode: string | null
   bindCodeExpireAt: Date | null
+  activeProjectId: string | null
   boundAt: Date | null
   createdAt: Date
   updatedAt: Date
@@ -243,6 +250,7 @@ export type ImUserBindingWhereInput = {
   status?: Prisma.StringFilter<"ImUserBinding"> | string
   bindCode?: Prisma.StringNullableFilter<"ImUserBinding"> | string | null
   bindCodeExpireAt?: Prisma.DateTimeNullableFilter<"ImUserBinding"> | Date | string | null
+  activeProjectId?: Prisma.StringNullableFilter<"ImUserBinding"> | string | null
   boundAt?: Prisma.DateTimeNullableFilter<"ImUserBinding"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"ImUserBinding"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ImUserBinding"> | Date | string
@@ -259,6 +267,7 @@ export type ImUserBindingOrderByWithRelationInput = {
   status?: Prisma.SortOrder
   bindCode?: Prisma.SortOrderInput | Prisma.SortOrder
   bindCodeExpireAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  activeProjectId?: Prisma.SortOrderInput | Prisma.SortOrder
   boundAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -279,6 +288,7 @@ export type ImUserBindingWhereUniqueInput = Prisma.AtLeast<{
   status?: Prisma.StringFilter<"ImUserBinding"> | string
   bindCode?: Prisma.StringNullableFilter<"ImUserBinding"> | string | null
   bindCodeExpireAt?: Prisma.DateTimeNullableFilter<"ImUserBinding"> | Date | string | null
+  activeProjectId?: Prisma.StringNullableFilter<"ImUserBinding"> | string | null
   boundAt?: Prisma.DateTimeNullableFilter<"ImUserBinding"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"ImUserBinding"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ImUserBinding"> | Date | string
@@ -295,6 +305,7 @@ export type ImUserBindingOrderByWithAggregationInput = {
   status?: Prisma.SortOrder
   bindCode?: Prisma.SortOrderInput | Prisma.SortOrder
   bindCodeExpireAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  activeProjectId?: Prisma.SortOrderInput | Prisma.SortOrder
   boundAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -317,6 +328,7 @@ export type ImUserBindingScalarWhereWithAggregatesInput = {
   status?: Prisma.StringWithAggregatesFilter<"ImUserBinding"> | string
   bindCode?: Prisma.StringNullableWithAggregatesFilter<"ImUserBinding"> | string | null
   bindCodeExpireAt?: Prisma.DateTimeNullableWithAggregatesFilter<"ImUserBinding"> | Date | string | null
+  activeProjectId?: Prisma.StringNullableWithAggregatesFilter<"ImUserBinding"> | string | null
   boundAt?: Prisma.DateTimeNullableWithAggregatesFilter<"ImUserBinding"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ImUserBinding"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"ImUserBinding"> | Date | string
@@ -333,6 +345,7 @@ export type ImUserBindingCreateInput = {
   status?: string
   bindCode?: string | null
   bindCodeExpireAt?: Date | string | null
+  activeProjectId?: string | null
   boundAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -349,6 +362,7 @@ export type ImUserBindingUncheckedCreateInput = {
   status?: string
   bindCode?: string | null
   bindCodeExpireAt?: Date | string | null
+  activeProjectId?: string | null
   boundAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -365,6 +379,7 @@ export type ImUserBindingUpdateInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   bindCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   bindCodeExpireAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  activeProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -381,6 +396,7 @@ export type ImUserBindingUncheckedUpdateInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   bindCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   bindCodeExpireAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  activeProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -397,6 +413,7 @@ export type ImUserBindingCreateManyInput = {
   status?: string
   bindCode?: string | null
   bindCodeExpireAt?: Date | string | null
+  activeProjectId?: string | null
   boundAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -413,6 +430,7 @@ export type ImUserBindingUpdateManyMutationInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   bindCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   bindCodeExpireAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  activeProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -429,6 +447,7 @@ export type ImUserBindingUncheckedUpdateManyInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   bindCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   bindCodeExpireAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  activeProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -450,6 +469,7 @@ export type ImUserBindingCountOrderByAggregateInput = {
   status?: Prisma.SortOrder
   bindCode?: Prisma.SortOrder
   bindCodeExpireAt?: Prisma.SortOrder
+  activeProjectId?: Prisma.SortOrder
   boundAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -466,6 +486,7 @@ export type ImUserBindingMaxOrderByAggregateInput = {
   status?: Prisma.SortOrder
   bindCode?: Prisma.SortOrder
   bindCodeExpireAt?: Prisma.SortOrder
+  activeProjectId?: Prisma.SortOrder
   boundAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -482,6 +503,7 @@ export type ImUserBindingMinOrderByAggregateInput = {
   status?: Prisma.SortOrder
   bindCode?: Prisma.SortOrder
   bindCodeExpireAt?: Prisma.SortOrder
+  activeProjectId?: Prisma.SortOrder
   boundAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -500,6 +522,7 @@ export type ImUserBindingSelect<ExtArgs extends runtime.Types.Extensions.Interna
   status?: boolean
   bindCode?: boolean
   bindCodeExpireAt?: boolean
+  activeProjectId?: boolean
   boundAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -516,6 +539,7 @@ export type ImUserBindingSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   status?: boolean
   bindCode?: boolean
   bindCodeExpireAt?: boolean
+  activeProjectId?: boolean
   boundAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -532,6 +556,7 @@ export type ImUserBindingSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   status?: boolean
   bindCode?: boolean
   bindCodeExpireAt?: boolean
+  activeProjectId?: boolean
   boundAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -548,12 +573,13 @@ export type ImUserBindingSelectScalar = {
   status?: boolean
   bindCode?: boolean
   bindCodeExpireAt?: boolean
+  activeProjectId?: boolean
   boundAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ImUserBindingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "channel" | "platformUserId" | "platformName" | "userId" | "workspaceRole" | "status" | "bindCode" | "bindCodeExpireAt" | "boundAt" | "createdAt" | "updatedAt", ExtArgs["result"]["imUserBinding"]>
+export type ImUserBindingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "channel" | "platformUserId" | "platformName" | "userId" | "workspaceRole" | "status" | "bindCode" | "bindCodeExpireAt" | "activeProjectId" | "boundAt" | "createdAt" | "updatedAt", ExtArgs["result"]["imUserBinding"]>
 
 export type $ImUserBindingPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "ImUserBinding"
@@ -575,6 +601,12 @@ export type $ImUserBindingPayload<ExtArgs extends runtime.Types.Extensions.Inter
     status: string
     bindCode: string | null
     bindCodeExpireAt: Date | null
+    /**
+     * 2026-11-07 项目沙盒开关（仅 Web 端控制）：用户在飞书个人入口当前打开的项目。
+     * 非空 = 该用户的 IM 消息进入此项目会话；null = 只进个人助手。
+     * 单字段天然保证「同一时刻只能打开一个项目」；default off。
+     */
+    activeProjectId: string | null
     boundAt: Date | null
     createdAt: Date
     updatedAt: Date
@@ -1011,6 +1043,7 @@ export interface ImUserBindingFieldRefs {
   readonly status: Prisma.FieldRef<"ImUserBinding", 'String'>
   readonly bindCode: Prisma.FieldRef<"ImUserBinding", 'String'>
   readonly bindCodeExpireAt: Prisma.FieldRef<"ImUserBinding", 'DateTime'>
+  readonly activeProjectId: Prisma.FieldRef<"ImUserBinding", 'String'>
   readonly boundAt: Prisma.FieldRef<"ImUserBinding", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"ImUserBinding", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"ImUserBinding", 'DateTime'>

@@ -257,10 +257,10 @@ describe("llm-provider 回退链总预算 + 外部取消 + anthropic 分发（20
     expect(route?.provider).toBe("zai")
   })
 
-  it("resolveModelRouteStrict：deepseek-v4-flash 严格解析为 deepseek（render-html 路由守卫依赖）", () => {
-    // 2026-09-02 起 RENDER_HTML_MODEL_ID = deepseek-v4-flash（apiModelId 映射官方
-    // 正式版 deepseek-v4-flash-vision-exp），resolveRenderModel 守卫依赖本严格解析。
-    const route = resolveModelRouteStrict("deepseek-v4-flash")
+  it("resolveModelRouteStrict：deepseek-flash 严格解析为 deepseek（render-html 路由守卫依赖）", () => {
+    // 2026-09-02 起 RENDER_HTML_MODEL_ID = deepseek-flash（apiModelId 映射官方
+    // 正式版 deepseek-flash），resolveRenderModel 守卫依赖本严格解析。
+    const route = resolveModelRouteStrict("deepseek-flash")
     expect(route).not.toBeNull()
     expect(route?.provider).toBe("deepseek")
   })

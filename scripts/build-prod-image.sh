@@ -108,6 +108,7 @@ git log --oneline -1
 get() { grep -m1 "^$1=" "$ENV_FILE" | cut -d= -f2-; }
 VNC_PASSWORD="$(get VNC_PASSWORD)"
 TURNSTILE_KEY="$(get NEXT_PUBLIC_TURNSTILE_SITE_KEY)"
+GOOGLE_OAUTH_ENABLED="$(get NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED)"
 BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 echo "=== 开始构建（IMAGE_TAG=$SHA, BUILD_TIME=$BUILD_TIME）==="
@@ -118,6 +119,7 @@ docker build --progress=plain \
   --build-arg NEXT_PUBLIC_APP_URL="https://os.acadai.cn" \
   --build-arg NEXT_PUBLIC_GIT_SHA="$SHA" \
   --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY="$TURNSTILE_KEY" \
+  --build-arg NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED="${GOOGLE_OAUTH_ENABLED:-false}" \
   --build-arg VNC_PASSWORD="$VNC_PASSWORD" \
   -t "ghcr.io/fenychin/hermesclaw-app:$SHA" \
   -t "hermesclaw-app:$SHA" \

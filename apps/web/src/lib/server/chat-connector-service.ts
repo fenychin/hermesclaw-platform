@@ -41,8 +41,16 @@ const CHAT_CONNECTOR_POLICY_VERSION = "chat-default-v1";
 
 /** 深度研究关键词正则 */
 const DEEP_RESEARCH_RE = /深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/;
-/** 普通搜索关键词正则（含外贸即时信息触发词 + 英文搜索触发词） */
-const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率|汇率|实时|报价|行情|运费|政策|制裁|禁令|反倾销|反补贴|search|look\s*up|find|latest|news|rate|price|tariff/i;
+/**
+ * 普通搜索关键词正则（2026-11-08 收紧）。
+ *
+ * 旧正则包含 报价/汇率/政策/price/rate/find/latest 等业务名词，
+ * 任何英文单词里出现 "rate"（如 generate / accurate / corporate）都会命中，
+ * 导致普通问答在首帧前同步跑 3-15s 联网搜索——这是「简单问题也很慢」的头号根因。
+ * 现在只保留「用户明确要求联网」的动词/短语；时效性由 detectTemporalQuery
+ * 以「时间词 + 时效话题」双条件判定，避免业务名词单独触发。
+ */
+const NORMAL_SEARCH_RE = /搜索|搜一下|搜一搜|搜下|搜一次|帮我搜|查一下|帮我查|查查|查下|查一遍|查一次|再查|查找|检索|联网|上网|最新消息|时事|实时动态|google|web\s*search|search\s+(for|the|online)|look\s*up|browse\s+the\s+web/i;
 /** 定时任务创建确认关键词 — 检测到后触发 OpenClaw Cron 执行 */
 const CRON_SCHEDULE_CONFIRM_RE = /(?:确认执行|确认创建定时任务|创建这个定时任务|方案\d.*创建|执行方案\d|就按方案\d|按这个方案|就这个方案)/;
 /** 从文本中提取 cron 表达式（5 段 Unix cron） */
@@ -70,6 +78,32 @@ export interface InjectExternalContextResult {
 }
 
 /**
+ * 是否需要处理外部上下文（联网检索 / URL 抓取 / 定时任务确认）。
+ *
+ * 2026-11-08：调用方（chat-route-service）用它做前置门禁，简单问答直接跳过
+ * 本模块的全部同步 IO。此函数与 injectExternalContext 共用同一组正则，
+ * 避免「门禁判不需要、函数内部又判需要」的双轨漂移。
+ */
+export function shouldProcessExternalContext(
+  content: string,
+  frontendPrimary?: string,
+): boolean {
+  if (!content) return false;
+  if (CRON_SCHEDULE_CONFIRM_RE.test(content)) return true;
+  if (extractUrls(content).length > 0) return true;
+  if (frontendPrimary === "deep_research" || frontendPrimary === "search") return true;
+  if (DEEP_RESEARCH_RE.test(content)) return true;
+  if (content.includes("Web 浏览器搜索")) return true;
+  if (NORMAL_SEARCH_RE.test(content)) return true;
+  if (detectTemporalQuery(content).isTemporallySensitive) return true;
+  // 兜底：时间词 + 时效话题（覆盖「今天有什么新政策」「最近运费怎么样」等
+  // temporal-query-detector 未收录的组合），仍要求双条件，避免业务名词单独触发。
+  const timelyTopic = /新闻|消息|政策|法规|关税|汇率|价格|报价|运费|行情|展会|发布|制裁|禁令|反倾销|补贴|market|price|tariff|stock/i;
+  const timeWord = /今天|今日|现在|当前|最新|近期|最近|刚刚|本周|本月|今年|本季度|today|now|current|latest|recent|this\s+(week|month|quarter|year)/i;
+  return timelyTopic.test(content) && timeWord.test(content);
+}
+
+/**
  * 为 chat 用户消息注入外部上下文（GitHub/网页/搜索）。
  * 所有物理 IO 均通过 ConnectorLease + connector.execute 预审计 + ActionReceipt。
  *
@@ -90,6 +124,12 @@ export async function injectExternalContext(
   try {
     assertContextInjectionAllowed("chat-connector.injectExternalContext");
   } catch {
+    return { userText: "", systemContext: "" };
+  }
+
+  // 2026-11-08 防线二：函数级门禁。即使调用方漏做前置判断，简单问答也不会
+  // 在首个 SSE 帧之前发起联网搜索（避免再退回「问什么都先搜一遍」）。
+  if (!shouldProcessExternalContext(input.content, input.frontendPrimary)) {
     return { userText: "", systemContext: "" };
   }
 

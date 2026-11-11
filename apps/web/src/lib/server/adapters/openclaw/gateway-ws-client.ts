@@ -159,15 +159,24 @@ export interface GatewayWsClientConfig {
 }
 
 /**
- * connect 默认声明 scopes（2026-09-15 服务器实测定案）：
+ * connect 默认声明 scopes（2026-09-15 服务器实测定案；2026-11-10 增补 admin）：
  * - 不声明时服务端授予 scopes=[]（空），读方法与 sessions.list/subscribe 全部
  *   拒绝（missing scope: operator.read），send 拒绝（missing scope: operator.write）
- * - read+write 是全部现存调用的严格超集：health/skills.status/status/
- *   channels.status/sessions.list/sessions.messages.subscribe/send 全通过
- * - 可经 OPENCLAW_WS_SCOPES（逗号分隔）/ OPENCLAW_WS_ROLE 覆盖
+ * - read+write 覆盖：health/skills.status/status/channels.status/
+ *   sessions.list/sessions.messages.subscribe/send
+ * - admin 仅用于 WhatsApp 个人号扫码接入的 `web.login.start` / `web.login.wait`
+ *   与 `channels.logout`（网关方法策略表硬性要求 operator.admin）。本客户端只
+ *   在 Node 服务端持有共享 token，不接受浏览器直连，权限等价于部署侧 owner
+ *   token；admin 不扩大实际攻击面（token 泄露本身已等价于网关完全控制）。
+ * - 可经 OPENCLAW_WS_SCOPES（逗号分隔）/ OPENCLAW_WS_ROLE 覆盖；最小权限部署
+ *   可显式去掉 admin，此时 WhatsApp 扫码返回权限不足提示而非静默失败
  */
 export const GATEWAY_CONNECT_DEFAULT_ROLE = "operator"
-export const GATEWAY_CONNECT_DEFAULT_SCOPES = ["operator.read", "operator.write"]
+export const GATEWAY_CONNECT_DEFAULT_SCOPES = [
+  "operator.read",
+  "operator.write",
+  "operator.admin",
+]
 
 export function resolveGatewayWsConfigFromEnv(): GatewayWsClientConfig {
   const rawScopes = process.env.OPENCLAW_WS_SCOPES

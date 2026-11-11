@@ -517,6 +517,46 @@ Tab 定义位于 [L392-L399](../apps/web/src/app/brain/connectors/page.tsx#L392-
 
 文件：[apps/web/src/lib/server/connectors/real-connectors.ts](../apps/web/src/lib/server/connectors/real-connectors.ts)（461 行）
 
+> **2026-10-30 连接器大清理（本节下方表格为历史快照，以本块为准）**
+>
+> 深度审查结论（对齐行业包 / 企业诊断罗盘，目标：稳定简单快速连通）：
+>
+> 1. **下线 `conn-real-code-executor`（Code Executor）**：执行器模块
+>    `code-executor-connector.ts` 在 apps/web 内零调用方、无任何执行路由（`/api/connectors/[id]/execute`
+>    仅支持 http）；spawnSync 在主机进程内执行任意代码属最高风险面，且实现自述
+>    「无 OS 级沙箱隔离」。模板、registryType、CONNECTOR_METADATA、模块与测试一并移除。
+> 2. **下线 `conn-real-stripe`（Stripe）**：无任何业务调用链（`/api/billing/*` 走
+>    `Invoice` 表 URL 白名单代理，不经连接器执行面）；L4「真实扣款」风险无执行价值。
+>    行业包（外贸）与诊断罗盘均不依赖。模板、registryType、元数据一并移除。
+> 3. **一键授权扩展 5 → 8 通道**：新增 Slack / Notion / HubSpot OAuth2 provider
+>    （`slack-oauth.ts` / `notion-oauth.ts` / `hubspot-oauth.ts`，2026-10-05 Zoho 模式：
+>    用户填 Client ID/Secret 两字段 + 回调登记即可授权）；白名单收拢为前后端共享单一
+>    真相源 `src/lib/connectors/oauth-registry-types.ts`（消除 page.tsx 双轨漂移）。
+>    用户级凭据 override 由 `getZohoUserCredentialsOverride` 泛化为 `getUserCredentialOverride`。
+> 4. **治理闭环修复**：OAuth 回调此前对 L3 连接器（Gmail/Slack/HubSpot/Zoho 等）直接置
+>    `connected`，绕过激活审批门禁。现与手动 setup 路径对齐：L3/L4 授权成功仅加密保存
+>    凭据并自动创建激活审批单（`requestConnectorActivationApproval`，24h 时效），
+>    ADMIN/OWNER 放行后自动激活。
+> 5. **seed 通道优化**：非首启元数据刷新加 5 分钟 TTL 节流（原每次 GET 约 30 条 SQL）；
+>    下线模板的未使用残留行（无凭据、无回执）自动回收并写 `connector.template.pruned` 审计。
+> 6. **行业包悬空绑定清理**：`lead-qualifier.yaml` / `foreign-trade-tracker.yaml` /
+>    `agent-001.json` / `agent-004.json` 的 `bindConnectors` 原引用 13 个未在
+>    mapping.yaml 声明的连接器 ID（loader 一律跳过），已全部对齐到包内已声明的 12 个。
+> 7. **OAuth 一键授权统一回调全覆盖（2026-11-10，UIRR #040/#041）**：生产实测 Slack 授权页报
+>    「redirect_uri did not match any configured URIs」——原按实例派生
+>    `/api/connectors/{connectorId}/oauth/callback` 含随机 UUID，各平台回调白名单
+>    逐字匹配（GitHub 更是只有单个 callback URL 字段），换/重建实例即失配。
+>    现 Zoho / HubSpot / Slack / GitHub / Gmail / Outlook / Notion **七家全部**统一回调：
+>    固定路径 + `handleOAuthCallback(req, null)` state 反查 connectorId，用户每个访问入口
+>    终身只登记一条，全部实例复用。路径：
+>    `zoho-oauth` / `hubspot-oauth` / `slack-oauth` / `github-oauth` / `google-oauth` /
+>    `microsoft-oauth` / `notion-oauth`（前缀均为 `/api/connectors/`，后缀 `/callback`）。
+>    Config 页面板按 registryType 查表展示对应平台的控制台登记位置与统一地址；
+>    `applyHint` 同步。按实例路由保留向后兼容。
+>
+> 当前目录为 **13 条**：5 builtin（email/http/openclaw-gateway/github/openclaw-chat）
+> + 6 OAuth/API Key（gmail/outlook/slack/notion/sendgrid/hubspot）+ 2 Zoho（crm/mail）。
+
 ### 6.1 立即可接入（6 条 — 已注册到 CapabilityRegistry）
 
 | # | ID | name | category | authType | authScope | requiredAutomationLevel | registryType | permissions | envVars 数 |

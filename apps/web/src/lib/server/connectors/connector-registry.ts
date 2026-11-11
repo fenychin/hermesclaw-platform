@@ -149,27 +149,28 @@ export async function registerConnectorToCapability(
  * 幂等：已注册的跳过
  *
  * R-04 修复（2026-07-19）：从 6 扩展到 13
- *   - 6 builtin：直接注册
- *   - 7 OAuth/API Key：注册后仅在凭据就绪时才能被实际调用
+ *   - builtin：直接注册
+ *   - OAuth/API Key：注册后仅在凭据就绪时才能被实际调用
+ *
+ * 2026-10-30 清理：code-executor（无执行路由 + spawnSync 最高风险面）与
+ * stripe（无业务调用链 + L4 真实扣款风险）registryType 下线，保持 13 个。
  */
 export async function registerAllConnectors(
   workspaceId: string,
   publishedBy = "system",
 ): Promise<RegisterConnectorResult[]> {
   const connectorTypes: ConnectorType[] = [
-    // 6 builtin
+    // 5 builtin
     "email",
     "http",
     "openclaw-gateway",
     "github",
     "openclaw-chat",
-    "code-executor",
-    // 7 OAuth/API Key（R-04 修复 2026-07-19）
+    // OAuth/API Key（R-04 修复 2026-07-19）
     "gmail",
     "outlook",
     "slack",
     "notion",
-    "stripe",
     "sendgrid",
     "hubspot",
     // 2026-10-05 Zoho 接入（CRM / 企业邮箱，OAuth2 一键授权）

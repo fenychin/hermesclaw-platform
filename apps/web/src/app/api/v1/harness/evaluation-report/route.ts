@@ -103,7 +103,7 @@ export async function GET(request: Request) {
       },
       analysis: {
         provider: "deepseek",
-        model: "deepseek-v4-flash-vision-exp",
+        model: "deepseek-flash",
       },
       proposal: latestProposal
         ? {

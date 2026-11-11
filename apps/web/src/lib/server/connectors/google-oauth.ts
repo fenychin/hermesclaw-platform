@@ -13,6 +13,7 @@
  * 说明：本模块仅服务端使用（import "server-only"），token 不会泄漏到客户端 bundle。
  */
 import "server-only";
+import { buildGoogleUnifiedCallbackUri } from "@/lib/connectors/google-oauth-callback";
 
 const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -31,10 +32,18 @@ export interface GoogleOAuthConfig {
   scopes?: string;
 }
 
-/** 读取 Google OAuth 配置；未配置 Client ID/Client Secret 返回 null（前端降级为手动填凭据） */
-export function getGoogleOAuthConfig(): GoogleOAuthConfig | null {
-  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
-  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+/**
+ * 读取 Google OAuth 配置；未配置 Client ID/Client Secret 返回 null（前端降级为手动填凭据）。
+ * 凭据优先级（2026-11-01，#027/#033 范式对齐）：ConnectorSetup 用户级解密 override
+ * > 服务端 env（GOOGLE_OAUTH_CLIENT_ID/SECRET）——表单填写后无需管理员配 env 即可一键授权。
+ */
+export function getGoogleOAuthConfig(override?: {
+  clientId?: string | null;
+  clientSecret?: string | null;
+}): GoogleOAuthConfig | null {
+  const clientId = override?.clientId?.trim() || process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const clientSecret =
+    override?.clientSecret?.trim() || process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return null;
   return {
     clientId,
@@ -49,11 +58,17 @@ export function isGoogleOAuthConfigured(): boolean {
   return getGoogleOAuthConfig() !== null;
 }
 
-/** 计算 Google OAuth 回调 URL：优先 GOOGLE_OAUTH_REDIRECT_URI，否则 origin + 连接器回调路径 */
+/**
+ * 计算 Google（Gmail）OAuth 回调 URL（2026-11-10 统一回调范式）：
+ * 优先 GOOGLE_OAUTH_REDIRECT_URI（部署侧显式登记的固定地址），否则 origin + 统一
+ * 回调路径（/api/connectors/google-oauth/callback，state 反查 connectorId），
+ * 用户在 Google Cloud Console 终身只登记每个访问入口一条。
+ */
 export function getGoogleRedirectUri(origin: string, connectorId: string): string {
   const cfg = getGoogleOAuthConfig();
   if (cfg?.redirectUri) return cfg.redirectUri;
-  return `${origin}/api/connectors/${connectorId}/oauth/callback`;
+  void connectorId; // 统一回调不再依赖实例 ID（保留参数兼容既有调用方签名）
+  return buildGoogleUnifiedCallbackUri(origin);
 }
 
 /** 构造 Google 网页授权 URL */
@@ -61,8 +76,9 @@ export function buildGoogleAuthorizeUrl(params: {
   redirectUri: string;
   state: string;
   scopes?: string;
+  override?: { clientId?: string | null; clientSecret?: string | null };
 }): string {
-  const cfg = getGoogleOAuthConfig();
+  const cfg = getGoogleOAuthConfig(params.override);
   if (!cfg) throw new Error("Google OAuth 未配置 GOOGLE_OAUTH_CLIENT_ID/GOOGLE_OAUTH_CLIENT_SECRET");
   const qs = new URLSearchParams({
     client_id: cfg.clientId,
@@ -88,8 +104,9 @@ export interface GoogleTokenInfo {
 export async function exchangeCodeForToken(
   code: string,
   redirectUri: string,
+  override?: { clientId?: string | null; clientSecret?: string | null },
 ): Promise<GoogleTokenInfo> {
-  const cfg = getGoogleOAuthConfig();
+  const cfg = getGoogleOAuthConfig(override);
   if (!cfg) throw new Error("Google OAuth 未配置 GOOGLE_OAUTH_CLIENT_ID/GOOGLE_OAUTH_CLIENT_SECRET");
   const resp = await fetch(GOOGLE_TOKEN_URL, {
     method: "POST",
@@ -123,6 +140,46 @@ export async function exchangeCodeForToken(
     scope: raw.scope ?? "",
     expiresIn: raw.expires_in,
   };
+}
+
+/**
+ * 用 refresh_token 换新的 access_token（grant_type=refresh_token）。
+ * 供 gmail-connector 在 API 401 时自动续期（2026-10-31 UIRR #031）。
+ * Google 可能轮换 refresh_token（响应含新 refresh_token 时调用方采用）。
+ */
+export async function refreshGoogleAccessToken(
+  refreshToken: string,
+  override?: { clientId?: string | null; clientSecret?: string | null },
+): Promise<{ accessToken: string; refreshToken?: string; expiresIn?: number }> {
+  // 用户级 override > 服务端 env（与 getGoogleOAuthConfig(override) 同款优先级）
+  const clientId = override?.clientId?.trim() || process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const clientSecret = override?.clientSecret?.trim() || process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
+    throw new Error("Google OAuth 未配置：缺少服务端 GOOGLE_OAUTH_CLIENT_ID/SECRET");
+  }
+  const resp = await fetch(GOOGLE_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret,
+    }).toString(),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    error?: string;
+    error_description?: string;
+  };
+  if (!resp.ok || !raw.access_token) {
+    throw new Error(
+      `Google 刷新 token 失败 ${resp.status}: ${raw.error_description ?? raw.error ?? JSON.stringify(raw)}`,
+    );
+  }
+  return { accessToken: raw.access_token, refreshToken: raw.refresh_token, expiresIn: raw.expires_in };
 }
 
 export interface GoogleUserInfo {

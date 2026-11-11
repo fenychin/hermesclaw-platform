@@ -22,6 +22,11 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "proj-123" }),
 }));
 
+// 2026-10-15 项目多用户协作：ProjectChat 内使用 useSession 获取当前用户 ID（多发送者渲染）
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({ data: { user: { id: "test-user-id" } }, status: "authenticated" }),
+}));
+
 function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -55,6 +60,19 @@ describe("ProjectTabs", () => {
         return Promise.resolve({
           ok: true,
           json: async () => ({ data: { conversations: [] } }),
+        });
+      }
+      // 2026-10-15 项目多用户协作：成员条 / 讨论条数据源
+      if (url === "/api/projects/proj-123/members") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ data: { items: [], viewerRole: "OWNER" } }),
+        });
+      }
+      if (url === "/api/projects/proj-123/discussions") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ data: { session: null, messages: [] } }),
         });
       }
       return Promise.resolve({ ok: false, status: 404 });

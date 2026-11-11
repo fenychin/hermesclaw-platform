@@ -253,6 +253,7 @@ export function ImQrAuthPanel({
   onConnected?: () => void;
 }) {
   const [qrPayload, setQrPayload] = useState<string | null>(null);
+  const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -271,6 +272,7 @@ export function ImQrAuthPanel({
         })
         .then((body) => {
           setQrPayload(body.data?.qrPayload ?? null);
+          setOauthConfigured(body.data?.oauthConfigured ?? null);
         })
         .catch((err) => setError(err?.message ?? "发起连接失败"))
         .finally(() => setIsLoading(false));
@@ -351,6 +353,14 @@ export function ImQrAuthPanel({
             ? "用飞书 App 扫一扫并确认授权"
             : "用企业微信 App 扫一扫并确认授权"}
         </p>
+        {/* v3.00.25 真实性落地：未配置官方 OAuth 时扫码是本地演示授权，
+            明确告知与正式推送能力的差距，避免「连接成功」假象 */}
+        {oauthConfigured === false && (
+          <p className="max-w-[260px] text-center text-[10px] leading-relaxed text-warning">
+            当前环境未配置{channel === "feishu" ? "飞书" : "企业微信"}官方凭据，
+            扫码确认仅作演示；正式推送到 IM 需管理员完成渠道凭据配置
+          </p>
+        )}
       </div>
       {/* 链接纵向 stack：链接单独一行可截断显示，复制按钮放下一行居中——避免被压出弹窗 */}
       <div className="space-y-2">
@@ -395,15 +405,56 @@ const OPENCLAW_CHANNELS: Array<{ value: string; label: string; placeholder: stri
   { value: "slack", label: "Slack", placeholder: "channel ID（如 C0123456789）" },
 ];
 
+interface ImAccountLite {
+  channel: string;
+  purpose: string;
+  enabled: boolean;
+  displayName: string | null;
+  credentialHint: string | null;
+}
+
 function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
   const [channel, setChannel] = useState(OPENCLAW_CHANNELS[0].value);
   const [target, setTarget] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 2026-11-11：接入状态真实性 —— 之前只保存投递目标就显示「已连接」，
+  // 但对应渠道根本没在 IM 渠道接入，任务通知必然失败。
+  const [accounts, setAccounts] = useState<ImAccountLite[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWithWorkspace("/api/im/channels", { method: "GET" })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        setAccounts((json.data?.channels ?? json.channels ?? []) as ImAccountLite[]);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setAccountsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const active = OPENCLAW_CHANNELS.find((c) => c.value === channel) ?? OPENCLAW_CHANNELS[0];
+  const account = accounts.find(
+    (a) => a.channel === channel && a.purpose === "personal" && a.enabled,
+  );
+  // WhatsApp 个人号必须先在 IM 渠道扫码（账号行是入站/出站归属的真相源）；
+  // Telegram/Discord/Slack 的凭据可能在「设置 → 渠道」的 Edge 网关，不硬拦。
+  const requiresImAccount = channel === "whatsapp";
+  const accountMissing = requiresImAccount && !account;
 
   const handleSave = async () => {
+    if (accountMissing) {
+      setError(`「${active.label}」尚未在 IM 渠道接入，请先完成连接`);
+      return;
+    }
     if (!target.trim()) {
       setError("请填写投递目标");
       return;
@@ -450,8 +501,51 @@ function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
           ))}
         </div>
         <p className="text-[10px] text-muted-foreground">
-          渠道凭据已在「设置 → 渠道」通过 ORRIX Edge 网关配置（SecretRef 管理），这里只需填投递目标。
+          先到「设置 → IM 渠道」完成该渠道接入；这里只填写任务结果的投递目标。
         </p>
+      </div>
+
+      {/* 接入状态：未接入时不允许保存，避免「填了手机号就显示已连接」的假成功 */}
+      <div
+        className={cn(
+          "rounded-lg border p-2.5 text-[11px] leading-relaxed",
+          accountsLoading
+            ? "border-border bg-muted/30 text-muted-foreground"
+            : account
+              ? "border-success/25 bg-success/5 text-success"
+              : accountMissing
+                ? "border-warning/30 bg-warning/5 text-warning"
+                : "border-border bg-muted/30 text-muted-foreground",
+        )}
+      >
+        {accountsLoading ? (
+          "正在检查 IM 渠道接入状态…"
+        ) : account ? (
+          <>
+            已接入 {active.label}
+            {account.displayName || account.credentialHint
+              ? `：${account.displayName ?? account.credentialHint}`
+              : ""}
+            。任务结果将通过网关推送到下方目标。
+          </>
+        ) : accountMissing ? (
+          <>
+            「{active.label}」尚未在 IM 渠道接入，无法投递。请先到{" "}
+            <a className="underline underline-offset-2" href="/settings/im-channels">
+              设置 → IM 渠道
+            </a>{" "}
+            完成扫码 / 凭据配置。
+          </>
+        ) : (
+          <>
+            未在 IM 渠道页发现 {active.label} 账号。若凭据已配置在「设置 → 渠道」的
+            Edge 网关，可直接保存投递目标；如需入站对话，请到{" "}
+            <a className="underline underline-offset-2" href="/settings/im-channels">
+              设置 → IM 渠道
+            </a>{" "}
+            接入。
+          </>
+        )}
       </div>
       <div className="space-y-1.5">
         <label className="text-xs font-medium text-foreground">投递目标</label>
@@ -472,7 +566,7 @@ function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
         variant="default"
         size="sm"
         className="w-full"
-        disabled={isLoading}
+        disabled={isLoading || accountsLoading || accountMissing}
         onClick={handleSave}
       >
         {isLoading ? (

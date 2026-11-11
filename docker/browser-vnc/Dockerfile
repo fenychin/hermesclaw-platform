@@ -31,6 +31,10 @@ RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-val
 # - x11-xserver-utils：xrandr（2026-09-16 卡顿根治：服务端视口 resize，orchestrator 经
 #   docker exec 切换 RandR mode（newmode/addmode/--output --mode，实测 --fb 缩小
 #   方向必败），x11vnc -randr 跟随；vnc-setup.sh 亦用其做启动期分辨率切换）
+# - ca-certificates：2026-11-06 补齐。此前镜像内 /etc/ssl/certs 为空，容器内
+#   curl https 一律报 (77) error setting certificate file（cf34a2752 曾被迫给探活
+#   加 -k 规避；2026-11-06 根因排障期间大量 https 探测被误读为"网络不通"）。
+#   Chromium 用自带根证书不受影响，但 curl/wget 类工具与任何 https 健康检查都依赖它。
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb \
@@ -44,6 +48,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-color-emoji \
     dbus-x11 \
     curl \
+    ca-certificates \
     procps \
     x11-xserver-utils \
     && rm -rf /var/lib/apt/lists/*

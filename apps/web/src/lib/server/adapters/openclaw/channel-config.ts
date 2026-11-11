@@ -30,8 +30,11 @@
 import crypto from "crypto"
 import { ApprovalTriggerReason, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import type { GatewayClient } from "./gateway-client"
+import { getGatewayWsClient } from "./gateway-ws-client"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { createExecutionEvent } from "@orrix/agent-os/adapter"
+// P1-7 收口（2026-11-11）：审批租约 DB 校验抽为中立原语，与配置医生共用同一实现
+import { ApprovalLeaseValidationError, verifyApprovalLease } from "@/lib/server/approval-lease"
 
 // ============================================================
 // 类型定义
@@ -378,13 +381,25 @@ export class ChannelConfigAdapter {
 
       parsedChannels = []
       for (const [channelKey, detail] of Object.entries(chat)) {
-        const detailObj = detail as Record<string, unknown> | null | undefined
+        if (!detail || typeof detail !== "object") continue
+        const detailObj = detail as Record<string, unknown>
+        // 两种 CLI 形状兼容：
+        // - ≤2026.6：{ name, health, lastHeartbeat, connectedSince }
+        // - ≥2026.11：{ accounts: string[], label, installed, origin }
+        //   新版本 channels list 不再输出 health，健康态改由 channels.status
+        //   RPC 提供；此处保留 unknown，下方 gateway.status 继续补设备态
+        const label =
+          typeof detailObj.name === "string"
+            ? detailObj.name
+            : typeof detailObj.label === "string"
+              ? detailObj.label
+              : undefined
         parsedChannels.push({
           channel: channelKey,
-          name: typeof detailObj?.name === "string" ? detailObj.name : undefined,
-          health: (typeof detailObj?.health === "string" ? detailObj.health : "unknown") as ChannelHealth,
-          lastHeartbeat: typeof detailObj?.lastHeartbeat === "string" ? detailObj.lastHeartbeat : undefined,
-          connectedSince: typeof detailObj?.connectedSince === "string" ? detailObj.connectedSince : undefined,
+          name: label,
+          health: (typeof detailObj.health === "string" ? detailObj.health : "unknown") as ChannelHealth,
+          lastHeartbeat: typeof detailObj.lastHeartbeat === "string" ? detailObj.lastHeartbeat : undefined,
+          connectedSince: typeof detailObj.connectedSince === "string" ? detailObj.connectedSince : undefined,
         })
       }
     } catch {
@@ -393,6 +408,36 @@ export class ChannelConfigAdapter {
         health: "unknown",
         error: `JSON 解析失败（前 200 字符: ${raw.slice(0, 200)}）`,
       }]
+    }
+
+    // ─── 2026.11 升级补全：channels list 不再输出 health ──────────────
+    // 新版本 CLI 只给 {accounts,label,installed,origin}，健康态改由
+    // channels.status RPC 提供（linked/connected/lastError）。未连接 WS 时
+    // 保持 unknown（不阻塞列表展示）。
+    try {
+      const ws = getGatewayWsClient()
+      if (ws.isConnected()) {
+        const status = await ws.request<{
+          channelAccounts?: Record<string, unknown>
+        }>("channels.status", {}, { timeoutMs: 8_000 })
+        const accountsByChannel = status?.channelAccounts
+        if (accountsByChannel && typeof accountsByChannel === "object") {
+          for (const ch of parsedChannels) {
+            const accounts = (accountsByChannel as Record<string, unknown>)[ch.channel]
+            if (!Array.isArray(accounts) || accounts.length === 0) continue
+            const primary = accounts[0] as Record<string, unknown>
+            if (primary.linked === false) ch.health = "down"
+            else if (primary.connected === true) ch.health = "healthy"
+            else if (primary.linked === true) ch.health = "degraded"
+            if (!ch.name && typeof primary.name === "string") ch.name = primary.name
+            if (typeof primary.lastError === "string" && primary.lastError) {
+              ch.error = primary.lastError
+            }
+          }
+        }
+      }
+    } catch {
+      // 健康态补全失败不影响渠道列表主流程
     }
 
     // ─── P3-1: 合并设备/会话状态 ───────────────────────────────────────
@@ -1061,50 +1106,30 @@ export async function validateLeaseToken(
     actor?: string
   },
 ): Promise<void> {
-  const { prisma } = await import("@/lib/prisma")
-  const { writeAuditLog } = await import("@/lib/server/audit")
-
   // lease- 前缀：内存临时租约，格式校验放行
   if (leaseToken.startsWith("lease-")) {
     return
   }
 
   // acp- 前缀：审批检查点授权，查询数据库状态（§6.6）
+  //
+  // 2026-11-11（P1-7 收口）：DB 校验原语抽到 lib/server/approval-lease.ts，
+  // 与配置医生共用同一实现，避免两处各写一遍「存在/已批准/未过期/同租户」判断。
+  // 此处只做异常类型翻译，保持对外契约（LeaseTokenValidationError）不变。
   if (leaseToken.startsWith("acp-")) {
-    const checkpoint = await prisma.approvalCheckpoint.findUnique({
-      where: { checkpointId: leaseToken },
-    })
-
-    if (!checkpoint || checkpoint.decision !== "approved") {
-      throw new LeaseTokenValidationError(
-        `ConnectorLease token is invalid or not approved: ${leaseToken}`,
-      )
+    try {
+      await verifyApprovalLease(leaseToken, workspaceId, {
+        actor: options?.actor,
+        traceId: options?.traceId,
+        workflowRunId: options?.workflowRunId,
+        targetType: "approval",
+      })
+    } catch (error) {
+      if (error instanceof ApprovalLeaseValidationError) {
+        throw new LeaseTokenValidationError(error.message)
+      }
+      throw error
     }
-
-    if (checkpoint.expiresAt.getTime() < Date.now()) {
-      throw new LeaseTokenValidationError(
-        `ConnectorLease token has expired: ${leaseToken}`,
-      )
-    }
-
-    if (checkpoint.workspaceId !== workspaceId) {
-      throw new LeaseTokenValidationError(
-        `ConnectorLease does not match workspace: ${leaseToken}`,
-      )
-    }
-
-    // 写入对账审计日志（§6.6 approval.verified）
-    await writeAuditLog({
-      actor: options?.actor ?? "system",
-      action: "approval.verified",
-      targetType: "approval",
-      targetId: leaseToken,
-      detail: `Verified and consumed approval checkpoint token ${leaseToken} for connector execution.`,
-      riskLevel: "low",
-      workspaceId,
-      workflowRunId: options?.workflowRunId,
-      traceId: options?.traceId,
-    })
     return
   }
 

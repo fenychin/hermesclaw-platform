@@ -146,6 +146,9 @@ describe("DEV_BYPASS: header workspaceId 不存在时回退 DB 首个 workspace�
     vi.mocked(prisma.industryPackInstallation.findFirst).mockResolvedValue(null as any);
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("DEV_BYPASS_AUTH", "true");
+    // 2026-11-03 PPT 插件挂载修复：bypass 回退新增 DEV_BYPASS_WORKSPACE_ID 优先级。
+    // 默认清空以回归旧「首个 workspace」行为；env 优先级在下方专项用例中验证。
+    vi.stubEnv("DEV_BYPASS_WORKSPACE_ID", "");
   });
 
   afterEach(() => {
@@ -165,6 +168,31 @@ describe("DEV_BYPASS: header workspaceId 不存在时回退 DB 首个 workspace�
       select: { id: true },
       orderBy: { createdAt: "asc" },
     });
+  });
+
+  it("DEV_BYPASS_WORKSPACE_ID 指向存在的工作空间（无 header）→ env 优先于首个 workspace（2026-11-03 插件挂载修复）", async () => {
+    vi.stubEnv("DEV_BYPASS_WORKSPACE_ID", "ws-admin");
+    vi.mocked(auth).mockResolvedValue(null as any);
+    vi.mocked(prisma.workspace.findFirst).mockImplementation(async (args: any) =>
+      args?.where?.id === "ws-admin" ? { id: "ws-admin" } : { id: "seed-ws-1" },
+    );
+
+    const ctx = await buildWorkspaceContext(makeRequest());
+
+    expect(ctx.workspaceId).toBe("ws-admin");
+    expect(ctx.role).toBe("OWNER");
+  });
+
+  it("DEV_BYPASS_WORKSPACE_ID 指向的工作空间不存在 → 回退 DB 首个 workspace", async () => {
+    vi.stubEnv("DEV_BYPASS_WORKSPACE_ID", "ws-gone");
+    vi.mocked(auth).mockResolvedValue(null as any);
+    vi.mocked(prisma.workspace.findFirst).mockImplementation(async (args: any) =>
+      args?.where?.id ? null : { id: "seed-ws-1" },
+    );
+
+    const ctx = await buildWorkspaceContext(makeRequest());
+
+    expect(ctx.workspaceId).toBe("seed-ws-1");
   });
 
   it("header 指向存在的 workspace → 原样透传，不触发 findFirst 回退", async () => {
