@@ -12,7 +12,14 @@
 
 SHA="${1:-unknown}"
 MARKER="/tmp/watchdog-fired-${SHA}"
-GREEN="http://127.0.0.1:3001/api/health"
+# 活跃色可能是 blue(3002) 或 green(3001)：写死 green 会在 blue 活跃时把正常
+# 构建误判为「活跃色健康失败」并杀掉（2026-11-11 切色后修正）。
+ACTIVE_COLOR="$(cat /opt/hermesclaw/active-color 2>/dev/null || echo green)"
+case "$ACTIVE_COLOR" in
+  *'"active": "blue"'*|*'"active":"blue"'*) ACTIVE_PORT=3002 ;;
+  *) ACTIVE_PORT=3001 ;;
+esac
+ACTIVE="http://127.0.0.1:${ACTIVE_PORT}/api/health"
 PUBLIC="https://os.acadai.cn/api/health"
 DEADLINE=$(( $(date +%s) + 1800 ))   # 最长 30 分钟
 GRACE_DEADLINE=$(( $(date +%s) + 180 ))  # 宽限 3 分钟等构建进程出现
@@ -40,10 +47,10 @@ while [ "$(date +%s)" -lt "$DEADLINE" ]; do
   fi
 
   # A. 活跃色健康
-  code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$GREEN" 2>/dev/null || echo 000)
+  code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$ACTIVE" 2>/dev/null || echo 000)
   if [ "$code" = "200" ]; then greenFail=0; else greenFail=$((greenFail+1)); fi
   if [ "$greenFail" -ge 2 ]; then
-    echo "[watchdog] TRIGGER A: green health fail x2 (last=$code) — killing build $(date +%H:%M:%S)"
+    echo "[watchdog] TRIGGER A: active($ACTIVE_PORT) health fail x2 (last=$code) — killing build $(date +%H:%M:%S)"
     pkill -f "docker build" 2>/dev/null
     break
   fi

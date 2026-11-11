@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Build: 697626c -> candidate green（§13.12.4 配方，2026-11-11 IM 加密入站轮）
+#
+# 当前拓扑：blue(9930ec9, 3002, 持网关) = 活跃色；green(4b48364, 3001) = 回滚色。
+# 本脚本只做「构建镜像」，不改任何切流点、不动活跃 blue。
+# 候选部署/健康验证由后续脚本完成；promote 必须另获管理员对 697626c 的逐次批准。
+# =============================================================================
+set -euo pipefail
+ENV_FILE=/opt/hermesclaw/env/production.env
+SHA=697626c
+FULL_SHA=697626c246a91f9b8354b66d6a33b9a4c5e4e75a
+BRANCH=v3.00.26.00-beta
+WT_DIR=/opt/hermesclaw/repo-$SHA
+BUILD_LOG=/opt/hermesclaw/build-$SHA.log
+BUILD_OK=0
+
+trap '' HUP
+exec >> "$BUILD_LOG" 2>&1
+echo "===== BUILD RUN START $(date -Is) pid=$$ ====="
+
+echo '=== 0. topology + disk + baseline ==='
+active=$(cat /opt/hermesclaw/active-color 2>/dev/null || echo '')
+case "$active" in
+  *'"active": "blue"'*|*'"active":"blue"'*) ;;
+  *) echo "ABORT: 本脚本假设活跃色=blue；读到 active-color=$active"; exit 1 ;;
+esac
+blue_gw=$(docker exec hermesclaw-app-blue printenv START_OPENCLAW_GATEWAY 2>/dev/null || echo unset)
+[ "$blue_gw" = "true" ] || { echo "ABORT: 活跃 blue 网关门禁=$blue_gw（应为 true）"; exit 1; }
+green_gw=$(docker exec hermesclaw-app-green printenv START_OPENCLAW_GATEWAY 2>/dev/null || echo unset)
+[ "$green_gw" = "false" ] || { echo "ABORT: 回滚 green 网关门禁=$green_gw（应为 false）"; exit 1; }
+echo "topology OK: active=blue gateway=true; green gateway=false"
+
+avail_kb=$(df -P / | awk 'NR==2{print $4}'); avail_gb=$((avail_kb/1048576)); echo "disk available: ${avail_gb}G"
+[ "$avail_gb" -ge 10 ] || { echo 'ABORT: disk <10G（§13.5）'; exit 1; }
+if ps aux | grep -vE 'grep' | grep -qE 'pkill -f|while.*ssh'; then
+  echo 'ABORT: 检测到事故恢复类后台循环残留（§13.10）'; exit 1
+fi
+
+# 单构建互斥 + 磁盘预清理 + cgroup 隔离 + 服务保护看门狗
+source /tmp/build-safeguards.sh "$SHA"
+
+restore_all() {
+  echo '=== restore: sidecars + green(standby, gateway=false) ==='
+  sysctl -w vm.swappiness=0 >/dev/null 2>&1 || true
+  docker start docker-cron-1 docker-research-service-1 docker-vision-ocr-service-1 \
+    docker-browser-vnc-1 docker-browser-use-svc-1 docker-browser-orchestrator-1 2>&1 || true
+  # green 为回滚色：恢复 Web，但网关必须保持关闭（单 Baileys 写者 = blue）
+  if ! docker ps --format '{{.Names}}' | grep -qx hermesclaw-app-green; then
+    local gimg
+    gimg=$(docker inspect --format '{{.Config.Image}}' hermesclaw-app-green 2>/dev/null || echo '')
+    [ -n "$gimg" ] && docker start hermesclaw-app-green 2>/dev/null || true
+  fi
+  echo "gateway procs(blue): $(docker exec hermesclaw-app-blue sh -c 'ps -eo comm | grep -c openclaw' 2>/dev/null || echo 0)"
+  docker ps --format '{{.Names}} {{.Status}}' | grep -E "cron|research|vision|browser|app-" | head -10 || true
+  free -m | head -2 | tail -1
+}
+trap restore_all EXIT
+
+echo '=== 1. fetch + worktree ==='
+cd /opt/hermesclaw/repo
+git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>&1 | tail -2
+git cat-file -e "$FULL_SHA^{commit}" || { echo "commit $FULL_SHA not found"; exit 1; }
+[ -d "$WT_DIR" ] && git worktree remove --force "$WT_DIR" || true
+git worktree add --detach "$WT_DIR" "$FULL_SHA"
+cd "$WT_DIR"; git log --oneline -1
+
+echo '=== 2. stop sidecars + idle green（活跃 blue Web 与网关不动）==='
+docker stop -t 5 docker-cron-1 docker-research-service-1 docker-vision-ocr-service-1 \
+  docker-browser-vnc-1 docker-browser-use-svc-1 docker-browser-orchestrator-1 2>&1 || true
+for c in $(docker ps --format '{{.Names}}' | grep -E '^hermes-browser-'); do docker stop -t 5 "$c" 2>&1 || true; done
+docker stop -t 5 hermesclaw-app-green 2>&1 || true
+sleep 3
+avail=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
+echo "MemAvailable=$((avail/1024))MB"
+for i in $(seq 1 18); do
+  avail=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
+  if [ "$avail" -ge 4194304 ]; then break; fi
+  echo "waiting memory settle... avail=$((avail/1024))MB"
+  sleep 5
+done
+echo "MemAvailable=$((avail/1024))MB (gate)"
+[ "$avail" -ge 4194304 ] || { echo 'ABORT: MemAvailable <4.0G'; exit 1; }
+
+echo '=== 3. swappiness=0 ==='
+sysctl -w vm.swappiness=0 >/dev/null 2>&1 || true
+
+echo '=== 4. 内存看门狗（128MB 阈值，60 分钟自停）==='
+(
+  exec 9>&-  # 不把构建锁继承给 60 分钟看门狗子 shell
+  end=$((SECONDS + 3600))
+  while [ "$SECONDS" -lt "$end" ]; do
+    a=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
+    if [ "$a" -lt 131072 ]; then
+      echo "$(date -Is) WATCHDOG_TRIP avail=${a}KB" >> "/opt/hermesclaw/build-watchdog-$SHA.log"
+      pkill -9 -f "next build" 2>/dev/null || true
+      pkill -9 -f "docker build" 2>/dev/null || true
+      break
+    fi
+    sleep 3
+  done
+) &
+
+echo '=== 5. build（复用 BuildKit 缓存，禁止 prune）==='
+get() { grep -m1 "^$1=" "$ENV_FILE" | cut -d= -f2-; }
+VNC_PASSWORD="$(get VNC_PASSWORD)"
+TURNSTILE_KEY="$(get NEXT_PUBLIC_TURNSTILE_SITE_KEY)"
+BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+docker build --progress=plain ${BUILD_SAFEGUARD_CGROUP_ARGS:-} \
+  --build-arg GIT_SHA="$SHA" \
+  --build-arg BUILD_TIME="$BUILD_TIME" \
+  --build-arg NEXT_PUBLIC_APP_URL="https://os.acadai.cn" \
+  --build-arg NEXT_PUBLIC_GIT_SHA="$SHA" \
+  --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY="$TURNSTILE_KEY" \
+  --build-arg VNC_PASSWORD="$VNC_PASSWORD" \
+  -t ghcr.io/fenychin/hermesclaw-app:$SHA \
+  -t hermesclaw-app:$SHA \
+  -f docker/Dockerfile .
+
+echo '=== 6. image smoke（§13.12.5）==='
+node_ver=$(docker run --rm --entrypoint node ghcr.io/fenychin/hermesclaw-app:$SHA -v 2>/dev/null || true)
+echo "node -v => $node_ver"
+case "$node_ver" in v24.22.*) ;; *) echo "ABORT: image node 不是 v24.22.x（$node_ver）"; exit 1 ;; esac
+V=$(docker run --rm --entrypoint openclaw ghcr.io/fenychin/hermesclaw-app:$SHA --version)
+echo "openclaw --version => $V"
+echo "$V" | grep -q '0\.0\.0' && { echo 'ABORT: openclaw 版本退化为 0.0.0'; exit 1; } || true
+
+BUILD_OK=1
+echo '=== image ready ==='
+docker images --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}' | grep "$SHA" | head -3
+df -h / | tail -1
+free -m | head -2 | tail -1
+echo "=== BUILD $SHA DONE ==="
