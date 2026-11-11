@@ -45,14 +45,32 @@ const BIND_PROMPT_TEXT_DISCORD = [
   "发送 /help 查看可用命令。",
 ].join("\n")
 
+/**
+ * Slack 的 `/` 前缀被平台保留为 Slash Command（未注册会被 Slack 直接拦截，
+ * 根本到不了 Events API）。Slack 个人入口改用 `!` 前缀普通消息，
+ * 路由层统一翻译为内部 `/` 命令。
+ */
+const BIND_PROMPT_TEXT_SLACK = [
+  "你的 Slack 账号尚未绑定 ORRIX 用户：",
+  "1. 登录 Web 端 →「设置 → IM 渠道 → 我的 IM 绑定」，生成 6 位绑定码；",
+  "2. 10 分钟内在本会话回复：!bind <绑定码>（普通消息，不是斜杠命令）。",
+  "发送 !help 查看可用命令。",
+].join("\n")
+
 function bindPromptFor(channel: string): string {
-  return channel === "discord" ? BIND_PROMPT_TEXT_DISCORD : BIND_PROMPT_TEXT
+  if (channel === "discord") return BIND_PROMPT_TEXT_DISCORD
+  if (channel === "slack") return BIND_PROMPT_TEXT_SLACK
+  return BIND_PROMPT_TEXT
 }
 
 function helpTextFor(channel: string): string {
-  return channel === "discord"
-    ? HELP_TEXT.replace("/bind <6位绑定码>", "/bind code:<6位绑定码>")
-    : HELP_TEXT
+  if (channel === "discord") {
+    return HELP_TEXT.replace("/bind <6位绑定码>", "/bind code:<6位绑定码>")
+  }
+  if (channel === "slack") {
+    return HELP_TEXT.replace(/· \//g, "· !").replace("发送 /help", "发送 !help")
+  }
+  return HELP_TEXT
 }
 
 // P2：chat_routed 的快速 ACK 文案 —— webhook 同步回执仅用于受理告知，
@@ -165,7 +183,12 @@ function channelPurpose(account: RouteInboundInput["account"]): RouteChannelPurp
 export async function routeInboundMessage(
   input: RouteInboundInput
 ): Promise<RouteInboundAction> {
-  const text = (input.text ?? "").trim()
+  const rawText = (input.text ?? "").trim()
+  // Slack：`!bind 123456` → `/bind 123456`（平台保留 `/` 前缀给 Slash Command）
+  const text =
+    input.channel === "slack" && rawText.startsWith("!")
+      ? `/${rawText.slice(1).trim()}`
+      : rawText
 
   if (!text) {
     return { kind: "ignored", reason: `非文本消息类型: ${input.msgType || "unknown"}` }

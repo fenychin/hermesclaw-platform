@@ -312,3 +312,37 @@ describe("项目客服入口：与个人入口物理隔离", () => {
     expect(findUniqueBinding).not.toHaveBeenCalled()
   })
 })
+
+describe("Slack 普通消息命令（平台保留 / 前缀）", () => {
+  it("[长期红线] 未绑定提示使用 !bind 普通消息语法（不能教用户 /bind）", async () => {
+    findUniqueBinding.mockResolvedValue(null)
+
+    const action = await routeInboundMessage({
+      ...BASE,
+      channel: "slack",
+      text: "你好",
+      account: PERSONAL_ACCOUNT,
+    })
+
+    expect(action.kind).toBe("bind_prompt")
+    if (action.kind === "bind_prompt") {
+      expect(action.reply).toContain("!bind")
+      expect(action.reply).not.toContain("回复：/bind")
+    }
+  })
+
+  it("[长期红线] !help 翻译为内部 /help 并返回 Slack 前缀帮助", async () => {
+    const action = await routeInboundMessage({
+      ...BASE,
+      channel: "slack",
+      text: "!help",
+      account: PERSONAL_ACCOUNT,
+    })
+
+    expect(action.kind).toBe("help")
+    if (action.kind === "help") {
+      expect(action.reply).toContain("!bind")
+      expect(action.reply).toContain("!project")
+    }
+  })
+})

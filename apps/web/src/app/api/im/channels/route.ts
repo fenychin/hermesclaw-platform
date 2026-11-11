@@ -22,6 +22,10 @@ import {
   setDiscordInteractionsEndpoint,
   DiscordProvisionError,
 } from "@/lib/server/im/discord-provision"
+import {
+  prepareSlackCredentials,
+  SlackProvisionError,
+} from "@/lib/server/im/slack-provision"
 
 const UpsertChannelSchema = z.object({
   channel: ImChannelSchema,
@@ -39,7 +43,8 @@ export async function GET(request: Request) {
     const purpose = purposeParam ? ImChannelPurposeSchema.safeParse(purposeParam) : null
     if (purpose && !purpose.success) return errorResponse("purpose 仅支持 personal / project_cs", 400)
     const channels = await listChannelAccounts(ctx.workspaceId, purpose?.data)
-    return successResponse({ channels })
+    // workspaceId 供前端拼装 WeCom/Slack 回调地址（第三方后台需逐字登记）
+    return successResponse({ channels, workspaceId: ctx.workspaceId })
   } catch (e) {
     logger.error("[im/channels] GET 获取渠道列表失败", {
       error: e instanceof Error ? e.message : String(e),
@@ -67,7 +72,9 @@ export async function POST(request: Request) {
         ? await prepareTelegramCredentials(parsed.data.credentials, request)
         : parsed.data.channel === "discord"
           ? await prepareDiscordCredentials(parsed.data.credentials, request, ctx.workspaceId)
-          : parsed.data.credentials
+          : parsed.data.channel === "slack"
+            ? await prepareSlackCredentials(parsed.data.credentials)
+            : parsed.data.credentials
 
     const account = await upsertChannelAccount({
       workspaceId: ctx.workspaceId,
@@ -116,6 +123,9 @@ export async function POST(request: Request) {
       return errorResponse(`${e.message}（${e.reason}）${e.nextStep}`, 400)
     }
     if (e instanceof DiscordProvisionError) {
+      return errorResponse(`${e.message}（${e.reason}）${e.nextStep}`, 400)
+    }
+    if (e instanceof SlackProvisionError) {
       return errorResponse(`${e.message}（${e.reason}）${e.nextStep}`, 400)
     }
     logger.error("[im/channels] POST 保存渠道配置失败", {

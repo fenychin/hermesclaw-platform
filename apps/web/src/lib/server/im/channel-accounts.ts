@@ -81,14 +81,21 @@ const FeishuCredentialsSchema = z.object({
   // 属 TOFU（appId 非机密，攻击者可抢注 token 后伪造明文事件）；新保存必须
   // 显式提供，已有学习行仍可在 webhook 侧兼容。
   verificationToken: z.string().min(1, "请填写飞书 Verification Token（事件订阅页）"),
+  /** 可选：启用「加密事件」时填写（AES-256-CBC 解密用） */
+  encryptKey: z.string().optional(),
 })
 
 const WecomCredentialsSchema = z.object({
   corpId: z.string().min(1),
   corpSecret: z.string().min(1),
   agentId: z.string().min(1),
-  token: z.string().optional(),
-  encodingAESKey: z.string().optional(),
+  // 2026-11-11：真实企微回调是 AES 加密 XML，Token + EncodingAESKey 是验签/解密
+  // 必需项；缺失时 webhook fail-closed（不再接受明文 JSON 伪回调）。
+  token: z.string().min(1, "请填写企微回调 Token（接收消息服务器配置）"),
+  encodingAESKey: z
+    .string()
+    .length(43, "EncodingAESKey 必须为 43 位字符")
+    .regex(/^[A-Za-z0-9+/]+$/, "EncodingAESKey 只能是 base64 字符"),
 })
 
 const TelegramCredentialsSchema = z.object({
@@ -130,6 +137,12 @@ const WhatsappCredentialsSchema = z.object({
  */
 const SlackCredentialsSchema = z.object({
   botToken: z.string().min(1),
+  // 2026-11-11：Events API 验签必需（Slack App → Basic Information → Signing Secret）
+  signingSecret: z.string().min(1, "请填写 Slack Signing Secret（Events API 验签）"),
+  /** auth.test 自动回填 */
+  teamId: z.string().optional(),
+  botUserId: z.string().optional(),
+  teamName: z.string().optional(),
 })
 
 const CREDENTIAL_SCHEMAS: Record<ImChannel, z.ZodType<ImChannelCredentials>> = {
@@ -678,7 +691,12 @@ export function mergeOAuthCredentials(
       return {
         appId: cfg.appId,
         appSecret: cfg.appSecret,
-        verificationToken: typeof credentials.verificationToken === "string" ? credentials.verificationToken : "",
+        verificationToken:
+          typeof credentials.verificationToken === "string"
+            ? credentials.verificationToken
+            : "",
+        encryptKey:
+          typeof credentials.encryptKey === "string" ? credentials.encryptKey : undefined,
       }
     }
     return credentials

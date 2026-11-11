@@ -54,10 +54,9 @@ import { ImBindingPanel } from "./_components/im-binding-panel";
 
 type ImChannel = "feishu" | "wecom" | "telegram" | "discord" | "whatsapp" | "slack";
 
-// Slack 不在个人 IM 入口：当前代码库只有 Slack 办公应用（OAuth + MCP 工具），
-// 没有个人 IM 入站适配器；若在这里提供 Bot Token 表单会产生「保存成功但收发不通」
-// 的假闭环。Slack 请走 /brain/connectors 的 OAuth 一键授权。
-const IM_CHANNELS: ImChannel[] = ["feishu", "wecom", "telegram", "discord", "whatsapp"];
+// Slack（2026-11-11）：Events API 入站 + chat.postMessage 出站已闭环，
+// 凭据需 Bot Token + Signing Secret，回调地址在保存弹窗内展示。
+const IM_CHANNELS: ImChannel[] = ["feishu", "wecom", "slack", "telegram", "discord", "whatsapp"];
 
 const CHANNEL_LABELS: Record<ImChannel, string> = {
   feishu: "飞书",
@@ -89,14 +88,18 @@ const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: s
     { key: "appId", label: "App ID", placeholder: "cli_xxx", secret: false },
     { key: "appSecret", label: "App Secret", placeholder: "••••••••••••", secret: true },
     { key: "verificationToken", label: "Verification Token", placeholder: "飞书开放平台 → 事件订阅 → Verification Token", secret: true },
+    { key: "encryptKey", label: "Encrypt Key", placeholder: "启用「加密事件」时填写（可选）", secret: true, required: false },
   ],
   wecom: [
     { key: "corpId", label: "企业 ID (CorpID)", placeholder: "ww_xxx", secret: false },
     { key: "corpSecret", label: "应用 Secret", placeholder: "••••••••••••", secret: true },
     { key: "agentId", label: "Agent ID", placeholder: "1000002", secret: false },
+    { key: "token", label: "回调 Token", placeholder: "企微后台 → 接收消息服务器配置 → Token", secret: true },
+    { key: "encodingAESKey", label: "EncodingAESKey", placeholder: "43 位字符（接收消息服务器配置）", secret: true },
   ],
   slack: [
     { key: "botToken", label: "Bot Token", placeholder: "xoxb-…（Slack App → OAuth & Permissions）", secret: true },
+    { key: "signingSecret", label: "Signing Secret", placeholder: "Slack App → Basic Information → App Credentials", secret: true },
   ],
   telegram: [
     { key: "botToken", label: "Bot Token", placeholder: "123456:ABC-xxx", secret: true },
@@ -162,6 +165,37 @@ function formatRelativeTime(dateStr?: string): string {
 }
 
 // ============================================================
+// 回调地址提示（企微/Slack 必须逐字登记到平台后台）
+// ============================================================
+
+function CallbackUrlHint({ label, url, hint }: { label: string; url: string; hint: string }) {
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("回调地址已复制");
+    } catch {
+      toast.error("复制失败，请手动选中复制");
+    }
+  };
+  return (
+    <div className="rounded-lg border border-info/30 bg-info/5 p-3 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-foreground">{label}</span>
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="shrink-0 rounded-md border border-border bg-card px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+        >
+          复制
+        </button>
+      </div>
+      <code className="block break-all font-mono text-[10px] text-foreground">{url}</code>
+      <p className="text-[10px] text-hint leading-relaxed">{hint}</p>
+    </div>
+  );
+}
+
+// ============================================================
 // 新增/重新配置 渠道弹窗（POST upsert）
 // ============================================================
 
@@ -170,6 +204,7 @@ function ChannelUpsertDialog({
   presetPurpose = "personal",
   isExisting,
   oauthMeta,
+  workspaceId,
   canForceLogout,
   onOpenChange,
   onSaved,
@@ -178,6 +213,8 @@ function ChannelUpsertDialog({
   presetPurpose?: ChannelPurpose;
   isExisting: boolean;
   oauthMeta: ImOAuthMeta | null;
+  /** 当前工作区 ID：企微/Slack 回调地址需逐字登记到平台后台 */
+  workspaceId: string | null;
   /** ADMIN/OWNER：允许跨工作区强制解绑 WhatsApp 全局账号 */
   canForceLogout: boolean;
   onOpenChange: (v: boolean) => void;
@@ -211,12 +248,17 @@ function ChannelUpsertDialog({
           ? oauthMeta?.wecom.oauthConfigured === true
           : false;
 
-  // 沿用模式下展示的字段（飞书仅 Verification Token，必填；企微零字段）
+  // 沿用模式下展示的字段（飞书仅 Verification Token + 可选 Encrypt Key；
+  // 企微仍需回调 Token / EncodingAESKey —— 应用密钥可沿用，但回调加密凭据不可）
   const visibleFields: typeof CHANNEL_CREDENTIAL_FIELDS[ImChannel] =
     channel === "feishu" && oauthReuse
-      ? CHANNEL_CREDENTIAL_FIELDS.feishu.filter((f) => f.key === "verificationToken")
+      ? CHANNEL_CREDENTIAL_FIELDS.feishu.filter(
+          (f) => f.key === "verificationToken" || f.key === "encryptKey",
+        )
       : channel === "wecom" && oauthReuse
-        ? []
+        ? CHANNEL_CREDENTIAL_FIELDS.wecom.filter(
+            (f) => f.key === "token" || f.key === "encodingAESKey",
+          )
         : (CHANNEL_CREDENTIAL_FIELDS[channel] ?? []);
 
   const requiredFields = visibleFields.filter((f) => f.required !== false);
@@ -224,6 +266,17 @@ function ChannelUpsertDialog({
   const isWhatsApp = channel === "whatsapp";
   const canSubmit = !submitting && filledRequiredCount === requiredFields.length;
   const isIMChannel = channel === "feishu" || channel === "wecom";
+
+  // 企微/Slack 的回调地址必须包含 workspaceId（多租户消歧）；
+  // 企微另需 purpose（个人入口 / 项目客服入口使用不同企业应用）。
+  const publicOrigin =
+    typeof window !== "undefined" ? window.location.origin : "https://os.acadai.cn";
+  const callbackUrl =
+    workspaceId && channel === "wecom"
+      ? `${publicOrigin}/api/openclaw/channels/webhook/wecom?workspaceId=${encodeURIComponent(workspaceId)}&purpose=${purpose}`
+      : workspaceId && channel === "slack"
+        ? `${publicOrigin}/api/openclaw/channels/webhook/slack?workspaceId=${encodeURIComponent(workspaceId)}&purpose=${purpose}`
+        : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -303,6 +356,13 @@ function ChannelUpsertDialog({
             </button>
           </div>
           <div className="p-5 space-y-4">
+            {callbackUrl && channel === "wecom" && (
+              <CallbackUrlHint
+                label="企业微信回调 URL（先登记再扫码）"
+                url={callbackUrl}
+                hint="企微后台「应用 → 接收消息 → 设置 API 接收」粘贴此 URL；Token / EncodingAESKey 与刚保存的一致。企微会立即 GET 校验，通过后才能收到消息。"
+              />
+            )}
             <p className="text-xs text-muted-foreground leading-relaxed">
               凭据已保存。用 {CHANNEL_LABELS[channel]} App 扫码并确认授权后，任务结果将推送到你的账号。
             </p>
@@ -470,6 +530,22 @@ function ChannelUpsertDialog({
               保存时系统会自动校验 Token 并向 Telegram 注册本站回调地址（无需手动
               setWebhook）。要求服务器可访问 api.telegram.org 且本站为公网 HTTPS 地址。
             </p>
+          )}
+
+          {callbackUrl && channel === "wecom" && (
+            <CallbackUrlHint
+              label="企业微信回调 URL"
+              url={callbackUrl}
+              hint="先保存凭据，再到企微后台「应用 → 接收消息 → 设置 API 接收」粘贴此 URL；Token / EncodingAESKey 必须与上方填写一致。保存时企微会立即发起 GET 校验，通过后才能真正收到消息。"
+            />
+          )}
+
+          {callbackUrl && channel === "slack" && (
+            <CallbackUrlHint
+              label="Slack Events API Request URL"
+              url={callbackUrl}
+              hint="先保存凭据（账号落库后回调才可解析），再到 Slack App → Event Subscriptions 粘贴此 URL 并点 Verify。建议订阅 message.im / message.channels / app_mention；Bot 权限至少 chat:write、im:history、im:read、app_mentions:read。"
+            />
           )}
 
           {channel === "discord" && (
@@ -666,6 +742,7 @@ export default function ImChannelsPage() {
   const canAccess = !!session && !membersLoading;
 
   const [accounts, setAccounts] = useState<ChannelAccountSummary[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [oauthMeta, setOauthMeta] = useState<ImOAuthMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -687,6 +764,9 @@ export default function ImChannelsPage() {
         setLoadError(json.error ?? `HTTP ${res.status}`);
       } else {
         setAccounts((json.data?.channels ?? []) as ChannelAccountSummary[]);
+        if (typeof json.data?.workspaceId === "string") {
+          setWorkspaceId(json.data.workspaceId);
+        }
       }
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "加载失败");
@@ -822,11 +902,11 @@ export default function ImChannelsPage() {
         </div>
 
         <p className="text-[10px] text-hint leading-relaxed">
-          Slack 办公应用不走个人 IM 入口：请到{" "}
+          Slack 同时支持个人 IM 对话（本页 Events API 接入）与办公应用 OAuth（
           <a href="/brain/connectors" className="text-brand underline underline-offset-2">
             连接器
-          </a>{" "}
-          完成 Slack OAuth 一键授权（MCP 工具，用于办公自动化；当前不支持个人 IM 对话）。
+          </a>
+          ，用于 MCP 工具）。个人对话需在 Slack App 中启用 Event Subscriptions 并订阅消息事件。
         </p>
 
         {/* 我的 IM 绑定：个人号必须 /bind 才能把入站消息接到对话/项目 */}
@@ -988,6 +1068,7 @@ export default function ImChannelsPage() {
             presetPurpose={presetPurpose}
             isExisting={presetExisting}
             oauthMeta={oauthMeta}
+            workspaceId={workspaceId}
             canForceLogout={currentRole === "ADMIN" || currentRole === "OWNER"}
             onOpenChange={(v) => { if (!v) setUpsertOpen(false); }}
             onSaved={() => void fetchAccounts({ silent: true })}

@@ -32,7 +32,7 @@ import {
 import { z } from "zod"
 
 const MockIngressSchema = z.object({
-  channel: z.enum(["feishu", "wecom", "telegram", "whatsapp", "discord"]),
+  channel: z.enum(["feishu", "wecom", "telegram", "whatsapp", "discord", "slack"]),
   text: z.string().min(1).max(4000),
   projectId: z.string().optional(),
   workspaceId: z.string().optional(),
@@ -45,11 +45,22 @@ const MockIngressSchema = z.object({
 
 /** 各渠道 mock 凭据（通过渠道凭据 schema 校验的假值；出站必然失败仅记日志） */
 const MOCK_CREDENTIALS: Record<string, ImChannelCredentials> = {
-  feishu: { appId: "cli_mock_app_id", appSecret: "mock_app_secret" },
-  wecom: { corpId: "mock_corp", corpSecret: "mock_secret", agentId: "1000000" },
+  feishu: {
+    appId: "cli_mock_app_id",
+    appSecret: "mock_app_secret",
+    verificationToken: "mock_verification_token",
+  },
+  wecom: {
+    corpId: "mock_corp",
+    corpSecret: "mock_secret",
+    agentId: "1000000",
+    token: "mock_wecom_token",
+    encodingAESKey: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG",
+  },
   telegram: { botToken: "0000000000:mock_token", secretToken: "mock_secret_token" },
   whatsapp: { phone: "+10000000000", sessionName: "mock-session" },
   discord: { botToken: "mock_bot_token", publicKey: "0".repeat(64) },
+  slack: { botToken: "xoxb-mock", signingSecret: "mock_signing_secret" },
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -90,7 +101,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!account && (input.ensureAccount ?? true)) {
       await upsertChannelAccount({
         workspaceId,
-        channel: input.channel as "feishu" | "wecom" | "telegram" | "whatsapp" | "discord",
+        channel: input.channel as "feishu" | "wecom" | "telegram" | "whatsapp" | "discord" | "slack",
         purpose: mockPurpose,
         displayName: `Mock ${input.channel}${mockPurpose === "project_cs" ? "（客服）" : ""}`,
         credentials: MOCK_CREDENTIALS[input.channel],

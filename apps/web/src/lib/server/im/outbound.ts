@@ -11,6 +11,8 @@ const WECOM_BASE_URL = "https://qyapi.weixin.qq.com"
 const TELEGRAM_BASE_URL = "https://api.telegram.org"
 // P4：Discord Bot REST API v10（创建消息 Authorization: Bot <token>）
 const DISCORD_API_BASE = "https://discord.com/api/v10"
+// 2026-11-11：Slack Web API（chat.postMessage 走 Bot Token）
+const SLACK_API_BASE = "https://slack.com/api"
 const HTTP_TIMEOUT_MS = 10_000
 const TOKEN_SKEW_MS = 5 * 60 * 1000
 
@@ -335,6 +337,31 @@ async function sendDiscordText(input: SendReplyInput): Promise<SendReplyResult> 
   return { ok: true }
 }
 
+// 2026-11-11：Slack Bot 出站（chat.postMessage）
+// target 即 Slack channel（事件里的 channel / channel_id），DM 与频道通用；
+// Slack 习惯返回 HTTP 200 + { ok:false, error }，必须同时校验 ok 字段。
+async function sendSlackText(input: SendReplyInput): Promise<SendReplyResult> {
+  const botToken = typeof input.credentials.botToken === "string" ? input.credentials.botToken : ""
+  if (!botToken) {
+    return { ok: false, error: "Slack 凭据缺失 botToken" }
+  }
+
+  const res = await fetchJson(`${SLACK_API_BASE}/chat.postMessage`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      Authorization: `Bearer ${botToken}`,
+    },
+    body: JSON.stringify({ channel: input.target, text: input.text }),
+  })
+  if (!res.ok || res.body?.ok !== true) {
+    const error = `Slack 发送失败: ${readString(res.body, "error") ?? `HTTP ${res.status}`}`
+    logger.warn("[im/outbound] Slack 消息发送失败", { error, target: input.target })
+    return { ok: false, error }
+  }
+  return { ok: true }
+}
+
 // P4：WhatsApp 个人号协议出站（OpenClaw Gateway send RPC）
 // 个人号无官方 REST API：出站统一经 gateway WS 转发到 WhatsApp 通道适配器；
 // to 接受 E.164（DM）或群 JID（@g.us），显式指定 channel 避免落到 gateway 默认
@@ -369,6 +396,7 @@ export async function sendChannelReply(input: SendReplyInput): Promise<SendReply
   if (input.channel === "wecom") return sendWecomText(input)
   if (input.channel === "telegram") return sendTelegramText(input)
   if (input.channel === "discord") return sendDiscordText(input)
+  if (input.channel === "slack") return sendSlackText(input)
   if (input.channel === "whatsapp") return sendWhatsappText(input)
   return { ok: false, error: `渠道 ${input.channel} 的出站能力将在后续阶段接入` }
 }

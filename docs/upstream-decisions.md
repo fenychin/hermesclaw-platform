@@ -1240,3 +1240,19 @@
 - **决策人**：Workspace ADMIN（2026-11-10 会话选择「原地升级主网关到 2026.11.2」）。生产 promote 仍须按 §13.7.2 对该具体构建逐次批准。
 - **决策跟踪**：回归门禁 = `whatsapp-qr-login` 单测（start/wait 映射、provider 缺失、权限错误、状态提取、logout）+ `whatsapp-gateway` 会话行多形状解析 + `channel-config` CLI 双形状解析 + `connector-setup-whatsapp` 既有 3 例 + tsc 0 错误；候选色 e2e 必须用真实手机完成一次扫码→收发→解绑；未通过前禁止 promote。
 - **部署与回滚工装**：候选色脚本 `scripts/deploy/oc2026.11.2-candidate-blue.sh`（ACR/GHCR 取镜像 + 镜像内 Node/openclaw 冒烟 + blue 候选部署 + 四点版本/端口/网关归属/新代码证据，**不切流**）；promote 门禁脚本 `scripts/deploy/oc2026.11.2-promote-blue.sh`（强制 `CONFIRM_PROMOTE=yes` + `approvedBy` + 批准 SHA 逐字一致；切流前 `node:sqlite VACUUM INTO` 状态备份；网关归属切换；router-3000 三切流点；切流前失败自动回滚）。运行手册见 `docs/deploy/whatsapp-gateway-2026.11.2-candidate.md`。
+
+## #044 | 2026-11-11 | 企微 / Slack / 飞书加密入站补齐（IM 渠道「保存成功但收不到消息」根治）
+
+- **触发需求**：用户要求「用同样简洁明了的配置方式把 Telegram / Discord 等完整接入闭环，并深度复审飞书 / 企微 / Slack / Telegram / Discord / WhatsApp 数据链配置完整闭环安全稳定接入」。审查发现三类真实断链：① 企微真实回调是 AES-256-CBC 加密 XML + `msg_signature`，旧适配器只接受明文 JSON，渠道显示「已启用」但永远收不到消息；② Slack 个人 IM 网格只有 Bot Token 出站（MCP 工具），Events API 未接线，保存后收发不通；③ 飞书开启「加密事件」后 body 只有 `{encrypt}`，旧适配器在验签阶段直接 fail-closed，合法事件全部 400。
+- **上游版本**：企业微信「接收消息服务器」回调协议（Token + EncodingAESKey，AES-256-CBC / PKCS#7 32 字节块）；Slack Events API（v0 HMAC-SHA256 + 5 分钟时间窗）与 Web API `chat.postMessage`；飞书事件订阅加密模式（AES-256-CBC，key=SHA256(Encrypt Key)）。
+- **审查结论（UIRR）**：
+  - L1/L2/L4 ❌：Industry Pack / Harness / Hermes Agent 无对应协议解析能力。
+  - L3 ✅（协议层）：三平台官方协议公开且稳定；本地已具备 `WecomChannelAdapter` / `FeishuChannelAdapter` 的归一化接口与 `sendChannelReply` 出站骨架，缺的是加密 envelope 处理与 Slack adapter。
+  - L5 ✅：复用既有 `IncomingMessage` / `runInboundPipeline` / `sendChannelReply` 全链路，不新增第二套消息模型。
+  - L6 🆕 仅新增协议纯函数（`wecom-crypto.ts` / `feishu-crypto.ts` / `slack-webhook.ts`）与 `sendSlackText` 出站分支；上游无等价 SDK 可复用，且不引入新依赖（Node `crypto` 足够）。
+- **兜底方案**：① 企微：`wecom-crypto.ts` 实现签名（SHA1 字典序）、AES 解密、XML 解析与适配器 JSON 投影；webhook 路由新增 XML 分支（验签 → 解密 → 复用既有解析/路由/回执），成功回 `success` 纯文本；新增 GET `echostr` URL 校验（按 workspaceId + purpose 精确解析账号）；凭据 schema 改为 Token + 43 位 EncodingAESKey 必填。② Slack：`slack-webhook.ts` 实现 v0 验签、`url_verification`、message / app_mention 解析、Bot/子类型/跨 team 过滤；`outbound.ts` 新增 `chat.postMessage`；设置页恢复 Slack 渠道卡片并展示 Events API Request URL；由于 Slack 保留 `/` 前缀，绑定命令改用 `!bind <code>` 普通消息，路由层统一翻译。③ 飞书：`feishu-crypto.ts` 解密 `{encrypt}`；适配器加密模式改为先验 HMAC（密文解密交接入层），修复「配置 Encrypt Key 后所有事件 400」；UI 增加可选 Encrypt Key 字段。④ 三类非消息事件（订阅通知 / 已读回执 / Bot 自发消息）在验签后快速 200 ACK，避免平台重推风暴。
+- **安全边界**：所有解密失败 / 签名不符 / CorpID 不匹配一律 fail-closed（400/401），不返回部分明文；AESKey / Signing Secret / Token 不写日志；企微 GET 校验同样验签；Slack 事件校验 team_id 与 botUserId（防跨 team 伪造与自回环）。
+- **用户侧动作**：企微后台粘贴页面展示的回调 URL（含 workspaceId + purpose），填写同一 Token / EncodingAESKey；Slack App 先保存凭据，再把 Events API Request URL 粘贴并 Verify，订阅 message.im / message.channels / app_mention，授予 chat:write、im:history、im:read、app_mentions:read；飞书仅在开启加密事件时填写 Encrypt Key。
+- **退出条件**：若 OpenClaw Gateway 后续提供统一的企微/Slack 入站适配与凭据托管，改为复用上游 Gateway 通道并保留本实现作为降级；每 6 个月 review。
+- **决策人**：Workspace 管理员（2026-11-11 会话指令：补齐 IM 数据链闭环后重新发布）
+- **决策跟踪**：`wecom-crypto` 7 例 + `slack-webhook` 7 例 + `feishu-crypto` 3 例 + `slack-outbound` 3 例 + Slack 凭据 2 例 + Feishu 适配器加密 20 例 + IM 路由 Slack 命令 2 例全绿；tsc 0 错误；候选色需用真实企微回调 / Slack Events / 飞书加密事件各完成一次收发验收后再 promote。

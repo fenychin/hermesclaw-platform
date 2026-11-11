@@ -152,6 +152,16 @@ export function ImBindingPanel({ canWrite }: { canWrite: boolean }) {
     }
   }
 
+  const copySlackCommand = async (code: string) => {
+    const command = `!bind ${code}`
+    try {
+      await navigator.clipboard.writeText(command)
+      toast.success("已复制，请在 Slack 会话中作为普通消息发送")
+    } catch {
+      toast.info(`请手动发送：${command}`)
+    }
+  }
+
   const activeBindings = bindings.filter((b) => b.status === "active")
   const pendingBindings = bindings.filter((b) => b.status === "pending")
   const whatsappActive = activeBindings.find((b) => b.channel === "whatsapp")
@@ -177,15 +187,18 @@ export function ImBindingPanel({ canWrite }: { canWrite: boolean }) {
       </div>
 
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        飞书 / 企微扫码会自动绑定；<strong className="text-foreground">WhatsApp / Telegram / Discord 没有 OAuth 身份</strong>，
+        飞书 / 企微扫码会自动绑定；<strong className="text-foreground">WhatsApp / Telegram / Discord / Slack 没有 OAuth 身份</strong>，
         需在这里生成 6 位绑定码，再到对应渠道发送{" "}
         <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/bind 123456</code>
         （Discord 用斜杠命令{" "}
         <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/bind code:123456</code>
+        ；Slack 用普通消息{" "}
+        <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">!bind 123456</code>
         ）。绑定后对话页会出现「IM &lt;渠道&gt; · 个人助手」；发送{" "}
         <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/projects</code>{" "}
         查看项目、<code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/project 1</code>{" "}
-        进入项目。
+        进入项目（Slack 将 <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/</code> 换成{" "}
+        <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">!</code>）。
       </p>
 
       {error && <p className="text-xs text-danger">{error}</p>}
@@ -215,6 +228,19 @@ export function ImBindingPanel({ canWrite }: { canWrite: boolean }) {
             <button
               type="button"
               onClick={() => void copyDiscordCommand(visibleCode)}
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-accent"
+            >
+              <Copy className="size-3.5" />
+              复制
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground">
+              Slack 普通消息：!bind {visibleCode}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copySlackCommand(visibleCode)}
               className="inline-flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-accent"
             >
               <Copy className="size-3.5" />

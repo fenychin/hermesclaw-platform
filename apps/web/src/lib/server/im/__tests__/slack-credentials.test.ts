@@ -11,15 +11,25 @@ import { IM_CHANNELS, validateChannelCredentials } from "../channel-accounts";
  * 契约（[长期红线]）：
  *   1. slack 必须存在于 IM_CHANNELS（设置页与 API 的 schema 同源）
  *   2. slack 凭据 schema：botToken 必填、非空字符串
+ *   3. 2026-11-11 Events API 接入后 signingSecret 必填（验签能力不可缺省）
  */
 describe("Slack 渠道凭据", () => {
   it("slack 在 IM_CHANNELS 中（设置页有入口）", () => {
     expect(IM_CHANNELS).toContain("slack");
   });
 
-  it("botToken 必填：合法 token 通过，缺失/空串拒绝", () => {
-    expect(validateChannelCredentials("slack", { botToken: "xoxb-1234567890" }).ok).toBe(true);
+  it("botToken + signingSecret 必填：合法凭据通过，缺任一拒绝", () => {
+    expect(
+      validateChannelCredentials("slack", {
+        botToken: "xoxb-1234567890",
+        signingSecret: "s3cr3t",
+      }).ok,
+    ).toBe(true);
     expect(validateChannelCredentials("slack", {}).ok).toBe(false);
     expect(validateChannelCredentials("slack", { botToken: "" }).ok).toBe(false);
+    expect(validateChannelCredentials("slack", { botToken: "xoxb-1234567890" }).ok).toBe(false);
+    expect(
+      validateChannelCredentials("slack", { botToken: "xoxb-1234567890", signingSecret: "" }).ok,
+    ).toBe(false);
   });
 });

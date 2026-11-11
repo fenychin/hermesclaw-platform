@@ -51,6 +51,11 @@ say() { printf '\n=== %s ===\n' "$*"; }
 abort() { echo "ABORT: $*" >&2; exit 1; }
 
 say "0. 预检（候选健康 + 逐版本批准一致 + 回滚网不同 SHA）"
+# 构建进行中禁止切流：构建/部署叠加会触发整机饥饿并误杀活跃色（§13.10）
+BUILD_LOCK="${BUILD_LOCK_FILE:-/var/lock/hermesclaw-build.lock}"
+if command -v flock >/dev/null 2>&1 && ! flock -n "$BUILD_LOCK" true 2>/dev/null; then
+  abort "检测到进行中的镜像构建（lock=$BUILD_LOCK）；等待构建结束后再 promote（§13.10）"
+fi
 CANDIDATE_SHA=$(curl -s --max-time 8 http://127.0.0.1:3002/api/version | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 | cut -c1-7)
 OLD_SHA=$(curl -s --max-time 8 http://127.0.0.1:3001/api/version | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 | cut -c1-7)
 [ -n "$CANDIDATE_SHA" ] || abort "无法读取候选 blue 的 SHA"
