@@ -363,6 +363,9 @@ export const AuditAction = {
   /** 讨论超时巡检（2026-10-15 项目讨论引擎，闸#8） */
   MAINTENANCE_DISCUSSION_TIMEOUT_COMPLETED: "maintenance.discussion-timeout.completed",
   MAINTENANCE_DISCUSSION_TIMEOUT_FAILED: "maintenance.discussion-timeout.failed",
+  // 配置医生修复复检（2026-11-11 PR-3）：到期 repaired 的复检与自动回滚
+  MAINTENANCE_CONFIG_DOCTOR_POSTCHECK_COMPLETED: "maintenance.config-doctor-postcheck.completed",
+  MAINTENANCE_CONFIG_DOCTOR_POSTCHECK_FAILED: "maintenance.config-doctor-postcheck.failed",
 
   // ─── 业务操作 ──────────────────────────────────────
   // 注：行业特定审计动作（如询盘/报价创建）由应用层或行业包声明，
@@ -805,6 +808,24 @@ export const AuditAction = {
   GROWTH_STUDIO_RUN_CREATE: "growth.studio.run.create",
   /** 营销工作室：「生成」键（脚本整体审批 + 全镜头入队，关键决策①） */
   GROWTH_STUDIO_GENERATE: "growth.studio.run.generate",
+  // ─── 配置医生 Config Doctor（2026-11-11，PR-1 只读诊断）───
+  // 契约：§6.2.1「未注册即禁止调用」。修复类动作
+  // （proposed / applied / failed / rolled_back）在 PR-3 注册后再调用。
+  /** 对话内配置体检完成（只读，不产生任何配置写） */
+  CONFIG_DOCTOR_DIAGNOSED: "config.doctor.diagnosed",
+  // ─── 配置医生修复闭环（2026-11-11 PR-3，§6.5.1 单点审批例外）───
+  /** 修复计划已生成并进入沙盒校验（未写活表） */
+  CONFIG_DOCTOR_REPAIR_PROPOSED: "config.doctor.repair.proposed",
+  /** 沙盒候选配置通过零写校验 */
+  CONFIG_DOCTOR_SANDBOX_VERIFIED: "config.doctor.sandbox.verified",
+  /** 用户确认风险并批准（单人审批，决策记录） */
+  CONFIG_DOCTOR_REPAIR_ACKNOWLEDGED: "config.doctor.repair.acknowledged",
+  /** 修复已应用到活表 */
+  CONFIG_DOCTOR_REPAIR_APPLIED: "config.doctor.repair.applied",
+  /** 修复应用失败（已补偿或待补偿） */
+  CONFIG_DOCTOR_REPAIR_FAILED: "config.doctor.repair.failed",
+  /** 修复被回滚（手动或 postcheck 自动） */
+  CONFIG_DOCTOR_REPAIR_ROLLED_BACK: "config.doctor.repair.rolled_back",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]
