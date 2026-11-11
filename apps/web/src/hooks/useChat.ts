@@ -6,6 +6,7 @@ import { parseSSEStream } from "@/lib/sse-parser";
 import { pruneHistoryForLlmContext } from "@/lib/chat-history";
 import { truncateTitle } from "@/lib/utils";
 import { toast } from "sonner";
+import type { ConfigDoctorCardData } from "@/types/config-doctor";
 // Phase 5.8：LLM 工具调用状态反馈 — 监听 browser_tool_start/end SSE 帧更新呼吸边框状态
 import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
 import {
@@ -227,6 +228,13 @@ export function useChat(options?: {
    * 每次 sendMessage 开始时重置为 null。
    */
   const [deniedResources, setDeniedResources] = useState<Array<{ resourceClass: string; reasonCode: string }> | null>(null);
+  /**
+   * PR-1.5：配置体检卡片数据（`type: "configDoctorReport"` SSE 帧）。
+   *
+   * 内核在 config_doctor 工具成功返回后推送；服务端已按角色裁剪
+   * `detailLevel`（ADMIN/OWNER=full，其他=summary）。每次新一轮对话重置。
+   */
+  const [configDoctorReport, setConfigDoctorReport] = useState<ConfigDoctorCardData | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   // ── 2026-11-03 后台任务持久化 ────────────────────────────────
   // 当前对话的服务端后台运行 ID（响应头 X-Bg-Run-Id）：
@@ -523,6 +531,8 @@ export function useChat(options?: {
       setError(null);
       // P1-7：每次新对话开始时重置 deniedResources
       setDeniedResources(null);
+      // PR-1.5：配置体检卡片仅属于上一轮，新一轮开始时清空
+      setConfigDoctorReport(null);
       setStreamPhase(null);
 
       // P1-16: 重置重连状态（每次新对话开始时清零）
@@ -924,6 +934,13 @@ export function useChat(options?: {
               // 同时写入控制台便于调试（生产环境日志已由后端 audit log 覆盖）
               if (typeof console !== "undefined") {
                 console.warn("[useChat] 部分项目资源因安全策略未进入模型上下文", denied);
+              }
+            } else if (parsed.type === "configDoctorReport" && (parsed as { report?: unknown }).report) {
+              // PR-1.5：配置体检卡片。服务端已按角色裁剪技术明细（detailLevel），
+              // 前端只做渲染，不再二次判断权限。
+              const report = (parsed as { report: ConfigDoctorCardData }).report;
+              if (Array.isArray(report.findings)) {
+                setConfigDoctorReport(report);
               }
             } else if (parsed.type === "browser_tool_start") {
               // Phase 5.8：LLM 工具调用开始 → 触发呼吸边框
@@ -1459,6 +1476,8 @@ export function useChat(options?: {
     setMessages([]);
     messagesRef.current = [];
     isStreamingRef.current = false;
+    // PR-1.5：清空对话时一并收起体检卡片
+    setConfigDoctorReport(null);
     // 清空 trace 节流状态，取消挂起的 RAF
     rafScheduledRef.current = false;
     traceRef.current = null;
@@ -1841,5 +1860,13 @@ export function useChat(options?: {
      * UI 应在非 null 时渲染 banner 提示，引导用户联系 Workspace OWNER
      */
     deniedResources,
+    /**
+     * PR-1.5：配置体检卡片数据
+     * - null: 本轮未做体检
+     * - ConfigDoctorCardData: 六域 finding 投影（已按角色裁剪 detailLevel）
+     */
+    configDoctorReport,
+    /** 用户手动关闭体检卡片 */
+    dismissConfigDoctorReport: () => setConfigDoctorReport(null),
   };
 }

@@ -37,6 +37,9 @@ import { checkConfidentialLeak, StreamingContentGuard } from "@/lib/server/confi
 import { guardOutput } from "@/lib/server/output-guard";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { ConfigFaultCode } from "@/lib/server/config-doctor/fault-codes";
+import { createConfigFaultRecorder } from "@/lib/server/config-doctor/fault-event";
+import { handleConfigDoctorTool } from "@/lib/server/config-doctor/chat-tool";
 import { dispatchTaskFromChat } from "@/lib/server/task-dispatch-service";
 import { TaskDispatchError } from "@/lib/server/task-dispatch-service";
 import { classifyChatIntent } from "@/lib/server/intent-service";
@@ -474,6 +477,16 @@ export async function handleChatPost(
   });
   const traceId = reasoningTrace.traceId;
 
+  // PR-0 故障可见化：本轮对话作用域的配置故障记录器。
+  // 仅在静默降级点调用 record()：同步返回（不拖慢首帧），内部 fire-and-forget
+  // 落 AgentLog；同一故障码本轮只记一次，避免重试写放大。
+  const configFaults = createConfigFaultRecorder({
+    workspaceId: ctx.workspaceId,
+    taskId: resolvedTaskId,
+    workflowRunId: resolvedWorkflowRunId,
+    traceId,
+  });
+
   // research.deliverable 异步派发短路
   // 注：userQuery 已将多模态数组 content 展平为纯文本（Phase 3），闭包内引用不会丢失窄化
   if (isExplicitDispatch && lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
@@ -709,7 +722,8 @@ export async function handleChatPost(
         taskId: resolvedTaskId,
         traceId,
         error: err instanceof Error ? err.message : String(err),
-      })
+      });
+      configFaults.record(ConfigFaultCode.KNOWLEDGE_PIPELINE_DEGRADED, err);
     }
   }
 
@@ -797,6 +811,7 @@ export async function handleChatPost(
       workspaceId: ctx.workspaceId,
       error: err instanceof Error ? err.message : String(err),
     });
+    configFaults.record(ConfigFaultCode.SKILL_CATALOG_UNAVAILABLE, err);
   }
 
   // FIND-02 修复（2026-09-07）：交付型意图信号计算（纯规则、零 LLM 延迟）。
@@ -853,6 +868,7 @@ export async function handleChatPost(
     if (cognitiveSessionId && memoryRefs.length > 0) await backfillMemoryRefs(cognitiveSessionId, memoryRefs)
   } catch (err) {
     logger.warn("[chat/route] retrieveMemoryContext 失败（不阻断 chat 主链路）", { workspaceId: ctx.workspaceId, taskId: resolvedTaskId, error: err instanceof Error ? err.message : String(err) })
+    configFaults.record(ConfigFaultCode.MEMORY_RETRIEVAL_FAILED, err);
   }
 
   let resolvedCapsuleId: string | undefined;
@@ -901,6 +917,7 @@ export async function handleChatPost(
     } catch (err) {
       logger.warn("[chat/route] buildCapsuleForChat 失败（Fail Closed）", { projectId: p.projectId, taskId: resolvedTaskId, error: err instanceof Error ? err.message : String(err) });
       resolvedCapsuleId = undefined;
+      configFaults.record(ConfigFaultCode.PROJECT_CONTEXT_UNAVAILABLE, err);
     }
 
     // 2026-10-16 M2（ruflo 记忆闭环修复）：项目聊天注入该项目最新讨论报告作为「历史决议」。
@@ -945,6 +962,7 @@ ${latest.content.slice(0, 1500)}
       workspaceId: ctx.workspaceId,
       error: err instanceof Error ? err.message : String(err),
     });
+    configFaults.record(ConfigFaultCode.MCP_DISCOVERY_FAILED, err);
   }
 
   // 子代理（Agent 工具）调用计数（请求作用域）：限次防成本爆炸
@@ -1002,6 +1020,9 @@ ${latest.content.slice(0, 1500)}
       // 简单问答不注入任何工具（技能/连接器/MCP/插件/子代理/浏览器），
       // 缩减 system prompt 与 tools 定义，降低 TTFT（2026-11-08）
       disableTools: preflight.simple,
+      // PR-0 故障可见化：本轮已记录的配置降级提示（最多每码一条），
+      // 由内核在流式开头以 stage 帧下发，用户在对话内直接看到"哪个能力失效"。
+      degradationNotices: configFaults.notices(),
     },
     {
       openStream: (o: any, od: any) => {
@@ -1059,6 +1080,14 @@ ${latest.content.slice(0, 1500)}
       completeTraceStep: (st: any, u: any) => completeTraceStep(st as any, u),
       // P2-5 同源修复：桥接层强制注入 workspaceId，避免依赖 DB 默认值导致租户归属错误
       writeLog: (i: any) => writeAgentLog({ ...i, workspaceId: i?.workspaceId ?? ctx.workspaceId }),
+      // PR-1 配置医生（只读诊断）：内核仅在注入本执行器时暴露 config_doctor 工具。
+      // 未注入的消费者（IM / project-chat）保持零改动、不出现该工具。
+      runConfigDoctor: (args: Record<string, unknown>) =>
+        handleConfigDoctorTool(
+          args,
+          { workspaceId: ctx.workspaceId, role: ctx.role, userId: ctx.userId },
+          traceId,
+        ),
       loadLogsSummary: buildLogsSummaryLoader(ctx.workspaceId),
       detectContentType: (content: string) => isDeliveryReportContent(content) ? "delivery-report" : null,
       // PPT 幻灯片终稿装配（2026-11-04/05）：slides-only 输出 → guizang 模板拼接 →
@@ -1525,6 +1554,7 @@ ${latest.content.slice(0, 1500)}
           }
         } catch (err) {
           logger.warn("[chat/route] writeChatMemory 失败（不阻断响应）", { workspaceId: ctx.workspaceId, taskId: resolvedTaskId, error: err instanceof Error ? err.message : String(err) });
+          configFaults.record(ConfigFaultCode.MEMORY_WRITE_FAILED, err);
         }
 
         try {

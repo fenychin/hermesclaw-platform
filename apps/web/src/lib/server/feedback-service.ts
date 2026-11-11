@@ -170,6 +170,8 @@ export async function listFeedback(
   options?: {
     status?: string
     intent?: string
+    /** 来源过滤：user（用户手动）| config_doctor（配置医生自动回流） */
+    source?: string
     limit?: number
     offset?: number
   },
@@ -178,6 +180,7 @@ export async function listFeedback(
     workspaceId,
     ...(options?.status && options.status !== "all" ? { status: options.status } : {}),
     ...(options?.intent && options.intent !== "all" ? { intent: options.intent } : {}),
+    ...(options?.source && options.source !== "all" ? { source: options.source } : {}),
   }
 
   const limit = Math.min(options?.limit ?? 50, 100)
@@ -196,6 +199,7 @@ export async function listFeedback(
         rawContent: true,
         clarifiedContent: true,
         status: true,
+        source: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -227,6 +231,8 @@ export interface FeedbackListItem {
   userName: string
   userEmail: string
   intent: string
+  /** 来源：user | config_doctor */
+  source?: string
   rawContent: string
   clarifiedContent: string
   status: string

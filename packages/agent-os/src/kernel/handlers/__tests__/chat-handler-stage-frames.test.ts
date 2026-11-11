@@ -220,3 +220,82 @@ describe("对话透明化 — stage 阶段帧", () => {
     expect(deps.invokePluginTool).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * PR-0 故障可见化契约（2026-11-11）
+ *
+ * route 侧把本轮静默降级汇总为 degradationNotices 传入内核，
+ * 内核必须以 stage 帧（stage="degradation", status="error"）下发，
+ * 供前端执行时间线直接展示「哪个能力失效」。
+ */
+describe("[PR-0] 配置降级提示 — degradation stage 帧", () => {
+  it("下发的每条通知都渲染为 error 阶段帧，且 stepId 可按故障码定位", async () => {
+    const { deps } = makeDeps({
+      onStream: async (_params, onDelta) => {
+        await onDelta("答复正文", false);
+      },
+    });
+
+    const frames = await runChat(
+      {
+        ...baseInput,
+        degradationNotices: [
+          {
+            faultCode: "CONFIG_MEMORY_RETRIEVAL_FAILED",
+            message: "记忆检索本次未生效，本轮按无记忆模式回答",
+          },
+          {
+            faultCode: "CONFIG_SKILL_CATALOG_UNAVAILABLE",
+            message: "技能与插件目录加载失败，本轮可能无法调用相关能力",
+          },
+        ],
+      },
+      deps,
+    );
+
+    const degradation = frames.filter(
+      (f) => f.type === "stage" && f.stage === "degradation",
+    );
+    expect(degradation).toHaveLength(2);
+    expect(degradation.every((f) => f.status === "error")).toBe(true);
+    expect(degradation.map((f) => f.stepId)).toEqual([
+      "degradation:CONFIG_MEMORY_RETRIEVAL_FAILED",
+      "degradation:CONFIG_SKILL_CATALOG_UNAVAILABLE",
+    ]);
+    // 提示文案原样透出，且不进入 LLM 上下文
+    expect(degradation[0].label).toBe("记忆检索本次未生效，本轮按无记忆模式回答");
+  });
+
+  it("未传 degradationNotices 时不下发任何 degradation 帧（向后兼容）", async () => {
+    const { deps } = makeDeps({
+      onStream: async (_params, onDelta) => {
+        await onDelta("答复正文", false);
+      },
+    });
+
+    const frames = await runChat(baseInput, deps);
+    expect(
+      frames.filter((f) => f.type === "stage" && f.stage === "degradation"),
+    ).toHaveLength(0);
+  });
+
+  it("空消息的通知被跳过，不产生空帧", async () => {
+    const { deps } = makeDeps({
+      onStream: async (_params, onDelta) => {
+        await onDelta("答复正文", false);
+      },
+    });
+
+    const frames = await runChat(
+      {
+        ...baseInput,
+        degradationNotices: [{ faultCode: "CONFIG_MCP_DISCOVERY_FAILED", message: "" }],
+      },
+      deps,
+    );
+
+    expect(
+      frames.filter((f) => f.type === "stage" && f.stage === "degradation"),
+    ).toHaveLength(0);
+  });
+});

@@ -33,6 +33,8 @@ import type { GatewayClient } from "./gateway-client"
 import { getGatewayWsClient } from "./gateway-ws-client"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { createExecutionEvent } from "@orrix/agent-os/adapter"
+// P1-7 收口（2026-11-11）：审批租约 DB 校验抽为中立原语，与配置医生共用同一实现
+import { ApprovalLeaseValidationError, verifyApprovalLease } from "@/lib/server/approval-lease"
 
 // ============================================================
 // 类型定义
@@ -1104,50 +1106,30 @@ export async function validateLeaseToken(
     actor?: string
   },
 ): Promise<void> {
-  const { prisma } = await import("@/lib/prisma")
-  const { writeAuditLog } = await import("@/lib/server/audit")
-
   // lease- 前缀：内存临时租约，格式校验放行
   if (leaseToken.startsWith("lease-")) {
     return
   }
 
   // acp- 前缀：审批检查点授权，查询数据库状态（§6.6）
+  //
+  // 2026-11-11（P1-7 收口）：DB 校验原语抽到 lib/server/approval-lease.ts，
+  // 与配置医生共用同一实现，避免两处各写一遍「存在/已批准/未过期/同租户」判断。
+  // 此处只做异常类型翻译，保持对外契约（LeaseTokenValidationError）不变。
   if (leaseToken.startsWith("acp-")) {
-    const checkpoint = await prisma.approvalCheckpoint.findUnique({
-      where: { checkpointId: leaseToken },
-    })
-
-    if (!checkpoint || checkpoint.decision !== "approved") {
-      throw new LeaseTokenValidationError(
-        `ConnectorLease token is invalid or not approved: ${leaseToken}`,
-      )
+    try {
+      await verifyApprovalLease(leaseToken, workspaceId, {
+        actor: options?.actor,
+        traceId: options?.traceId,
+        workflowRunId: options?.workflowRunId,
+        targetType: "approval",
+      })
+    } catch (error) {
+      if (error instanceof ApprovalLeaseValidationError) {
+        throw new LeaseTokenValidationError(error.message)
+      }
+      throw error
     }
-
-    if (checkpoint.expiresAt.getTime() < Date.now()) {
-      throw new LeaseTokenValidationError(
-        `ConnectorLease token has expired: ${leaseToken}`,
-      )
-    }
-
-    if (checkpoint.workspaceId !== workspaceId) {
-      throw new LeaseTokenValidationError(
-        `ConnectorLease does not match workspace: ${leaseToken}`,
-      )
-    }
-
-    // 写入对账审计日志（§6.6 approval.verified）
-    await writeAuditLog({
-      actor: options?.actor ?? "system",
-      action: "approval.verified",
-      targetType: "approval",
-      targetId: leaseToken,
-      detail: `Verified and consumed approval checkpoint token ${leaseToken} for connector execution.`,
-      riskLevel: "low",
-      workspaceId,
-      workflowRunId: options?.workflowRunId,
-      traceId: options?.traceId,
-    })
     return
   }
 

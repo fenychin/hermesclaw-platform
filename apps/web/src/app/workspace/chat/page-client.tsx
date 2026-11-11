@@ -17,6 +17,7 @@ import { ConversationArea } from "@/components/pages/new/conversation-area";
 import { shouldHandleLoadParam } from "@/lib/chat-history";
 
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
+import { ConfigDoctorCard } from "@/components/pages/new/config-doctor-card";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
 import { LiveBrowserPanel } from "@/components/browser/live-browser-panel";
 // Phase 5.8：VncBrowserPanel 使用 noVNC（纯客户端库，依赖 DOM/WebSocket），
@@ -298,6 +299,9 @@ function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }
     appendExternalMessages,
     revealMessage,
     ensureConversation,
+    // PR-1.5：配置体检卡片
+    configDoctorReport,
+    dismissConfigDoctorReport,
   } = useChat({
     // 2026-11-03 服务端任务持久化：服务端为每次对话注册后台运行（X-Bg-Run-Id）。
     // 话题切路由卸载后，重进时凭该 ID 轮询 /api/chat/background 恢复进度。
@@ -1379,6 +1383,9 @@ function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }
 
           {/* 行业包未安装提醒 — 仅在未安装任何行业包时展示 */}
           <IndustryPackReminder />
+
+          {/* 配置体检卡片（PR-1.5）：仅在 config_doctor 工具成功执行后出现 */}
+          <ConfigDoctorCard report={configDoctorReport} onDismiss={dismissConfigDoctorReport} />
 
           {/* 工作流上下文确认卡片 — 预填模式下展示，3 秒后自动 fade-out（v2） */}
           <AnimatePresence>

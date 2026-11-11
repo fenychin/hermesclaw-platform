@@ -423,6 +423,15 @@ export interface ChatHandlerDeps {
     prompt: string;
     subagentType?: string;
   }) => Promise<string>;
+
+  /**
+   * 配置医生（Config Doctor）执行器（2026-11-11 PR-1）。
+   *
+   * 只读诊断：接收工具参数，返回 JSON 字符串（含六域 finding 与 summary）。
+   * 内核不做数据访问，全部能力由 apps/web 的 config-doctor 服务注入；
+   * 未注入时不暴露工具（向后兼容，IM / project-chat 等消费者零改动）。
+   */
+  runConfigDoctor?: (args: Record<string, unknown>) => Promise<string>;
 }
 
 // ==============================
@@ -622,6 +631,19 @@ export interface ChatInput {
    * 已挂载技能/斜杠命令/任务型意图/含图/浏览器会话一律为 false（不关闭）。
    */
   disableTools?: boolean;
+
+  /**
+   * 配置降级提示（PR-0 故障可见化，2026-11-11）。
+   *
+   * 由 route 侧的故障记录器（config-doctor/fault-event）汇总：本轮已发生的
+   * 静默降级（记忆检索失败 / 知识慢道降级 / 能力目录加载失败 / MCP 发现失败 /
+   * 项目上下文未载入 / 记忆写入失败）。
+   *
+   * handler 在流式开头以 `type:"stage"` 帧下发（stage="degradation",
+   * status="error"），前端复用既有执行时间线渲染为一行提示——不新增协议、
+   * 不进入 LLM 上下文。同一故障码每轮最多一条（route 侧已去重）。
+   */
+  degradationNotices?: Array<{ faultCode: string; message: string }>;
 }
 
 // ==============================
@@ -1488,6 +1510,55 @@ export const SUBAGENT_TOOLS_SYSTEM_PROMPT = `
 `;
 
 // ==============================
+// 配置医生工具（Config Doctor，2026-11-11 PR-1）
+// ==============================
+
+/** 工具名常量：内核与 route 侧共用，避免字符串漂移 */
+export const CONFIG_DOCTOR_TOOL_NAME = "config_doctor";
+
+export const CONFIG_DOCTOR_TOOL_DEFINITION = [
+  {
+    type: "function" as const,
+    function: {
+      name: CONFIG_DOCTOR_TOOL_NAME,
+      description:
+        "对「智慧大脑」六域配置做一次只读体检：记忆体、知识中心、技能、插件、连接器、行业包。" +
+        "当用户反馈某个能力『用不了 / 不生效 / 连不上 / 调不出来 / 装了没用』，或上一轮工具返回了 CONFIG_ 开头的错误码时必须调用。" +
+        "只诊断、不修改任何配置。",
+      parameters: {
+        type: "object",
+        properties: {
+          operation: {
+            type: "string",
+            enum: ["diagnose"],
+            description: "当前仅支持 diagnose（执行一次完整体检）",
+          },
+        },
+        required: [],
+      },
+    },
+  },
+];
+
+export const CONFIG_DOCTOR_TOOLS_SYSTEM_PROMPT = `
+
+== 配置体检工具（可用）==
+
+你拥有一个只读体检工具 config_doctor，用于诊断「智慧大脑」六域配置问题（记忆体 / 知识中心 / 技能 / 插件 / 连接器 / 行业包）。
+
+### 何时必须调用
+- 用户描述某能力不可用：连不上、不生效、没反应、调不出来、装了没用、权限被拒。
+- 上一轮工具结果里出现 CONFIG_ 开头的错误码。
+
+### 使用规则（不可违反）
+- 本工具**只诊断、不修复**：禁止承诺"我直接帮你改好"。给出问题定位与操作路径，由用户自行在对应管理页处理。
+- 只依据工具真实返回的 findings 作答：不得编造未列出的配置项、不得推测未返回的数值。
+- 按 severity 从高到低说明：哪一项失效 → 影响什么 → 建议怎么做。
+- state=transient 的项属于瞬时抖动或正常等待（如绑定待审、心跳陈旧），提醒用户观察即可，不要当作故障渲染。
+- 返回内容不含凭据与源码细节，不要追问我"具体的密钥/路径是什么"。
+`;
+
+// ==============================
 // MCP 工具族（外部 MCP Server 工具闭环，2026-10-12 MCP 执行面立项）
 // ==============================
 
@@ -2126,6 +2197,16 @@ export async function executeChatStream(
     })}\n\n`);
   }
 
+  // PR-0 故障可见化：下发 route 侧已发生的配置降级提示。
+  // 复用既有 stage 帧（前端执行时间线），status=error 以橙色呈现；
+  // 不进入 LLM 上下文，不影响生成逻辑。
+  for (const notice of input.degradationNotices ?? []) {
+    if (!notice?.message) continue;
+    emitStage("degradation", notice.message, "error", {
+      stepId: `degradation:${notice.faultCode}`,
+    });
+  }
+
   // 累积完整内容用于流结束后的内容类型检测（交付报告判定）
   let fullContent = "";
   // 流式守卫拦截标记：一旦命中，后续所有 delta 不再转发
@@ -2207,6 +2288,8 @@ export async function executeChatStream(
     !toolsDisabled && Boolean(deps.invokeConnector) && hasExecutableConnector;
   // 子代理工具：注入 runSubagent 即启用（2026-11-02 隔离执行，code-review 两轴评审依赖）
   const enableSubagentTool = !toolsDisabled && Boolean(deps.runSubagent);
+  // 配置医生工具：注入 runConfigDoctor 即启用（2026-11-11 PR-1 只读诊断）
+  const enableConfigDoctorTool = !toolsDisabled && Boolean(deps.runConfigDoctor);
   // 任一工具启用即进入工具循环
   const enableAnyTools =
     enableBrowserTools ||
@@ -2214,7 +2297,8 @@ export async function executeChatStream(
     enableMcpTools ||
     enableSkillTool ||
     enableConnectorTool ||
-    enableSubagentTool;
+    enableSubagentTool ||
+    enableConfigDoctorTool;
   // 诊断日志（2026-07-24）：确认 enableBrowserTools 状态
   console.log(`[chat-handler] enableBrowserTools=${enableBrowserTools}, enablePluginTools=${enablePluginTools}, enableMcpTools=${enableMcpTools}(servers=${mcpManifest.length}), enableSkillTool=${enableSkillTool}(skills=${capabilitySkills.length}), enableConnectorTool=${enableConnectorTool}(connectors=${capabilityConnectors.length}), hasLiveBrowserSessionId=${Boolean(input.liveBrowserSessionId)}, hasInvokeBrowserTool=${Boolean(deps.invokeBrowserTool)}, liveBrowserSessionId=${input.liveBrowserSessionId?.slice(0, 8) ?? "null"}`)
 
@@ -2246,6 +2330,7 @@ export async function executeChatStream(
       : "") +
     (enableMcpTools ? buildMcpToolsSystemPrompt(mcpManifest) : "") +
     (enableSubagentTool ? SUBAGENT_TOOLS_SYSTEM_PROMPT : "") +
+    (enableConfigDoctorTool ? CONFIG_DOCTOR_TOOLS_SYSTEM_PROMPT : "") +
     capabilitySystemPrompt;
 
   // 合并工具定义：浏览器工具 + 外部技能安装工具 + MCP 工具 + 能力工具（技能/连接器）+ 子代理
@@ -2255,6 +2340,7 @@ export async function executeChatStream(
     ...(enableMcpTools ? buildMcpToolsDefinition(mcpManifest) : []),
     ...buildCapabilityToolsDefinition({ enableSkillTool, enableConnectorTool }),
     ...(enableSubagentTool ? SUBAGENT_TOOLS_DEFINITION : []),
+    ...(enableConfigDoctorTool ? CONFIG_DOCTOR_TOOL_DEFINITION : []),
   ];
 
   // 工具循环状态：每轮 LLM 响应可能是纯文本（结束）或 tool_calls（继续）
@@ -2411,6 +2497,8 @@ export async function executeChatStream(
         const isSkillTool = tc.name === "load_skill";
         const isConnectorTool = tc.name === "invoke_connector";
         const isCapabilityTool = isSkillTool || isConnectorTool;
+        // 配置医生：按名识别，未注入执行器时返回 TOOL_DISABLED，不落浏览器兜底
+        const isConfigDoctorTool = tc.name === CONFIG_DOCTOR_TOOL_NAME;
         const isPluginTool = PLUGIN_TOOL_NAMES.has(tc.name) && deps.invokePluginTool;
         const mcpTarget = isCapabilityTool ? null : parseMcpToolName(tc.name);
         const isMcpTool = Boolean(mcpTarget && deps.invokeMcpTool);
@@ -2432,23 +2520,25 @@ export async function executeChatStream(
                   tc.arguments.action ? ` · ${String(tc.arguments.action)}` : ""
                 }`,
               }
-            : isPluginTool
-              ? { type: "workflow.plan", label: `插件操作：${tc.name}` }
-              : isMcpTool
-                ? {
-                    type: "connector.call",
-                    label: `MCP 工具：${mcpTarget!.server}/${mcpTarget!.toolName}`,
-                  }
-                : isSubagentTool
+            : isConfigDoctorTool
+              ? { type: "llm.generate", label: "配置体检：智慧大脑六域" }
+              : isPluginTool
+                ? { type: "workflow.plan", label: `插件操作：${tc.name}` }
+                : isMcpTool
                   ? {
-                      type: "llm.generate",
-                      label: `子代理：${
-                        typeof tc.arguments.description === "string" && tc.arguments.description
-                          ? clipStageText(String(tc.arguments.description), 40)
-                          : "独立分析"
-                      }`,
+                      type: "connector.call",
+                      label: `MCP 工具：${mcpTarget!.server}/${mcpTarget!.toolName}`,
                     }
-                  : { type: "connector.call", label: `网页操作：${tc.name}` };
+                  : isSubagentTool
+                    ? {
+                        type: "llm.generate",
+                        label: `子代理：${
+                          typeof tc.arguments.description === "string" && tc.arguments.description
+                            ? clipStageText(String(tc.arguments.description), 40)
+                            : "独立分析"
+                        }`,
+                      }
+                    : { type: "connector.call", label: `网页操作：${tc.name}` };
         const toolStartedAt = Date.now();
         const toolStep = deps.addTraceStep(trace, {
           type: toolMeta.type,
@@ -2462,7 +2552,7 @@ export async function executeChatStream(
         emitTrace();
 
         // Phase 5.8：推送 browser_tool_start 帧（前端据此开启呼吸边框）— 仅浏览器工具
-        if (!isCapabilityTool && !isPluginTool && !isMcpTool && !isSubagentTool) {
+        if (!isCapabilityTool && !isConfigDoctorTool && !isPluginTool && !isMcpTool && !isSubagentTool) {
           enqueue(`data: ${JSON.stringify({
             type: "browser_tool_start",
             tool: tc.name,
@@ -2497,7 +2587,36 @@ export async function executeChatStream(
                     errorCode: "TOOL_DISABLED",
                     message: "invoke_connector 工具未启用（当前没有可执行动作的已连接连接器）",
                   })
-              : isPluginTool
+              : isConfigDoctorTool
+                ? deps.runConfigDoctor
+                  ? await (async () => {
+                      const raw = await deps.runConfigDoctor!(tc.arguments);
+                      // PR-1.5：把工具结果里的 card 投影转成独立帧，前端渲染配置体检卡片。
+                      // 服务端已按角色裁剪 detailLevel；此处只做透传，不解构业务字段。
+                      try {
+                        const parsed = JSON.parse(raw) as {
+                          ok?: boolean;
+                          card?: { findings?: unknown };
+                        };
+                        if (parsed?.ok === true && parsed.card) {
+                          enqueue(
+                            `data: ${JSON.stringify({
+                              type: "configDoctorReport",
+                              report: parsed.card,
+                            })}\n\n`,
+                          );
+                        }
+                      } catch {
+                        // 非 JSON 结果（异常/降级）不推送卡片帧
+                      }
+                      return raw;
+                    })()
+                  : JSON.stringify({
+                      ok: false,
+                      errorCode: "TOOL_DISABLED",
+                      message: "config_doctor 工具未启用（配置诊断能力未注入）",
+                    })
+                : isPluginTool
                 ? await deps.invokePluginTool!({
                     toolName: tc.name,
                     args: tc.arguments,
@@ -2592,7 +2711,7 @@ export async function executeChatStream(
           } as (typeof loopMessages)[number]);
         }
         // Phase 5.8：推送 browser_tool_end 帧（前端据此关闭呼吸边框）— 仅浏览器工具
-        if (!isCapabilityTool && !isPluginTool && !isMcpTool && !isSubagentTool) {
+        if (!isCapabilityTool && !isConfigDoctorTool && !isPluginTool && !isMcpTool && !isSubagentTool) {
           enqueue(`data: ${JSON.stringify({ type: "browser_tool_end" })}\n\n`);
         }
       }

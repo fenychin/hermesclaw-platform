@@ -28,6 +28,13 @@ const nextConfig: NextConfig = {
   //   TaskEnvelope / AutomationLevel 等 40+ 类型未从 @hermesclaw/event-contracts
   //   导出），完成后改为 `ignoreBuildErrors: false`（全环境严格）
   typescript: { ignoreBuildErrors: process.env.NODE_ENV !== "production" },
+  // 配置医生（PR-3）：构建期版本信号。
+  // 与运行期 DEPLOYMENT_PROFILE 组成双信号门禁（见 docs/design/config-doctor-plan-v2.md §1.2）：
+  // BUILD_EDITION 在打包时内联，运行时改环境变量无效；单点泄露不足以打开修复通道。
+  // 默认 cloud = 关闭修复（fail-closed）。
+  env: {
+    BUILD_EDITION: process.env.BUILD_EDITION ?? "cloud",
+  },
   // ★ Next.js 15.3+ 默认启用 Instrumentation Hook，无需 experimental.instrumentationHook
 
   // ★ 按 CLAUDE.md §11.3(L1) — 对 barrel-export 库做模块级 tree-shaking

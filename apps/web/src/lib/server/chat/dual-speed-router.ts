@@ -130,6 +130,14 @@ export interface ChatPreflightSignals {
   needsMcp: boolean
   /** 需要记忆召回（始终 true，保持跨会话续接；保留字段便于后续按场景裁剪） */
   needsMemory: boolean
+  /**
+   * 需要配置体检（PR-1，2026-11-11）。
+   *
+   * 命中时强制关闭简单问答快路径（simple=false），否则 `disableTools`
+   * 会把 config_doctor 工具一起关掉——那样「连不上」这类最短、最真实的
+   * 求助就不会得到任何诊断。
+   */
+  needsConfigDoctor: boolean
   /** 判定理由（写入结构化日志，便于回查为什么快/慢） */
   reason: string
 }
@@ -162,6 +170,18 @@ const TASK_INTENT_RE =
 
 /** MCP 显式意图（其余请求只用已缓存清单，不在首帧前现场发现） */
 const MCP_EXPLICIT_RE = /mcp|模型上下文协议|model\s+context\s+protocol|服务器工具/i
+
+/**
+ * 能力不可用语义（PR-1 配置医生的触发词表）。
+ *
+ * 刻意保持**窄口径**：只收「某能力坏了/用不了」的明确表述，
+ * 不收泛化的「不行/有问题/呢」，避免把闲聊打进工具路径、牺牲既有 TTFT 收益。
+ */
+const CAPABILITY_TROUBLE_RE =
+  /连不上|连不了|连接失败|连接不上|用不了|用不成|不生效|没生效|未生效|没反应|没有反应|调用不了|调不出来|调不出|装不上|安装失败|一直转圈|一直失败|权限被拒|被拒绝|未配置|没有配置|不工作/i
+
+/** 显式配置体检意图（用户直接要求诊断/检查配置） */
+const CONFIG_DOCTOR_EXPLICIT_RE = /配置体检|诊断配置|检查配置|查一下配置|查配置|配置检查|帮我诊断|体检一下/i
 
 /**
  * 构建对话预检信号（纯函数，0ms，零 I/O）。
@@ -200,6 +220,10 @@ export function buildChatPreflight(
 
   const needsMcp = MCP_EXPLICIT_RE.test(query)
 
+  // PR-1 配置体检触发：能力不可用语义 或 显式体检要求
+  const needsConfigDoctor =
+    CAPABILITY_TROUBLE_RE.test(query) || CONFIG_DOCTOR_EXPLICIT_RE.test(query)
+
   const needsCapabilityCatalog =
     hasMountedSkills ||
     hasSelectedConnectors ||
@@ -217,6 +241,7 @@ export function buildChatPreflight(
     !explicitDeepMode &&
     !needsCapabilityCatalog &&
     !needsMcp &&
+    !needsConfigDoctor &&
     !longQuery &&
     query.length > 0
 
@@ -236,6 +261,7 @@ export function buildChatPreflight(
     else if (taskIntent) reasonParts.push("任务型意图")
   }
   if (needsMcp) reasonParts.push("显式MCP意图")
+  if (needsConfigDoctor) reasonParts.push("能力不可用/配置体检")
   if (longQuery) reasonParts.push("长请求")
 
   return {
@@ -245,6 +271,7 @@ export function buildChatPreflight(
     needsCapabilityCatalog,
     needsMcp,
     needsMemory: true,
+    needsConfigDoctor,
     reason: reasonParts.length > 0 ? reasonParts.join(" · ") : "日常问答（快路径）",
   }
 }
