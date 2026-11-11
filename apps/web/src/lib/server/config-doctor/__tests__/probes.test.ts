@@ -33,8 +33,8 @@ vi.mock("@/lib/prisma", () => ({
     workspace: { findUnique: vi.fn(), ...writeSpies },
     memory: { count: vi.fn(), ...writeSpies },
     knowledgeAsset: { groupBy: vi.fn(), count: vi.fn(), ...writeSpies },
-    skill: { count: vi.fn(), ...writeSpies },
-    skillBinding: { count: vi.fn(), ...writeSpies },
+    skill: { count: vi.fn(), findMany: vi.fn(async () => []), ...writeSpies },
+    skillBinding: { count: vi.fn(), groupBy: vi.fn(async () => []), ...writeSpies },
     connector: { groupBy: vi.fn(), count: vi.fn(), ...writeSpies },
     industryPackInstallation: { groupBy: vi.fn(), findFirst: vi.fn(async () => null), ...writeSpies },
   },
@@ -55,7 +55,9 @@ function mockHealthyBaseline() {
   ] as never);
   vi.mocked(prisma.knowledgeAsset.count).mockResolvedValue(0);
   vi.mocked(prisma.skill.count).mockResolvedValue(0);
+  vi.mocked(prisma.skill.findMany).mockResolvedValue([] as never);
   vi.mocked(prisma.skillBinding.count).mockResolvedValue(0);
+  vi.mocked(prisma.skillBinding.groupBy).mockResolvedValue([] as never);
   vi.mocked(prisma.connector.groupBy).mockResolvedValue([
     { health: "healthy", _count: { _all: 2 } },
   ] as never);
@@ -99,22 +101,56 @@ describe("[PR-1] 六域探针", () => {
     expect(finding!.currentHint).toContain("99");
   });
 
-  it("知识资产卡死 → medium / degraded", async () => {
-    vi.mocked(prisma.knowledgeAsset.count).mockResolvedValue(2);
+  it("非待审的中间态资产 → 真卡死（medium / degraded）", async () => {
+    // 第一次 count = 待审数，第二次 = 非待审卡死数
+    vi.mocked(prisma.knowledgeAsset.count)
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(2);
 
     const findings = (await runAllProbes(WS)).flatMap((o) => o.findings);
     const finding = findings.find((f) => f.faultCode === ConfigFaultCode.KNOWLEDGE_ASSETS_STUCK);
 
     expect(finding).toBeTruthy();
     expect(finding!.severity).toBe("medium");
+    expect(finding!.state).toBe("degraded");
     expect(finding!.detail).toContain("2");
+    // 不应同时报"等待审核"
+    expect(
+      findings.find((f) => f.faultCode === ConfigFaultCode.KNOWLEDGE_ASSETS_PENDING_REVIEW),
+    ).toBeUndefined();
   });
 
-  it("技能缺正文 → high；待审绑定 → transient 且不可修复", async () => {
-    // skill.count 被调用两次：缺正文 / 停用技能
-    vi.mocked(prisma.skill.count)
-      .mockResolvedValueOnce(1) // 缺正文
-      .mockResolvedValueOnce(0); // 停用
+  it("待审核的中间态资产 → transient，不计入降级（P1-3 假阳性收敛）", async () => {
+    vi.mocked(prisma.knowledgeAsset.count)
+      .mockResolvedValueOnce(3) // 待审
+      .mockResolvedValueOnce(0); // 非待审卡死
+    // 全部资产都还在 parsed → active=0
+    vi.mocked(prisma.knowledgeAsset.groupBy).mockResolvedValue([
+      { status: "parsed", _count: { _all: 3 } },
+    ] as never);
+
+    const findings = (await runAllProbes(WS)).flatMap((o) => o.findings);
+
+    const pending = findings.find(
+      (f) => f.faultCode === ConfigFaultCode.KNOWLEDGE_ASSETS_PENDING_REVIEW,
+    );
+    expect(pending?.state).toBe("transient");
+
+    // 不应报"卡死"
+    expect(
+      findings.find((f) => f.faultCode === ConfigFaultCode.KNOWLEDGE_ASSETS_STUCK),
+    ).toBeUndefined();
+
+    // 空知识库此时也只是"待审核导致"，应为 transient 而非 degraded
+    const empty = findings.find((f) => f.faultCode === ConfigFaultCode.KNOWLEDGE_INDEX_EMPTY);
+    expect(empty?.state).toBe("transient");
+    expect(empty?.detail).toContain("等待审核");
+  });
+
+  it("技能缺正文：仅统计被绑定用于对话的技能", async () => {
+    // 两个技能无正文，但只有一个被绑定
+    vi.mocked(prisma.skill.findMany).mockResolvedValue([{ id: "s1" }, { id: "s2" }] as never);
+    vi.mocked(prisma.skillBinding.groupBy).mockResolvedValue([{ skillId: "s1" }] as never);
     vi.mocked(prisma.skillBinding.count).mockResolvedValue(2);
 
     const findings = (await runAllProbes(WS)).flatMap((o) => o.findings);
@@ -122,10 +158,40 @@ describe("[PR-1] 六域探针", () => {
     const missing = findings.find((f) => f.faultCode === ConfigFaultCode.SKILL_CONTENT_MISSING);
     expect(missing?.severity).toBe("high");
     expect(missing?.state).toBe("degraded");
+    expect(missing?.detail).toContain("1 个已绑定");
 
     const pending = findings.find((f) => f.faultCode === ConfigFaultCode.SKILL_BINDING_PENDING);
     expect(pending?.state).toBe("transient");
     expect(pending?.repairable).toBe(false);
+  });
+
+  it("技能缺正文但无任何绑定（代码执行型技能）→ 不报假阳性", async () => {
+    vi.mocked(prisma.skill.findMany).mockResolvedValue(
+      Array.from({ length: 9 }, (_, i) => ({ id: `s${i}` })) as never,
+    );
+    vi.mocked(prisma.skillBinding.groupBy).mockResolvedValue([] as never);
+
+    const findings = (await runAllProbes(WS)).flatMap((o) => o.findings);
+
+    expect(
+      findings.find((f) => f.faultCode === ConfigFaultCode.SKILL_CONTENT_MISSING),
+    ).toBeUndefined();
+  });
+
+  it("停用技能/插件只作提示（healthy + info），不计入降级", async () => {
+    vi.mocked(prisma.skill.count).mockResolvedValue(10); // 非 EXTERNAL 停用
+
+    const findings = (await runAllProbes(WS)).flatMap((o) => o.findings);
+
+    const skillInactive = findings.find((f) => f.faultCode === ConfigFaultCode.SKILL_INACTIVE);
+    expect(skillInactive?.state).toBe("healthy");
+    expect(skillInactive?.severity).toBe("info");
+
+    const pluginInactive = findings.find(
+      (f) => f.faultCode === ConfigFaultCode.PLUGIN_EXTERNAL_INACTIVE,
+    );
+    expect(pluginInactive?.state).toBe("healthy");
+    expect(pluginInactive?.severity).toBe("info");
   });
 
   it("连接器降级 + 心跳陈旧 → degraded / transient 两条独立 finding", async () => {

@@ -13,6 +13,7 @@
  */
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma-v3/client";
 import { DEFAULT_MEMORY_POLICY, TOPK_MAX, TOPK_MIN } from "@/lib/server/memory-policy-service";
 import { ConfigFaultCode, CONFIG_FAULT_META, type ConfigFaultDomain } from "./fault-codes";
 import type { ConfigFinding, FindingSeverity, FindingState, ProbeOutcome } from "./types";
@@ -135,18 +136,23 @@ async function probeMemory(workspaceId: string, observedAt: string): Promise<Con
 // ═══════════════════════════════════════════════════════════════
 async function probeKnowledge(workspaceId: string, observedAt: string): Promise<ConfigFinding[]> {
   const stuckBefore = new Date(Date.now() - KNOWLEDGE_STUCK_MS);
-  const [grouped, stuckCount] = await Promise.all([
+  const stuckBase: Prisma.KnowledgeAssetWhereInput = {
+    tenantId: workspaceId,
+    status: { in: ["scanning", "parsed"] },
+    createdAt: { lt: stuckBefore },
+  };
+  const [grouped, stuckPending, stuckCount] = await Promise.all([
     prisma.knowledgeAsset.groupBy({
       by: ["status"],
       where: { tenantId: workspaceId },
       _count: { _all: true },
     }),
+    // 停在中间态但仍在等人工审核：属正常等待，不是流水线卡死
     prisma.knowledgeAsset.count({
-      where: {
-        tenantId: workspaceId,
-        status: { in: ["scanning", "parsed"] },
-        createdAt: { lt: stuckBefore },
-      },
+      where: { ...stuckBase, approvalStatus: "pending" },
+    }),
+    prisma.knowledgeAsset.count({
+      where: { ...stuckBase, approvalStatus: { not: "pending" } },
     }),
   ]);
 
@@ -156,6 +162,29 @@ async function probeKnowledge(workspaceId: string, observedAt: string): Promise<
 
   const findings: ConfigFinding[] = [];
 
+  // 等待审核 ≠ 故障：单列为 transient，不计入降级
+  if (stuckPending > 0) {
+    findings.push(
+      makeFinding(
+        {
+          code: ConfigFaultCode.KNOWLEDGE_ASSETS_PENDING_REVIEW,
+          severity: "low",
+          state: "transient",
+          title: "知识资产等待审核",
+          detail: `有 ${stuckPending} 份知识资产已解析完成，正在等待审核激活，因此在检索中不可用。`,
+          configKey: "knowledgeAsset.approvalStatus",
+          currentHint: `待审 ${stuckPending} 份`,
+          expectedHint: "审核通过后自动进入索引",
+          suggestedAction: "到知识中心完成审核；这是流程等待，不是故障。",
+          targetKind: "knowledge",
+          targetId: workspaceId,
+        },
+        observedAt,
+      ),
+    );
+  }
+
+  // 非待审却长期停在中间态 → 真正的流水线卡死
   if (stuckCount > 0) {
     findings.push(
       makeFinding(
@@ -164,7 +193,7 @@ async function probeKnowledge(workspaceId: string, observedAt: string): Promise<
           severity: "medium",
           state: "degraded",
           title: "部分知识资产卡在处理中",
-          detail: `有 ${stuckCount} 份知识资产长时间停留在解析/向量化阶段，检索不到它们。`,
+          detail: `有 ${stuckCount} 份知识资产长期停留在解析/向量化阶段，检索不到它们。`,
           configKey: "knowledgeAsset.status",
           currentHint: `卡住 ${stuckCount} 份`,
           expectedHint: "应推进到「已索引」",
@@ -183,9 +212,13 @@ async function probeKnowledge(workspaceId: string, observedAt: string): Promise<
         {
           code: ConfigFaultCode.KNOWLEDGE_INDEX_EMPTY,
           severity: "low",
-          state: "degraded",
+          // 全部待审时只是"还没激活"，不是故障
+          state: stuckPending > 0 && stuckCount === 0 ? "transient" : "degraded",
           title: "知识库无生效资料",
-          detail: `知识库有 ${total} 份资产，但没有一份处于「已生效」，检索必然为空。`,
+          detail:
+            stuckPending > 0 && stuckCount === 0
+              ? `知识库有 ${total} 份资产，均在等待审核激活，检索暂时为空。`
+              : `知识库有 ${total} 份资产，但没有一份处于「已生效」，检索必然为空。`,
           configKey: "knowledgeAsset.status",
           currentHint: "生效 0 份",
           expectedHint: "至少 1 份生效",
@@ -205,17 +238,34 @@ async function probeKnowledge(workspaceId: string, observedAt: string): Promise<
 // skill：正文缺失 / 绑定待审 / 停用
 // ═══════════════════════════════════════════════════════════════
 async function probeSkill(workspaceId: string, observedAt: string): Promise<ConfigFinding[]> {
-  const [missingContent, pendingBindings, inactive] = await Promise.all([
-    prisma.skill.count({
-      where: {
-        workspaceId,
-        status: "active",
-        OR: [{ skillMdContent: null }, { skillMdContent: "" }],
-      },
-    }),
+  // 只关心「真正用于对话」的技能：缺正文 **且被 SkillBinding 引用**。
+  // 代码执行型技能（intel 9 件套由 SKILL_EXEC_MAP 直接运行）既不读 SKILL.md
+  // 也没有任何绑定，若按"缺正文"上报即为假阳性（审查报告 P1-3）。
+  const emptyContentSkills = await prisma.skill.findMany({
+    where: {
+      workspaceId,
+      status: "active",
+      OR: [{ skillMdContent: null }, { skillMdContent: "" }],
+    },
+    select: { id: true },
+    take: 200,
+  });
+  const emptyIds = emptyContentSkills.map((s) => s.id);
+
+  const [boundSkills, pendingBindings, inactive] = await Promise.all([
+    emptyIds.length > 0
+      ? prisma.skillBinding.groupBy({
+          by: ["skillId"],
+          where: { workspaceId, skillId: { in: emptyIds } },
+        })
+      : Promise.resolve([] as Array<{ skillId: string }>),
     prisma.skillBinding.count({ where: { workspaceId, approvalStatus: "pending" } }),
-    prisma.skill.count({ where: { workspaceId, status: { not: "active" } } }),
+    // EXTERNAL 由 plugin 域统计，避免同一批记录被两个域重复计数
+    prisma.skill.count({
+      where: { workspaceId, status: { not: "active" }, source: { not: "EXTERNAL" } },
+    }),
   ]);
+  const missingContent = boundSkills.length;
 
   const findings: ConfigFinding[] = [];
 
@@ -226,12 +276,12 @@ async function probeSkill(workspaceId: string, observedAt: string): Promise<Conf
           code: ConfigFaultCode.SKILL_CONTENT_MISSING,
           severity: "high",
           state: "degraded",
-          title: "有技能缺少说明内容",
-          detail: `有 ${missingContent} 个已启用技能没有说明正文，调用时模型无法按预期执行。`,
+          title: "技能缺少说明正文",
+          detail: `有 ${missingContent} 个已绑定用于对话的技能缺少说明正文，模型无法按预期执行。`,
           configKey: "skill.skillMdContent",
           currentHint: `缺失 ${missingContent} 个`,
-          expectedHint: "每个启用技能都应有说明正文",
-          suggestedAction: "补齐这些技能的说明正文，或先停用它们。",
+          expectedHint: "被绑定的技能都应有说明正文",
+          suggestedAction: "补齐这些技能的说明正文，或先解除其绑定。",
           targetKind: "skill",
           targetId: workspaceId,
         },
@@ -267,10 +317,11 @@ async function probeSkill(workspaceId: string, observedAt: string): Promise<Conf
       makeFinding(
         {
           code: ConfigFaultCode.SKILL_INACTIVE,
-          severity: "low",
-          state: "degraded",
+          // 停用是正常管理状态，不是故障：只作提示，不计入降级
+          severity: "info",
+          state: "healthy",
           title: "有技能处于停用状态",
-          detail: `当前工作区有 ${inactive} 个技能被停用，不会参与调用。`,
+          detail: `当前工作区有 ${inactive} 个技能（不含外部插件）被停用，不会参与调用。`,
           configKey: "skill.status",
           currentHint: `停用 ${inactive} 个`,
           expectedHint: "按需保持启用",
@@ -448,8 +499,9 @@ async function probePlugin(workspaceId: string, observedAt: string): Promise<Con
     makeFinding(
       {
         code: ConfigFaultCode.PLUGIN_EXTERNAL_INACTIVE,
-        severity: "low",
-        state: "degraded",
+        // 停用是正常管理状态（含行业包卸载后的 graceful deprecation），只作提示
+        severity: "info",
+        state: "healthy",
         title: "外部插件被停用",
         detail: `有 ${inactive} 个外部来源插件处于停用状态，不会参与调用。`,
         configKey: "plugin.status",

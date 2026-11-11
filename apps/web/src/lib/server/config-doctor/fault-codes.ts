@@ -35,6 +35,8 @@ export const ConfigFaultCode = {
   MEMORY_STORE_EMPTY: "CONFIG_MEMORY_STORE_EMPTY",
   /** 知识资产长期停留在 scanning/parsed，未推进到 indexed */
   KNOWLEDGE_ASSETS_STUCK: "CONFIG_KNOWLEDGE_ASSETS_STUCK",
+  /** 知识资产已解析完成但在等待人工审核（正常流程等待，非故障） */
+  KNOWLEDGE_ASSETS_PENDING_REVIEW: "CONFIG_KNOWLEDGE_ASSETS_PENDING_REVIEW",
   /** 知识库无 active 资产：检索必然空结果 */
   KNOWLEDGE_INDEX_EMPTY: "CONFIG_KNOWLEDGE_INDEX_EMPTY",
   /** 技能已启用但缺少 SKILL.md 正文 */
@@ -121,7 +123,12 @@ export const CONFIG_FAULT_META: Record<ConfigFaultCode, ConfigFaultMeta> = {
   [ConfigFaultCode.KNOWLEDGE_ASSETS_STUCK]: {
     domain: "knowledge",
     userMessage: "部分知识资产卡在处理中，暂时检索不到",
-    opMessage: "KnowledgeAsset 停留在 scanning/parsed 超过阈值，未推进到 indexed",
+    opMessage: "KnowledgeAsset 停留在 scanning/parsed 超过阈值，且未处于待审核状态",
+  },
+  [ConfigFaultCode.KNOWLEDGE_ASSETS_PENDING_REVIEW]: {
+    domain: "knowledge",
+    userMessage: "有知识资产在等待审核，审核通过后才会被检索",
+    opMessage: "KnowledgeAsset 停在中间态但 approvalStatus=pending（流程等待，非故障）",
   },
   [ConfigFaultCode.KNOWLEDGE_INDEX_EMPTY]: {
     domain: "knowledge",
