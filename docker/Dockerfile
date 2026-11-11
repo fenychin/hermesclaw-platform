@@ -142,8 +142,12 @@ ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
 #   默认 cloud = 修复能力关闭（fail-closed）；企业独立服务器/本地安装版传 enterprise。
 ARG BUILD_EDITION="cloud"
 ENV BUILD_EDITION=$BUILD_EDITION
+# 构建堆上限（2026-11-11）：默认 4096；内存紧张时用 --build-arg NODE_HEAP=3072 降峰。
+# 实证背景：7.3G 机器在活跃色持有网关时，4096 堆的 Turbopack 峰值把宿主可用内存压到
+# 110–120MB，触发 128MB 安全看门狗（构建被杀、服务保住）。3072 可显著降低峰值。
+ARG NODE_HEAP=4096
 RUN --mount=type=cache,target=/build/apps/web/.next/cache \
-    NODE_OPTIONS="--max-old-space-size=4096" pnpm build --concurrency=1
+    NODE_OPTIONS="--max-old-space-size=${NODE_HEAP}" pnpm build --concurrency=1
 
 # 注意：不执行 pnpm install --prod 裁剪 dev 依赖。
 # 原因：next.config.ts 顶层 import @next/bundle-analyzer（devDep），
@@ -271,6 +275,13 @@ COPY --from=builder --chown=hermes:hermes /build/prisma prisma
 COPY --from=builder --chown=hermes:hermes /build/plugins-dev plugins-dev
 COPY --from=builder --chown=hermes:hermes /build/.agents .agents
 COPY --from=builder --chown=hermes:hermes /build/.claude .claude
+# 2026-11-11：vendored 技能 cwd 解析修复 —— resolveVendoredSkillDir 候选是
+#   <cwd>/.agents/skills 与 <cwd>/../.agents/skills（容器 cwd=/app/apps/web），
+#   上面只拷到 /app/.agents，两个候选都命中不了 → 生产 PPT 拼接永远失败（预览裸文本）。
+#   guizang-ppt-skill 实际存于 apps/web/.agents/skills/，按 cwd 相对路径补拷；
+#   拼接器另有内嵌模板兜底（ppt-deck-template-bundle.ts，零 fs 依赖），此处保证
+#   依赖真实文件的能力（SKILL.md 物化 / 技能文件树预览）同样可用。
+COPY --from=builder --chown=hermes:hermes /build/apps/web/.agents apps/web/.agents
 
 # 公共资源
 COPY --from=builder --chown=hermes:hermes /build/apps/web/public apps/web/public
