@@ -1145,3 +1145,28 @@ export type TaskComment = Prisma.TaskCommentModel
  * 
  */
 export type DeliverableArtifact = Prisma.DeliverableArtifactModel
+/**
+ * Model ConfigDoctorRun
+ * 
+ */
+export type ConfigDoctorRun = Prisma.ConfigDoctorRunModel
+/**
+ * Model ConfigDoctorFinding
+ * 
+ */
+export type ConfigDoctorFinding = Prisma.ConfigDoctorFindingModel
+/**
+ * Model ConfigDoctorSandbox
+ * 
+ */
+export type ConfigDoctorSandbox = Prisma.ConfigDoctorSandboxModel
+/**
+ * Model ConfigDoctorRepair
+ * 
+ */
+export type ConfigDoctorRepair = Prisma.ConfigDoctorRepairModel
+/**
+ * Model ConfigDoctorRepairOp
+ * 
+ */
+export type ConfigDoctorRepairOp = Prisma.ConfigDoctorRepairOpModel

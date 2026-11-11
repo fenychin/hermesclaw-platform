@@ -4108,6 +4108,8 @@ model FeedbackRecord {
   llmAnalysis      Json?
   /// 处理状态：new / reviewed / resolved
   status           String   @default("new")
+  /// 来源：user（用户手动提交）| config_doctor（配置医生自动回流，PR-2 2026-11-11）
+  source           String   @default("user")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -4115,6 +4117,7 @@ model FeedbackRecord {
   @@index([userId])
   @@index([status])
   @@index([createdAt])
+  @@index([workspaceId, source, createdAt])
 }
 
 // ============================================================
@@ -5891,4 +5894,138 @@ model DeliverableArtifact {
   @@index([workspaceId, createdAt])
   @@index([conversationId])
   @@map("deliverable_artifacts")
+}
+
+// ============================================================
+// 配置医生（Config Doctor）— PR-1 只读诊断
+// 2026-11-11：对话内「智慧大脑」六域配置体检。
+// Additive-only：不改动任何既有表；不建 Workspace 外键（日志型表，
+// 与 AuditLog 同口径，避免对底座表产生级联约束）。
+// ============================================================
+model ConfigDoctorRun {
+  /// 一次诊断运行的唯一 ID（cf-run-*）
+  runId          String   @id
+  workspaceId    String
+  /// 发起人（对话内触发时为当前登录用户；cron 触发时为空）
+  userId         String?
+  /// 触发来源：chat | api | cron
+  triggerSource  String   @default("chat")
+  /// completed | partial（部分探针失败）| failed
+  status         String   @default("completed")
+  probeTotal     Int      @default(0)
+  probeSucceeded Int      @default(0)
+  findingCount   Int      @default(0)
+  /// 非 healthy 的 finding 数（止损点指标：诊断→人工自修率的分子来源）
+  degradedCount  Int      @default(0)
+  /// 脱敏后的完整报告（ConfigFinding[] 结构）
+  reportJson     Json?
+  traceId        String?
+  createdAt      DateTime @default(now())
+
+  findings ConfigDoctorFinding[]
+
+  @@index([workspaceId, createdAt])
+  @@map("config_doctor_runs")
+}
+
+model ConfigDoctorFinding {
+  /// 单条发现（cf-*）
+  findingId   String   @id
+  runId       String
+  workspaceId String
+  /// 大脑六域
+  domain      String
+  faultCode   String
+  severity    String
+  /// healthy | degraded | transient | unknown
+  state       String
+  targetKind  String?
+  targetId    String?
+  /// 聚合指纹（domain|faultCode|targetId 的哈希），供 PR-2 去重与 PR-3 绑定
+  contextKey  String?
+  createdAt   DateTime @default(now())
+
+  run ConfigDoctorRun @relation(fields: [runId], references: [runId], onDelete: Cascade)
+
+  @@index([workspaceId, faultCode, createdAt])
+  @@index([runId])
+  @@map("config_doctor_findings")
+}
+
+// ============================================================
+// 配置医生（Config Doctor）— PR-3 受控修复
+// 2026-11-11：个人沙盒 → 单事务推广 → postcheck 自动回滚。
+// 治理依据：AGENTS.md §6.5.1（单点审批 + 风险确认例外）。
+// Additive-only；不建 Workspace 外键（日志型表，与 AuditLog 同口径）。
+// ============================================================
+model ConfigDoctorSandbox {
+  /// 沙盒 ID（cf-sbx-*），绑定 (workspaceId, userId)，TTL 2h
+  sandboxId   String   @id
+  workspaceId String
+  userId      String
+  /// 参与的 findingId 列表（JSON 数组）
+  findingIds  Json
+  /// creating | verified | discarded | expired
+  status      String   @default("creating")
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId, userId, status])
+  @@index([status, expiresAt])
+  @@map("config_doctor_sandboxes")
+}
+
+model ConfigDoctorRepair {
+  /// 修复 ID（cf-fix-*）
+  repairId        String    @id
+  sandboxId       String
+  /// 关联 ApprovalCheckpoint（acp-*），租约回校验依据
+  checkpointId    String
+  workspaceId     String
+  userId          String
+  /// 修复 op 类型（见 repair-ops.ts 白名单）
+  opType          String
+  /// pending | promoted | closed | auto_rolled_back | failed
+  status          String    @default("pending")
+  /// transaction | saga
+  executionMode   String
+  /// 目标对象配置指纹（审批时冻结，应用前重算比对，防覆盖他人修改）
+  planFingerprint String
+  /// postcheck 截止时间（promote 后写入）
+  verifyUntil     DateTime?
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  appliedAt       DateTime?
+  closedAt        DateTime?
+
+  ops ConfigDoctorRepairOp[]
+
+  @@index([workspaceId, status])
+  @@index([status, verifyUntil])
+  @@map("config_doctor_repairs")
+}
+
+model ConfigDoctorRepairOp {
+  opId         String @id
+  repairId     String
+  seq          Int
+  opType       String
+  targetKind   String
+  targetId     String
+  /// 冻结的变更前快照（保留 7 天）
+  beforeSnapshot Json
+  /// 候选变更后快照
+  afterSnapshot  Json
+  /// 补偿策略描述（人读 + 执行器按 opType 分派）
+  compensationStrategy String
+  /// pending | applied | compensated | failed
+  status       String @default("pending")
+  errorCode    String?
+  /// 幂等键（唯一）：防重复应用
+  idempotencyKey String @unique
+
+  repair ConfigDoctorRepair @relation(fields: [repairId], references: [repairId], onDelete: Cascade)
+
+  @@index([repairId, seq])
+  @@map("config_doctor_repair_ops")
 }

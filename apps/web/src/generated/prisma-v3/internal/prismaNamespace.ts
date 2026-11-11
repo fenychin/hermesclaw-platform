@@ -572,7 +572,12 @@ export const ModelName = {
   DeadLetterJob: 'DeadLetterJob',
   CsInteractionRecord: 'CsInteractionRecord',
   TaskComment: 'TaskComment',
-  DeliverableArtifact: 'DeliverableArtifact'
+  DeliverableArtifact: 'DeliverableArtifact',
+  ConfigDoctorRun: 'ConfigDoctorRun',
+  ConfigDoctorFinding: 'ConfigDoctorFinding',
+  ConfigDoctorSandbox: 'ConfigDoctorSandbox',
+  ConfigDoctorRepair: 'ConfigDoctorRepair',
+  ConfigDoctorRepairOp: 'ConfigDoctorRepairOp'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -588,7 +593,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "projectMember" | "projectDiscussionSession" | "chatSwarmRun" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "verificationCode" | "wechatLoginState" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "knowledgeDomain" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "product" | "asset" | "industryPack" | "creativeTemplate" | "campaign" | "creativeBrief" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "generationJob" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "publishTask" | "exportPackage" | "performanceMetric" | "experiment" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage" | "aiCorrectionPair" | "cronContinuitySnapshot" | "cronHandoffRecord" | "studioTemplateFavorite" | "studioMediaFavorite" | "studioTemplateStat" | "compassProposal" | "packSigningKey" | "operationOutbox" | "idempotencyKey" | "deadLetterJob" | "csInteractionRecord" | "taskComment" | "deliverableArtifact"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "projectMember" | "projectDiscussionSession" | "chatSwarmRun" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "verificationCode" | "wechatLoginState" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "knowledgeDomain" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "product" | "asset" | "industryPack" | "creativeTemplate" | "campaign" | "creativeBrief" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "generationJob" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "publishTask" | "exportPackage" | "performanceMetric" | "experiment" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage" | "aiCorrectionPair" | "cronContinuitySnapshot" | "cronHandoffRecord" | "studioTemplateFavorite" | "studioMediaFavorite" | "studioTemplateStat" | "compassProposal" | "packSigningKey" | "operationOutbox" | "idempotencyKey" | "deadLetterJob" | "csInteractionRecord" | "taskComment" | "deliverableArtifact" | "configDoctorRun" | "configDoctorFinding" | "configDoctorSandbox" | "configDoctorRepair" | "configDoctorRepairOp"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -14578,6 +14583,376 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    ConfigDoctorRun: {
+      payload: Prisma.$ConfigDoctorRunPayload<ExtArgs>
+      fields: Prisma.ConfigDoctorRunFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ConfigDoctorRunFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ConfigDoctorRunFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload>
+        }
+        findFirst: {
+          args: Prisma.ConfigDoctorRunFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ConfigDoctorRunFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload>
+        }
+        findMany: {
+          args: Prisma.ConfigDoctorRunFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload>[]
+        }
+        create: {
+          args: Prisma.ConfigDoctorRunCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload>
+        }
+        createMany: {
+          args: Prisma.ConfigDoctorRunCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ConfigDoctorRunCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload>[]
+        }
+        delete: {
+          args: Prisma.ConfigDoctorRunDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload>
+        }
+        update: {
+          args: Prisma.ConfigDoctorRunUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload>
+        }
+        deleteMany: {
+          args: Prisma.ConfigDoctorRunDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ConfigDoctorRunUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ConfigDoctorRunUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload>[]
+        }
+        upsert: {
+          args: Prisma.ConfigDoctorRunUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRunPayload>
+        }
+        aggregate: {
+          args: Prisma.ConfigDoctorRunAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateConfigDoctorRun>
+        }
+        groupBy: {
+          args: Prisma.ConfigDoctorRunGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorRunGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ConfigDoctorRunCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorRunCountAggregateOutputType> | number
+        }
+      }
+    }
+    ConfigDoctorFinding: {
+      payload: Prisma.$ConfigDoctorFindingPayload<ExtArgs>
+      fields: Prisma.ConfigDoctorFindingFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ConfigDoctorFindingFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ConfigDoctorFindingFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload>
+        }
+        findFirst: {
+          args: Prisma.ConfigDoctorFindingFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ConfigDoctorFindingFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload>
+        }
+        findMany: {
+          args: Prisma.ConfigDoctorFindingFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload>[]
+        }
+        create: {
+          args: Prisma.ConfigDoctorFindingCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload>
+        }
+        createMany: {
+          args: Prisma.ConfigDoctorFindingCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ConfigDoctorFindingCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload>[]
+        }
+        delete: {
+          args: Prisma.ConfigDoctorFindingDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload>
+        }
+        update: {
+          args: Prisma.ConfigDoctorFindingUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload>
+        }
+        deleteMany: {
+          args: Prisma.ConfigDoctorFindingDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ConfigDoctorFindingUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ConfigDoctorFindingUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload>[]
+        }
+        upsert: {
+          args: Prisma.ConfigDoctorFindingUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorFindingPayload>
+        }
+        aggregate: {
+          args: Prisma.ConfigDoctorFindingAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateConfigDoctorFinding>
+        }
+        groupBy: {
+          args: Prisma.ConfigDoctorFindingGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorFindingGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ConfigDoctorFindingCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorFindingCountAggregateOutputType> | number
+        }
+      }
+    }
+    ConfigDoctorSandbox: {
+      payload: Prisma.$ConfigDoctorSandboxPayload<ExtArgs>
+      fields: Prisma.ConfigDoctorSandboxFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ConfigDoctorSandboxFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ConfigDoctorSandboxFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload>
+        }
+        findFirst: {
+          args: Prisma.ConfigDoctorSandboxFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ConfigDoctorSandboxFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload>
+        }
+        findMany: {
+          args: Prisma.ConfigDoctorSandboxFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload>[]
+        }
+        create: {
+          args: Prisma.ConfigDoctorSandboxCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload>
+        }
+        createMany: {
+          args: Prisma.ConfigDoctorSandboxCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ConfigDoctorSandboxCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload>[]
+        }
+        delete: {
+          args: Prisma.ConfigDoctorSandboxDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload>
+        }
+        update: {
+          args: Prisma.ConfigDoctorSandboxUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload>
+        }
+        deleteMany: {
+          args: Prisma.ConfigDoctorSandboxDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ConfigDoctorSandboxUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ConfigDoctorSandboxUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload>[]
+        }
+        upsert: {
+          args: Prisma.ConfigDoctorSandboxUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorSandboxPayload>
+        }
+        aggregate: {
+          args: Prisma.ConfigDoctorSandboxAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateConfigDoctorSandbox>
+        }
+        groupBy: {
+          args: Prisma.ConfigDoctorSandboxGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorSandboxGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ConfigDoctorSandboxCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorSandboxCountAggregateOutputType> | number
+        }
+      }
+    }
+    ConfigDoctorRepair: {
+      payload: Prisma.$ConfigDoctorRepairPayload<ExtArgs>
+      fields: Prisma.ConfigDoctorRepairFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ConfigDoctorRepairFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ConfigDoctorRepairFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload>
+        }
+        findFirst: {
+          args: Prisma.ConfigDoctorRepairFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ConfigDoctorRepairFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload>
+        }
+        findMany: {
+          args: Prisma.ConfigDoctorRepairFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload>[]
+        }
+        create: {
+          args: Prisma.ConfigDoctorRepairCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload>
+        }
+        createMany: {
+          args: Prisma.ConfigDoctorRepairCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ConfigDoctorRepairCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload>[]
+        }
+        delete: {
+          args: Prisma.ConfigDoctorRepairDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload>
+        }
+        update: {
+          args: Prisma.ConfigDoctorRepairUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload>
+        }
+        deleteMany: {
+          args: Prisma.ConfigDoctorRepairDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ConfigDoctorRepairUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ConfigDoctorRepairUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload>[]
+        }
+        upsert: {
+          args: Prisma.ConfigDoctorRepairUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairPayload>
+        }
+        aggregate: {
+          args: Prisma.ConfigDoctorRepairAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateConfigDoctorRepair>
+        }
+        groupBy: {
+          args: Prisma.ConfigDoctorRepairGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorRepairGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ConfigDoctorRepairCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorRepairCountAggregateOutputType> | number
+        }
+      }
+    }
+    ConfigDoctorRepairOp: {
+      payload: Prisma.$ConfigDoctorRepairOpPayload<ExtArgs>
+      fields: Prisma.ConfigDoctorRepairOpFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ConfigDoctorRepairOpFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ConfigDoctorRepairOpFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload>
+        }
+        findFirst: {
+          args: Prisma.ConfigDoctorRepairOpFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ConfigDoctorRepairOpFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload>
+        }
+        findMany: {
+          args: Prisma.ConfigDoctorRepairOpFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload>[]
+        }
+        create: {
+          args: Prisma.ConfigDoctorRepairOpCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload>
+        }
+        createMany: {
+          args: Prisma.ConfigDoctorRepairOpCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ConfigDoctorRepairOpCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload>[]
+        }
+        delete: {
+          args: Prisma.ConfigDoctorRepairOpDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload>
+        }
+        update: {
+          args: Prisma.ConfigDoctorRepairOpUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload>
+        }
+        deleteMany: {
+          args: Prisma.ConfigDoctorRepairOpDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ConfigDoctorRepairOpUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ConfigDoctorRepairOpUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload>[]
+        }
+        upsert: {
+          args: Prisma.ConfigDoctorRepairOpUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConfigDoctorRepairOpPayload>
+        }
+        aggregate: {
+          args: Prisma.ConfigDoctorRepairOpAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateConfigDoctorRepairOp>
+        }
+        groupBy: {
+          args: Prisma.ConfigDoctorRepairOpGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorRepairOpGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ConfigDoctorRepairOpCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConfigDoctorRepairOpCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -17089,6 +17464,7 @@ export const FeedbackRecordScalarFieldEnum = {
   clarifiedContent: 'clarifiedContent',
   llmAnalysis: 'llmAnalysis',
   status: 'status',
+  source: 'source',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -18404,6 +18780,92 @@ export const DeliverableArtifactScalarFieldEnum = {
 export type DeliverableArtifactScalarFieldEnum = (typeof DeliverableArtifactScalarFieldEnum)[keyof typeof DeliverableArtifactScalarFieldEnum]
 
 
+export const ConfigDoctorRunScalarFieldEnum = {
+  runId: 'runId',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  triggerSource: 'triggerSource',
+  status: 'status',
+  probeTotal: 'probeTotal',
+  probeSucceeded: 'probeSucceeded',
+  findingCount: 'findingCount',
+  degradedCount: 'degradedCount',
+  reportJson: 'reportJson',
+  traceId: 'traceId',
+  createdAt: 'createdAt'
+} as const
+
+export type ConfigDoctorRunScalarFieldEnum = (typeof ConfigDoctorRunScalarFieldEnum)[keyof typeof ConfigDoctorRunScalarFieldEnum]
+
+
+export const ConfigDoctorFindingScalarFieldEnum = {
+  findingId: 'findingId',
+  runId: 'runId',
+  workspaceId: 'workspaceId',
+  domain: 'domain',
+  faultCode: 'faultCode',
+  severity: 'severity',
+  state: 'state',
+  targetKind: 'targetKind',
+  targetId: 'targetId',
+  contextKey: 'contextKey',
+  createdAt: 'createdAt'
+} as const
+
+export type ConfigDoctorFindingScalarFieldEnum = (typeof ConfigDoctorFindingScalarFieldEnum)[keyof typeof ConfigDoctorFindingScalarFieldEnum]
+
+
+export const ConfigDoctorSandboxScalarFieldEnum = {
+  sandboxId: 'sandboxId',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  findingIds: 'findingIds',
+  status: 'status',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt'
+} as const
+
+export type ConfigDoctorSandboxScalarFieldEnum = (typeof ConfigDoctorSandboxScalarFieldEnum)[keyof typeof ConfigDoctorSandboxScalarFieldEnum]
+
+
+export const ConfigDoctorRepairScalarFieldEnum = {
+  repairId: 'repairId',
+  sandboxId: 'sandboxId',
+  checkpointId: 'checkpointId',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  opType: 'opType',
+  status: 'status',
+  executionMode: 'executionMode',
+  planFingerprint: 'planFingerprint',
+  verifyUntil: 'verifyUntil',
+  lastError: 'lastError',
+  createdAt: 'createdAt',
+  appliedAt: 'appliedAt',
+  closedAt: 'closedAt'
+} as const
+
+export type ConfigDoctorRepairScalarFieldEnum = (typeof ConfigDoctorRepairScalarFieldEnum)[keyof typeof ConfigDoctorRepairScalarFieldEnum]
+
+
+export const ConfigDoctorRepairOpScalarFieldEnum = {
+  opId: 'opId',
+  repairId: 'repairId',
+  seq: 'seq',
+  opType: 'opType',
+  targetKind: 'targetKind',
+  targetId: 'targetId',
+  beforeSnapshot: 'beforeSnapshot',
+  afterSnapshot: 'afterSnapshot',
+  compensationStrategy: 'compensationStrategy',
+  status: 'status',
+  errorCode: 'errorCode',
+  idempotencyKey: 'idempotencyKey'
+} as const
+
+export type ConfigDoctorRepairOpScalarFieldEnum = (typeof ConfigDoctorRepairOpScalarFieldEnum)[keyof typeof ConfigDoctorRepairOpScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -18987,6 +19449,11 @@ export type GlobalOmitConfig = {
   csInteractionRecord?: Prisma.CsInteractionRecordOmit
   taskComment?: Prisma.TaskCommentOmit
   deliverableArtifact?: Prisma.DeliverableArtifactOmit
+  configDoctorRun?: Prisma.ConfigDoctorRunOmit
+  configDoctorFinding?: Prisma.ConfigDoctorFindingOmit
+  configDoctorSandbox?: Prisma.ConfigDoctorSandboxOmit
+  configDoctorRepair?: Prisma.ConfigDoctorRepairOmit
+  configDoctorRepairOp?: Prisma.ConfigDoctorRepairOpOmit
 }
 
 /* Types for Logging */

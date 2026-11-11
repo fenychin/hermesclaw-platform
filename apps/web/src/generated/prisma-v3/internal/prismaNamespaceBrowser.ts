@@ -239,7 +239,12 @@ export const ModelName = {
   DeadLetterJob: 'DeadLetterJob',
   CsInteractionRecord: 'CsInteractionRecord',
   TaskComment: 'TaskComment',
-  DeliverableArtifact: 'DeliverableArtifact'
+  DeliverableArtifact: 'DeliverableArtifact',
+  ConfigDoctorRun: 'ConfigDoctorRun',
+  ConfigDoctorFinding: 'ConfigDoctorFinding',
+  ConfigDoctorSandbox: 'ConfigDoctorSandbox',
+  ConfigDoctorRepair: 'ConfigDoctorRepair',
+  ConfigDoctorRepairOp: 'ConfigDoctorRepairOp'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -2730,6 +2735,7 @@ export const FeedbackRecordScalarFieldEnum = {
   clarifiedContent: 'clarifiedContent',
   llmAnalysis: 'llmAnalysis',
   status: 'status',
+  source: 'source',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -4043,6 +4049,92 @@ export const DeliverableArtifactScalarFieldEnum = {
 } as const
 
 export type DeliverableArtifactScalarFieldEnum = (typeof DeliverableArtifactScalarFieldEnum)[keyof typeof DeliverableArtifactScalarFieldEnum]
+
+
+export const ConfigDoctorRunScalarFieldEnum = {
+  runId: 'runId',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  triggerSource: 'triggerSource',
+  status: 'status',
+  probeTotal: 'probeTotal',
+  probeSucceeded: 'probeSucceeded',
+  findingCount: 'findingCount',
+  degradedCount: 'degradedCount',
+  reportJson: 'reportJson',
+  traceId: 'traceId',
+  createdAt: 'createdAt'
+} as const
+
+export type ConfigDoctorRunScalarFieldEnum = (typeof ConfigDoctorRunScalarFieldEnum)[keyof typeof ConfigDoctorRunScalarFieldEnum]
+
+
+export const ConfigDoctorFindingScalarFieldEnum = {
+  findingId: 'findingId',
+  runId: 'runId',
+  workspaceId: 'workspaceId',
+  domain: 'domain',
+  faultCode: 'faultCode',
+  severity: 'severity',
+  state: 'state',
+  targetKind: 'targetKind',
+  targetId: 'targetId',
+  contextKey: 'contextKey',
+  createdAt: 'createdAt'
+} as const
+
+export type ConfigDoctorFindingScalarFieldEnum = (typeof ConfigDoctorFindingScalarFieldEnum)[keyof typeof ConfigDoctorFindingScalarFieldEnum]
+
+
+export const ConfigDoctorSandboxScalarFieldEnum = {
+  sandboxId: 'sandboxId',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  findingIds: 'findingIds',
+  status: 'status',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt'
+} as const
+
+export type ConfigDoctorSandboxScalarFieldEnum = (typeof ConfigDoctorSandboxScalarFieldEnum)[keyof typeof ConfigDoctorSandboxScalarFieldEnum]
+
+
+export const ConfigDoctorRepairScalarFieldEnum = {
+  repairId: 'repairId',
+  sandboxId: 'sandboxId',
+  checkpointId: 'checkpointId',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  opType: 'opType',
+  status: 'status',
+  executionMode: 'executionMode',
+  planFingerprint: 'planFingerprint',
+  verifyUntil: 'verifyUntil',
+  lastError: 'lastError',
+  createdAt: 'createdAt',
+  appliedAt: 'appliedAt',
+  closedAt: 'closedAt'
+} as const
+
+export type ConfigDoctorRepairScalarFieldEnum = (typeof ConfigDoctorRepairScalarFieldEnum)[keyof typeof ConfigDoctorRepairScalarFieldEnum]
+
+
+export const ConfigDoctorRepairOpScalarFieldEnum = {
+  opId: 'opId',
+  repairId: 'repairId',
+  seq: 'seq',
+  opType: 'opType',
+  targetKind: 'targetKind',
+  targetId: 'targetId',
+  beforeSnapshot: 'beforeSnapshot',
+  afterSnapshot: 'afterSnapshot',
+  compensationStrategy: 'compensationStrategy',
+  status: 'status',
+  errorCode: 'errorCode',
+  idempotencyKey: 'idempotencyKey'
+} as const
+
+export type ConfigDoctorRepairOpScalarFieldEnum = (typeof ConfigDoctorRepairOpScalarFieldEnum)[keyof typeof ConfigDoctorRepairOpScalarFieldEnum]
 
 
 export const SortOrder = {
