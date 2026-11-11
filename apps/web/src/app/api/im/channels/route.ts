@@ -17,6 +17,11 @@ import {
   prepareTelegramCredentials,
   TelegramWebhookError,
 } from "@/lib/server/im/telegram-webhook"
+import {
+  prepareDiscordCredentials,
+  setDiscordInteractionsEndpoint,
+  DiscordProvisionError,
+} from "@/lib/server/im/discord-provision"
 
 const UpsertChannelSchema = z.object({
   channel: ImChannelSchema,
@@ -60,7 +65,9 @@ export async function POST(request: Request) {
     const credentials =
       parsed.data.channel === "telegram"
         ? await prepareTelegramCredentials(parsed.data.credentials, request)
-        : parsed.data.credentials
+        : parsed.data.channel === "discord"
+          ? await prepareDiscordCredentials(parsed.data.credentials, request, ctx.workspaceId)
+          : parsed.data.credentials
 
     const account = await upsertChannelAccount({
       workspaceId: ctx.workspaceId,
@@ -86,12 +93,29 @@ export async function POST(request: Request) {
       })
     })
 
-    return successResponse({ channel: account }, 201)
+    // Discord：账号行已入库后再写 Interactions Endpoint（Discord 立即 PING，
+    // 此时 webhook 才能解析到凭据并回 { type: 1 }）。失败不阻断接入。
+    let discordEndpointSet: boolean | null = null
+    if (
+      parsed.data.channel === "discord" &&
+      typeof credentials.botToken === "string" &&
+      typeof credentials.endpointUrl === "string"
+    ) {
+      discordEndpointSet = await setDiscordInteractionsEndpoint(
+        credentials.botToken,
+        credentials.endpointUrl,
+      )
+    }
+
+    return successResponse({ channel: account, discordEndpointSet }, 201)
   } catch (e) {
     if (e instanceof ForbiddenError) return errorResponse(e.message, 403)
     if (e instanceof ChannelCredentialsError) return errorResponse(e.message, 400)
     if (e instanceof ChannelPurposeError) return errorResponse(e.message, 400)
     if (e instanceof TelegramWebhookError) {
+      return errorResponse(`${e.message}（${e.reason}）${e.nextStep}`, 400)
+    }
+    if (e instanceof DiscordProvisionError) {
       return errorResponse(`${e.message}（${e.reason}）${e.nextStep}`, 400)
     }
     logger.error("[im/channels] POST 保存渠道配置失败", {

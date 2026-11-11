@@ -102,7 +102,7 @@ rollback_before_cut() {
   cd "$REPO"
   docker stop -t 8 hermesclaw-app-green >/dev/null 2>&1 || true
   docker rm hermesclaw-app-green >/dev/null 2>&1 || true
-  IMAGE_TAG_GREEN="$OLD_SHA" IMAGE_TAG_BLUE="$CANDIDATE_SHA" \
+  IMAGE_TAG="$CANDIDATE_SHA" IMAGE_TAG_GREEN="$OLD_SHA" IMAGE_TAG_BLUE="$CANDIDATE_SHA" \
     docker compose -p docker -f docker/docker-compose.prod.yml -f docker/docker-compose.bluegreen.yml \
     --env-file "$ENV_FILE" up -d app-green 2>&1 | tail -2
   echo "已恢复 green(旧版) 持网关；公网流量未切换，仍指向 green。" >&2
@@ -116,12 +116,12 @@ echo "blue:  $(cat "$GW_BLUE")"
 echo "green: $(cat "$GW_GREEN")"
 
 say "3. 停旧 green 网关 → 旧镜像重建 green（回滚网，网关关闭）"
-docker exec hermesclaw-app-green pkill -x openclaw 2>/dev/null || true
+docker exec hermesclaw-app-green sh -c 'pkill -x openclaw-gateway 2>/dev/null || pkill -x openclaw 2>/dev/null || true'
 sleep 3
 cd "$REPO"
 docker stop -t 8 hermesclaw-app-green >/dev/null 2>&1 || true
 docker rm hermesclaw-app-green >/dev/null 2>&1 || true
-IMAGE_TAG_GREEN="$OLD_SHA" IMAGE_TAG_BLUE="$CANDIDATE_SHA" \
+IMAGE_TAG="$CANDIDATE_SHA" IMAGE_TAG_GREEN="$OLD_SHA" IMAGE_TAG_BLUE="$CANDIDATE_SHA" \
   docker compose -p docker -f docker/docker-compose.prod.yml -f docker/docker-compose.bluegreen.yml \
   --env-file "$ENV_FILE" up -d app-green 2>&1 | tail -2
 for i in $(seq 1 48); do
@@ -134,7 +134,7 @@ done
 say "4. 新镜像重建 blue（网关开启；触发 state schema 迁移 + 插件安装）"
 docker stop -t 8 hermesclaw-app-blue >/dev/null 2>&1 || true
 docker rm hermesclaw-app-blue >/dev/null 2>&1 || true
-IMAGE_TAG_BLUE="$CANDIDATE_SHA" IMAGE_TAG_GREEN="$OLD_SHA" \
+IMAGE_TAG="$CANDIDATE_SHA" IMAGE_TAG_BLUE="$CANDIDATE_SHA" IMAGE_TAG_GREEN="$OLD_SHA" \
   docker compose -p docker -f docker/docker-compose.prod.yml -f docker/docker-compose.bluegreen.yml \
   --env-file "$ENV_FILE" up -d app-blue 2>&1 | tail -2
 blue_ok=0
@@ -181,24 +181,12 @@ grep -q 'server 127.0.0.1:3001 max_fails=0;' "$NGINX" || abort "未找到 green 
 grep -q 'server 127.0.0.1:3002 backup;' "$NGINX" || abort "未找到 blue backup(3002) 切流点，拓扑与预期不符"
 sed -i 's|server 127.0.0.1:3001 max_fails=0;|server 127.0.0.1:3002 max_fails=0;|; s|server 127.0.0.1:3002 backup;|server 127.0.0.1:3001 backup;|' "$NGINX"
 # 只改每个 /api/ 块内的第一条默认 set（预览 if 块保持不变）
-if ! python3 - "$NGINX" 3001 3002 <<'PY'
-import re, sys
-path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
-text = open(path, encoding="utf-8").read()
-parts = re.split(r"(?=location \^~ /api/)", text)
-changed = 0
-for i, part in enumerate(parts):
-    if part.startswith("location ^~ /api/"):
-        needle = f'set $api_backend "127.0.0.1:{old}";'
-        if needle in part:
-            parts[i] = part.replace(needle, f'set $api_backend "127.0.0.1:{new}";', 1)
-            changed += 1
-open(path, "w", encoding="utf-8").write("".join(parts))
-print(f"api_backend default switched in {changed} location block(s)")
-if changed < 2:
-    sys.exit(1)
-PY
-then
+# Python 3.6 不支持零宽 lookahead 的 re.split；改用按行 sed：
+# 只改「非 preview」的默认 set 行（preview if 行保留旧色回退端口）。
+sed -i '/set \$api_backend "127.0.0.1:3001";/{/preview/!s/3001/3002/}' "$NGINX"
+changed=$(grep -cE '^[[:space:]]*set \$api_backend "127\.0\.0\.1:3002";$' "$NGINX" || true)
+echo "api_backend default switched in ${changed:-0} location block(s)"
+if [ "${changed:-0}" -lt 2 ]; then
   cp "$NGINX.bak-$CANDIDATE_SHA" "$NGINX"
   cp "$UPSTREAM.bak-$CANDIDATE_SHA" "$UPSTREAM"
   abort "router 的 api 默认块切换不足 2 处，已回滚配置且未 reload；公网仍走 green"
@@ -217,7 +205,7 @@ grep -n 'server 127.0.0.1:300[12]' "$NGINX" | head -2
 grep -n 'set \$api_backend' "$NGINX" | head -6
 
 say "6. sidecar → app-blue + active-color / deployed.json"
-OUTBOUND_PROXY='' ACTIVE_APP_HOST=app-blue IMAGE_TAG_BLUE="$CANDIDATE_SHA" IMAGE_TAG_GREEN="$OLD_SHA" \
+OUTBOUND_PROXY='' ACTIVE_APP_HOST=app-blue IMAGE_TAG="$CANDIDATE_SHA" IMAGE_TAG_BLUE="$CANDIDATE_SHA" IMAGE_TAG_GREEN="$OLD_SHA" \
   docker compose -p docker -f docker/docker-compose.prod.yml -f docker/docker-compose.bluegreen.yml \
   --env-file "$ENV_FILE" up -d --force-recreate --no-deps cron research-service vision-ocr-service 2>&1 | tail -3
 printf '{"active":"blue","prev":"green","sha":"%s","approvedBy":"%s","promotedAt":"%s"}\n' \

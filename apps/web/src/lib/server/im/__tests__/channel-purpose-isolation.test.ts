@@ -126,7 +126,7 @@ describe("个人入口与客服入口不得复用同一 App ID", () => {
         workspaceId: "ws-1",
         channel: "feishu",
         purpose: "project_cs",
-        credentials: { appId: "cli_same", appSecret: "another" },
+        credentials: { appId: "cli_same", appSecret: "another", verificationToken: "vt" },
       }),
     ).rejects.toBeInstanceOf(ChannelPurposeError)
     expect(upsert).not.toHaveBeenCalled()
@@ -161,7 +161,7 @@ describe("个人入口与客服入口不得复用同一 App ID", () => {
       workspaceId: "ws-1",
       channel: "feishu",
       purpose: "project_cs",
-      credentials: { appId: "cli_cs", appSecret: "another" },
+      credentials: { appId: "cli_cs", appSecret: "another", verificationToken: "vt" },
     })
     expect(summary.purpose).toBe("project_cs")
     expect(upsert).toHaveBeenCalled()

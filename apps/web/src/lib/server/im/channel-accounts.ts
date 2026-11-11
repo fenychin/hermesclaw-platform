@@ -77,11 +77,10 @@ export interface ImChannelAccountRow {
 const FeishuCredentialsSchema = z.object({
   appId: z.string().min(1),
   appSecret: z.string().min(1),
-  // 可选：空串视为未填写（待学习模式从 url_verification 自动捕获）
-  verificationToken: z.preprocess(
-    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
-    z.string().min(1).optional()
-  ),
+  // 2026-11-11 安全加固：Verification Token 必填。原「留空 → 首次握手学习」
+  // 属 TOFU（appId 非机密，攻击者可抢注 token 后伪造明文事件）；新保存必须
+  // 显式提供，已有学习行仍可在 webhook 侧兼容。
+  verificationToken: z.string().min(1, "请填写飞书 Verification Token（事件订阅页）"),
 })
 
 const WecomCredentialsSchema = z.object({
@@ -101,8 +100,14 @@ const TelegramCredentialsSchema = z.object({
 
 const DiscordCredentialsSchema = z.object({
   botToken: z.string().min(1),
-  // P4：Interactions Endpoint 验签公钥（Developer Portal 的 Ed25519 Public Key）
+  // P4：Interactions Endpoint 验签公钥（保存时经 /applications/@me 自动获取）
   publicKey: z.string().min(1),
+  /** 保存时自动解析的 Application ID（用于斜杠命令注册与串用校验） */
+  applicationId: z.string().optional(),
+  /** Interactions Endpoint URL（自动写入失败时供 UI 复制到 Developer Portal） */
+  endpointUrl: z.string().optional(),
+  endpointSet: z.boolean().optional(),
+  commandCount: z.number().optional(),
 })
 
 /**

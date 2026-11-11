@@ -54,7 +54,10 @@ import { ImBindingPanel } from "./_components/im-binding-panel";
 
 type ImChannel = "feishu" | "wecom" | "telegram" | "discord" | "whatsapp" | "slack";
 
-const IM_CHANNELS: ImChannel[] = ["feishu", "wecom", "slack", "telegram", "discord", "whatsapp"];
+// Slack 不在个人 IM 入口：当前代码库只有 Slack 办公应用（OAuth + MCP 工具），
+// 没有个人 IM 入站适配器；若在这里提供 Bot Token 表单会产生「保存成功但收发不通」
+// 的假闭环。Slack 请走 /brain/connectors 的 OAuth 一键授权。
+const IM_CHANNELS: ImChannel[] = ["feishu", "wecom", "telegram", "discord", "whatsapp"];
 
 const CHANNEL_LABELS: Record<ImChannel, string> = {
   feishu: "飞书",
@@ -75,7 +78,7 @@ const CHANNEL_META: Record<ImChannel, { icon: React.ComponentType<{ className?: 
 };
 
 /**
- * 各渠道凭据表单字段（required: false 表示可留空——飞书 Verification Token 由后端首次握手自动捕获）
+ * 各渠道凭据表单字段（required: false 表示可留空；飞书 Verification Token 自 2026-11-11 起必填）
  *
  * WhatsApp（2026-11-10）：个人号接入改为「手机扫码」，不再要求用户填写
  * sessionName / phone。凭据由 OpenClaw Gateway 的 openclaw_state 卷持有，
@@ -85,7 +88,7 @@ const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: s
   feishu: [
     { key: "appId", label: "App ID", placeholder: "cli_xxx", secret: false },
     { key: "appSecret", label: "App Secret", placeholder: "••••••••••••", secret: true },
-    { key: "verificationToken", label: "Verification Token", placeholder: "可留空，首次事件握手自动捕获", secret: true, required: false },
+    { key: "verificationToken", label: "Verification Token", placeholder: "飞书开放平台 → 事件订阅 → Verification Token", secret: true },
   ],
   wecom: [
     { key: "corpId", label: "企业 ID (CorpID)", placeholder: "ww_xxx", secret: false },
@@ -98,9 +101,10 @@ const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: s
   telegram: [
     { key: "botToken", label: "Bot Token", placeholder: "123456:ABC-xxx", secret: true },
   ],
+  // Discord：只填 Bot Token —— 保存时自动 /applications/@me 校验、获取 Ed25519 公钥、
+  // 注册 ORRIX 斜杠命令，并尽力写入 Interactions Endpoint URL（失败给出手填地址）。
   discord: [
-    { key: "botToken", label: "Bot Token", placeholder: "••••••••••••", secret: true },
-    { key: "publicKey", label: "Public Key (Ed25519)", placeholder: "Developer Portal 的 Public Key", secret: false },
+    { key: "botToken", label: "Bot Token", placeholder: "Developer Portal → Bot → Token", secret: true },
   ],
   // 个人号扫码：无表单字段（二维码由网关生成）
   whatsapp: [],
@@ -207,7 +211,7 @@ function ChannelUpsertDialog({
           ? oauthMeta?.wecom.oauthConfigured === true
           : false;
 
-  // 沿用模式下展示的字段（飞书仅 Verification Token，可留空自动捕获；企微零字段）
+  // 沿用模式下展示的字段（飞书仅 Verification Token，必填；企微零字段）
   const visibleFields: typeof CHANNEL_CREDENTIAL_FIELDS[ImChannel] =
     channel === "feishu" && oauthReuse
       ? CHANNEL_CREDENTIAL_FIELDS.feishu.filter((f) => f.key === "verificationToken")
@@ -435,7 +439,7 @@ function ChannelUpsertDialog({
               <Check className="size-4 text-success shrink-0 mt-0.5" />
               <p className="text-xs text-muted-foreground leading-relaxed">
                 {channel === "feishu"
-                  ? <>已检测到自动化已配置飞书应用凭据（App ID：<span className="font-mono text-foreground">{oauthMeta?.feishu.appId}</span>），将自动沿用；下方 Verification Token 可留空，首次事件握手时自动捕获。</>
+                  ? <>已检测到自动化已配置飞书应用凭据（App ID：<span className="font-mono text-foreground">{oauthMeta?.feishu.appId}</span>），将自动沿用；下方 Verification Token 必填（飞书开放平台 → 事件订阅页复制，安全要求）。</>
                   : <>已检测到自动化已配置企业微信应用凭据（CorpID：<span className="font-mono text-foreground">{oauthMeta?.wecom.corpId}</span>），将自动沿用，无需再填应用密钥。</>}
               </p>
             </div>
@@ -465,6 +469,20 @@ function ChannelUpsertDialog({
             <p className="text-[10px] text-hint leading-relaxed">
               保存时系统会自动校验 Token 并向 Telegram 注册本站回调地址（无需手动
               setWebhook）。要求服务器可访问 api.telegram.org 且本站为公网 HTTPS 地址。
+            </p>
+          )}
+
+          {channel === "discord" && (
+            <p className="text-[10px] text-hint leading-relaxed">
+              保存时自动校验 Bot Token、获取 Ed25519 公钥并注册 ORRIX 斜杠命令
+              （/bind /ask /task /approve /reject /help /projects /project /personal）。
+              Interactions Endpoint URL 会尝试自动写入；若失败，请到 Developer Portal →
+              General Information 手动粘贴{" "}
+              <code className="text-foreground break-all">
+                {typeof window !== "undefined" ? window.location.origin : "https://os.acadai.cn"}
+                /api/openclaw/channels/webhook/discord
+              </code>
+              。邀请 Bot 时 OAuth2 链接需包含 <code>applications.commands</code> scope。
             </p>
           )}
 
@@ -803,7 +821,15 @@ export default function ImChannelsPage() {
           })}
         </div>
 
-        {/* 我的 IM 绑定：WhatsApp 个人号必须 /bind 才能把入站消息接到对话/项目 */}
+        <p className="text-[10px] text-hint leading-relaxed">
+          Slack 办公应用不走个人 IM 入口：请到{" "}
+          <a href="/brain/connectors" className="text-brand underline underline-offset-2">
+            连接器
+          </a>{" "}
+          完成 Slack OAuth 一键授权（MCP 工具，用于办公自动化；当前不支持个人 IM 对话）。
+        </p>
+
+        {/* 我的 IM 绑定：个人号必须 /bind 才能把入站消息接到对话/项目 */}
         <ImBindingPanel canWrite={canWrite} />
 
         {/* 项目客服入口（独立应用，服务外部客户；与个人入口物理隔离） */}

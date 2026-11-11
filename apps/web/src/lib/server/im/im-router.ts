@@ -37,6 +37,24 @@ const BIND_PROMPT_TEXT = [
   "发送 /help 查看可用命令。",
 ].join("\n")
 
+/** Discord 斜杠命令的绑定语法（/bind code:123456），文本命令不适用 */
+const BIND_PROMPT_TEXT_DISCORD = [
+  "你的 Discord 账号尚未绑定 ORRIX 用户：",
+  "1. 登录 Web 端 →「设置 → IM 渠道 → 我的 IM 绑定」，生成 6 位绑定码；",
+  "2. 10 分钟内使用斜杠命令：/bind code:<绑定码>。",
+  "发送 /help 查看可用命令。",
+].join("\n")
+
+function bindPromptFor(channel: string): string {
+  return channel === "discord" ? BIND_PROMPT_TEXT_DISCORD : BIND_PROMPT_TEXT
+}
+
+function helpTextFor(channel: string): string {
+  return channel === "discord"
+    ? HELP_TEXT.replace("/bind <6位绑定码>", "/bind code:<6位绑定码>")
+    : HELP_TEXT
+}
+
 // P2：chat_routed 的快速 ACK 文案 —— webhook 同步回执仅用于受理告知，
 // 真实 Agent 回复由 chat-turn-consumer 异步投递
 const CHAT_ACK_TEXT = "🤔 已收到，Agent 正在生成回复…"
@@ -165,7 +183,7 @@ export async function routeInboundMessage(
 
   // ── 个人入口 ──
   if (HELP_COMMAND_RE.test(text)) {
-    return { kind: "help", reply: HELP_TEXT }
+    return { kind: "help", reply: helpTextFor(input.channel) }
   }
 
   const codeMatch = BIND_COMMAND_RE.exec(text)
@@ -192,7 +210,7 @@ export async function routeInboundMessage(
       senderId: input.senderId,
       traceId: input.traceId ?? null,
     })
-    return { kind: "bind_prompt", reply: BIND_PROMPT_TEXT }
+    return { kind: "bind_prompt", reply: bindPromptFor(input.channel) }
   }
 
   // P3：审批指令（在会话映射之前处理，指令型消息不产生对话记录）

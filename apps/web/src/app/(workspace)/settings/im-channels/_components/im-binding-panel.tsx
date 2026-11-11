@@ -136,7 +136,17 @@ export function ImBindingPanel({ canWrite }: { canWrite: boolean }) {
     const command = `/bind ${code}`
     try {
       await navigator.clipboard.writeText(command)
-      toast.success("已复制，请在 WhatsApp 会话中发送")
+      toast.success("已复制，请在 WhatsApp / Telegram 会话中发送")
+    } catch {
+      toast.info(`请手动发送：${command}`)
+    }
+  }
+
+  const copyDiscordCommand = async (code: string) => {
+    const command = `/bind code:${code}`
+    try {
+      await navigator.clipboard.writeText(command)
+      toast.success("已复制，请在 Discord 斜杠命令中发送")
     } catch {
       toast.info(`请手动发送：${command}`)
     }
@@ -167,10 +177,12 @@ export function ImBindingPanel({ canWrite }: { canWrite: boolean }) {
       </div>
 
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        飞书 / 企微扫码会自动绑定；<strong className="text-foreground">WhatsApp 个人号没有 OAuth 身份</strong>，
-        需在这里生成 6 位绑定码，再用手机给该号发送{" "}
-        <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/bind 123456</code>。
-        绑定后对话页会出现「IM whatsapp · 个人助手」；发送{" "}
+        飞书 / 企微扫码会自动绑定；<strong className="text-foreground">WhatsApp / Telegram / Discord 没有 OAuth 身份</strong>，
+        需在这里生成 6 位绑定码，再到对应渠道发送{" "}
+        <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/bind 123456</code>
+        （Discord 用斜杠命令{" "}
+        <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/bind code:123456</code>
+        ）。绑定后对话页会出现「IM &lt;渠道&gt; · 个人助手」；发送{" "}
         <code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/projects</code>{" "}
         查看项目、<code className="rounded bg-accent px-1 py-0.5 font-mono text-[10px] text-foreground">/project 1</code>{" "}
         进入项目。
@@ -181,7 +193,7 @@ export function ImBindingPanel({ canWrite }: { canWrite: boolean }) {
       {visibleCode && (
         <div className="rounded-lg border border-brand/30 bg-brand/5 p-3 space-y-2">
           <p className="text-[11px] text-muted-foreground">
-            10 分钟内在 WhatsApp 会话发送以下命令：
+            10 分钟内在对应渠道发送以下命令（同一绑定码只能使用一次）：
           </p>
           <div className="flex items-center gap-2">
             <code className="flex-1 rounded-md border border-border bg-background px-3 py-2 font-mono text-lg tracking-[0.25em] text-foreground">
@@ -190,6 +202,19 @@ export function ImBindingPanel({ canWrite }: { canWrite: boolean }) {
             <button
               type="button"
               onClick={() => void copyBindCommand(visibleCode)}
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-accent"
+            >
+              <Copy className="size-3.5" />
+              复制
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground">
+              Discord 斜杠命令：/bind code:{visibleCode}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copyDiscordCommand(visibleCode)}
               className="inline-flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-accent"
             >
               <Copy className="size-3.5" />
@@ -245,7 +270,7 @@ export function ImBindingPanel({ canWrite }: { canWrite: boolean }) {
       ) : (
         !loading && (
           <p className="text-[11px] text-hint">
-            尚未绑定任何 IM 账号。WhatsApp 扫码接入后，点下方生成绑定码完成绑定。
+            尚未绑定任何 IM 账号。WhatsApp / Telegram / Discord 接入后，点下方生成绑定码完成绑定。
           </p>
         )
       )}
@@ -262,7 +287,7 @@ export function ImBindingPanel({ canWrite }: { canWrite: boolean }) {
           ? "重新生成 / 复用绑定码"
           : whatsappActive
             ? "绑定另一个 WhatsApp 账号"
-            : "生成 WhatsApp 绑定码"}
+            : "生成 IM 绑定码"}
       </button>
 
       {!canWrite && (

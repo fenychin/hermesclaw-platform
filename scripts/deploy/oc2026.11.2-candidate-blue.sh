@@ -107,7 +107,7 @@ say "4. 停-删-起 部署候选 blue（§13.3 step2，禁止 --force-recreate�
 cd "$REPO"
 docker stop -t 5 hermesclaw-app-blue 2>/dev/null || true
 docker rm hermesclaw-app-blue 2>/dev/null || true
-IMAGE_TAG_BLUE="$SHA" IMAGE_TAG_GREEN="$OLD_SHA" \
+IMAGE_TAG="$SHA" IMAGE_TAG_BLUE="$SHA" IMAGE_TAG_GREEN="$OLD_SHA" \
   docker compose -p docker -f docker/docker-compose.prod.yml -f docker/docker-compose.bluegreen.yml \
   --env-file "$ENV_FILE" up -d app-blue 2>&1 | tail -3
 
