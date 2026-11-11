@@ -135,6 +135,13 @@ ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
 #     （agent-os / web / research-service…），每个包进程共享 NODE_OPTIONS=4096，
 #     多包并发叠加在仅停 green+sidecar 的 7.3G 机器上仍 OOM（exit 137）。强制
 #     --concurrency=1 串行构建，单包独立受限 4096，避免多包内存叠加。
+#
+# 配置医生（2026-11-11）：构建期版本信号。
+#   next.config.ts 会把 process.env.BUILD_EDITION 内联进产物，因此必须在
+#   next build **之前**注入；运行时改环境变量无效（AGENTS.md §6.5.1 第 7 条）。
+#   默认 cloud = 修复能力关闭（fail-closed）；企业独立服务器/本地安装版传 enterprise。
+ARG BUILD_EDITION="cloud"
+ENV BUILD_EDITION=$BUILD_EDITION
 RUN --mount=type=cache,target=/build/apps/web/.next/cache \
     NODE_OPTIONS="--max-old-space-size=4096" pnpm build --concurrency=1
 

@@ -79,6 +79,11 @@ jobs:
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '1x00000000000000000000AA' }}
             NEXT_PUBLIC_GIT_SHA=${{ steps.meta.outputs.sha }}
             NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED=${{ vars.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED || 'false' }}
+            # 配置医生双信号门禁（AGENTS.md §6.5.1 第 7 条）：
+            # 构建期内联，运行时改 env 无效。本仓库为 B 形态（企业独立服务器
+            # os.acadai.cn），故固定 enterprise；若将来从本仓库构建 A 形态云端版，
+            # 必须改回 cloud 或改用独立 workflow，禁止在 SaaS 上开启修复能力。
+            BUILD_EDITION=enterprise
 
       - name: Verify yt-dlp and ffmpeg in image
         env:
