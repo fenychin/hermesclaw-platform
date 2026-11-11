@@ -29,7 +29,13 @@ printf 'START_OPENCLAW_GATEWAY=false\n' > "$GW_STANDBY"
 cat "$GW_ACTIVE" "$GW_STANDBY"
 
 echo '=== 2. 先停旧活跃 green 的网关进程（防双写 Baileys 共享卷），再重建 blue 持网关 ==='
-docker exec hermesclaw-app-green pkill -x openclaw 2>/dev/null || true
+# 注意：openclaw 进程 comm 被内核截断为 15 字符（openclaw-gatewa），
+# 旧写法 pkill -x openclaw 永远匹配不到，会留下旧色网关持有共享卷锁。
+old_pid=$(docker exec hermesclaw-app-green sh -c "ps -eo pid,comm | grep openclaw-gatewa | grep -v grep | awk '{print \$1; exit}'" 2>/dev/null || true)
+if [ -n "${old_pid:-}" ]; then
+  echo "kill old gateway pid=$old_pid (green)"
+  docker exec hermesclaw-app-green kill -9 "$old_pid" 2>/dev/null || true
+fi
 sleep 3
 docker stop -t 8 hermesclaw-app-blue >/dev/null 2>&1 || true
 docker rm hermesclaw-app-blue >/dev/null 2>&1 || true
@@ -45,7 +51,18 @@ for i in $(seq 1 36); do
 done
 [ "$ok" = "1" ] || { echo 'ABORT: blue unhealthy after gateway-on recreate'; docker logs hermesclaw-app-blue --tail 30 2>&1; exit 1; }
 echo "blue START_OPENCLAW_GATEWAY=$(docker exec hermesclaw-app-blue printenv START_OPENCLAW_GATEWAY)"
-echo "blue gateway procs: $(docker exec hermesclaw-app-blue sh -c 'pgrep -x openclaw | wc -l')"
+
+echo '=== 2b. 等待网关锁释放并在新活跃色启动（共享卷 90s 租约，最多 18 次重试）==='
+gw_ok=0
+for i in $(seq 1 18); do
+  docker exec -d hermesclaw-app-blue sh -c "cd /usr/local/lib/node_modules/openclaw && NODE_OPTIONS=--max-old-space-size=512 openclaw gateway run --port 18789 --force --allow-unconfigured --auth token" 2>/dev/null || true
+  sleep 5
+  if docker exec hermesclaw-app-blue sh -c "grep -q :4965 /proc/net/tcp" 2>/dev/null; then
+    gw_ok=1; echo "blue gateway listening after ~$((i*5))s"; break
+  fi
+done
+[ "$gw_ok" = "1" ] || { echo 'ABORT: blue gateway 未能在锁过期后启动'; exit 1; }
+echo "blue gateway procs: $(docker exec hermesclaw-app-blue sh -c "ps -eo comm | grep -c openclaw")"
 
 echo '=== 3. nginx 三切流点 -> blue(3002)（switch-upstream.sh v4 原子校验）==='
 /opt/hermesclaw/switch-upstream.sh 3002 || { echo 'ABORT: nginx 切流失败，流量仍在 3001'; exit 1; }
