@@ -11,15 +11,20 @@
  * SLIDES 插入区，产出完整单文件 HTML。
  *
  * 设计约束（对齐 deliverable-service 的 Fail-safe 风格）：
- * - 任何一步不满足（无 slides 围栏 / 风格不可判定 / 模板缺失）→ 返回 null，
+ * - 任何一步不满足（无 slides 围栏 / 风格不可判定）→ 返回 null，
  *   调用方保留模型原始输出，绝不阻断对话主链路；
  * - 模型输出完整 HTML 文档（未遵循 slides-only 指令）→ 返回 null，走既有全文档链路；
- * - 模板与主题色均来自 vendored guizang-ppt-skill 副本（.agents/skills/），
- *   通过 resolveVendoredSkillDir 定位，模块级缓存避免重复读盘。
+ * - 模板解析双通道（2026-11-11 裸文本根因修复）：磁盘 vendored guizang-ppt-skill 副本
+ *   （.agents/skills/，resolveVendoredSkillDir 定位）优先，缺失时退回内嵌 bundle
+ *   （ppt-deck-template-bundle.ts，随代码分发、零 fs 依赖）——生产 cwd / 部署形态漂移
+ *   不再导致拼接永远失败；模板结构异常仍 Fail-safe 返回 null。
+ * - 拼接产物由调用方（chat-route-service transformFinalContent）以 ```html 围栏形态
+ *   回填消息终稿，打通前端预览 / 下载 / deliverable 产物沉淀三条链路。
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { resolveVendoredSkillDir } from "@/lib/server/vendored-skill-sync";
+import { PPT_TEMPLATE_A, PPT_TEMPLATE_B } from "@/lib/server/ppt-deck-template-bundle";
 
 export type PptDeckStyle = "A" | "B";
 
@@ -130,19 +135,43 @@ const THEME_FILES: Record<PptDeckStyle, string> = {
 
 const templateCache = new Map<PptDeckStyle, string>();
 const themePaletteCache = new Map<PptDeckStyle, Map<string, Record<string, string>>>();
+/** 内嵌兜底只告警一次（避免每轮生成重复刷日志） */
+let warnedEmbeddedFallback = false;
 
-function loadTemplate(style: PptDeckStyle): string | null {
-  const cached = templateCache.get(style);
-  if (cached) return cached;
+/** 从磁盘 vendored 资产读取模板（读不到返回 null） */
+function loadTemplateFromDisk(style: PptDeckStyle): string | null {
   const dir = resolveVendoredSkillDir("guizang-ppt-skill");
   if (!dir) return null;
   try {
-    const raw = fs.readFileSync(path.join(dir, "assets", TEMPLATE_FILES[style]), "utf-8");
-    templateCache.set(style, raw);
-    return raw;
+    return fs.readFileSync(path.join(dir, "assets", TEMPLATE_FILES[style]), "utf-8");
   } catch {
     return null;
   }
+}
+
+/** 内嵌模板兜底（2026-11-11）：磁盘缺失时使用随代码分发的生成副本（零 fs 依赖） */
+export function loadEmbeddedTemplate(style: PptDeckStyle): string {
+  const bundled = style === "A" ? PPT_TEMPLATE_A : PPT_TEMPLATE_B;
+  if (!warnedEmbeddedFallback) {
+    warnedEmbeddedFallback = true;
+    console.warn(
+      "[ppt-deck-stitch] vendored 模板不可读（cwd/部署形态漂移），使用内嵌模板兜底（ppt-deck-template-bundle.ts）",
+    );
+  }
+  return bundled;
+}
+
+/**
+ * 加载模板：磁盘 vendored 资产优先（与 SKILL.md 同源、可热更新），
+ * 缺失时退回内嵌 bundle —— 拼接在任何 cwd / 部署形态下都不再因模板缺失返回 null
+ * （此前生产镜像只拷贝仓库根 .agents 导致拼接永远失败、预览只剩裸文本）。
+ */
+function loadTemplate(style: PptDeckStyle): string {
+  const cached = templateCache.get(style);
+  if (cached) return cached;
+  const template = loadTemplateFromDisk(style) ?? loadEmbeddedTemplate(style);
+  templateCache.set(style, template);
+  return template;
 }
 
 /** 从 themes*.md 解析「标题关键词 → { cssVar: value }」调色板表 */
@@ -254,8 +283,8 @@ export function stitchPptDeck(assistantText: string, fallbackTitle = ""): string
   const fence = extractSlideFence(assistantText);
   if (!fence) return null;
 
+  // 模板已由内嵌 bundle 兜底（loadTemplate 恒返回字符串），此处只需防模板结构异常
   const template = loadTemplate(fence.style);
-  if (!template) return null;
 
   const deckOpen = '<div id="deck">';
   const navOpen = '<div id="nav">';

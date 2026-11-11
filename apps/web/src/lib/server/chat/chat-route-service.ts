@@ -72,6 +72,14 @@ import type { ChatMessageSchema } from "@/lib/server/validators";
 const defaultChatRetriever: ContextRetriever = async () => null;
 
 /**
+ * 拼接终稿的围栏前缀（2026-11-11 裸文本根因修复）：
+ * transformFinalContent 产出的完整单文件 HTML 必须以 ```html 围栏形态替换消息，
+ * 否则前端 Markdown 渲染链会 sanitize 剥掉标签只剩裸文本，且预览/下载/产物沉淀
+ * 三条链路全部失效（见 transformFinalContent 内注释）。
+ */
+const FENCED_STITCHED_DECK_PREFIX = "```html\n";
+
+/**
  * 子代理（Agent 工具）执行约束（2026-11-02）。
  *
  * code-review 等技能的上游 SKILL.md 要求「两轴各起一个 general-purpose 子代理
@@ -1099,7 +1107,9 @@ ${latest.content.slice(0, 1500)}
         notify?.({ label: "装配演示文稿", detail: "正在拼接官方模板" });
         const stitched = stitchPptDeck(content);
         if (!stitched) return null;
-        if (!isPptVisualQaEnabled()) return stitched;
+        if (!isPptVisualQaEnabled()) {
+          return FENCED_STITCHED_DECK_PREFIX + stitched + "\n```";
+        }
         const qaStart = Date.now();
         const repairLlm = async (system: string, user: string): Promise<string | null> => {
           // model.route 审计在 selectModel 内置（§2.1 策略路由留痕）；trace 不可得（终稿
@@ -1148,7 +1158,13 @@ ${latest.content.slice(0, 1500)}
           workspaceId: ctx.workspaceId,
           traceId,
         });
-        return html;
+        // 围栏化交付（2026-11-11 裸文本根因修复）：拼接/QA 产物必须是 ```html 围栏形态
+        // 再替换消息终稿。裸 HTML 文档直接进消息会被前端 Markdown 渲染链
+        // sanitize 剥掉全部标签（只剩裸文本），且代码框「眼睛」预览、下载、
+        // deliverable-service 产物沉淀三条链路全部以围栏为触发条件——裸文档三条全断。
+        // 围栏化后：代码块渲染 + 预览按钮（沙箱 iframe 走 noscript 纵向阅读降级）+
+        // 下载 + 自动沉淀【我的产物】，首次生成即完整成品，无需二次返工。
+        return FENCED_STITCHED_DECK_PREFIX + html + "\n```";
       },
       onStreamDelta: (() => { const guard = new StreamingContentGuard(); return (text: string) => guard.appendAndCheck(text); })(),
 

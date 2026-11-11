@@ -17,7 +17,10 @@
  * reasoning 占额，必然撞输出上限被截断（实测 32768 预算打满、救捞后仅剩 3 页）。
  * 现改为：模型只输出 `<section class="slide">` 页面块（首行 deck-style 标记声明风格，
  * 可选 deck-accent 标记声明高亮色），服务端 stitchPptDeck（ppt-deck-stitch.ts）把页面块
- * 拼接进 vendored 官方模板产出完整单文件 HTML。类名摘要均逐项核对过模板 <style>。
+ * 拼接进官方模板产出完整自包含单文件 HTML——模板双通道解析（磁盘 vendored 资产优先，
+ * 缺失时内嵌 bundle 兜底，见 ppt-deck-template-bundle.ts），任何部署形态下拼接不再失败；
+ * 拼接/QA 产物由 chat-route-service 以 ```html 围栏回填消息终稿（2026-11-11），前端
+ * 预览 / 下载 / 交付物沉淀三链路首次生成交付即全部可用。类名摘要均逐项核对过模板 <style>。
  *
  * 设计约束：
  *  - 业务语义由前端在此处收敛，后端无需新增协议。
@@ -56,8 +59,12 @@ export const PPT_PAGE_PRESETS = [10, 15, 20] as const;
 /** 默认页数 */
 export const PPT_DEFAULT_PAGES = 10;
 
-/** 默认风格（未选择时） */
-export const PPT_DEFAULT_STYLE_ID: PptStylePreset["id"] = "A";
+/**
+ * 默认风格（2026-11-11 起改为 Style B · 瑞士国际主义）：
+ * 指引卡片不再展示风格选择（Style B 固化为默认，不在前端露出），
+ * 用户仅选页数即可生成。Style A 仍保留为显式指定的可选预设。
+ */
+export const PPT_DEFAULT_STYLE_ID: PptStylePreset["id"] = "B";
 
 /** 报告摘录注入 prompt 的硬上限（防超长导致请求体过大） */
 const REPORT_EXCERPT_LIMIT = 12000;
@@ -114,12 +121,17 @@ export const PPT_STYLE_PRESETS: PptStylePreset[] = [
   },
 ];
 
-/** 根据风格 id 取预设（未知 id 回退 Style A），key 可为 undefined */
+/** 根据风格 id 取预设（未知/缺省 id 回退默认风格），key 可为 undefined */
 export function getPptStylePreset(id?: string): PptStylePreset {
   return (
     PPT_STYLE_PRESETS.find((s) => s.id === id) ??
-    PPT_STYLE_PRESETS[0]
+    getPptStylePresetById(PPT_DEFAULT_STYLE_ID)
   );
+}
+
+/** 按精确 id 取预设（内部兜底用，不再递归） */
+function getPptStylePresetById(id: PptStylePreset["id"]): PptStylePreset {
+  return PPT_STYLE_PRESETS.find((s) => s.id === id) ?? PPT_STYLE_PRESETS[0];
 }
 
 /** 各风格可用的 deck-accent 主题键（与 ppt-deck-stitch 的调色板键一致） */

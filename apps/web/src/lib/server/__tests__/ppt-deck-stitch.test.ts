@@ -7,10 +7,14 @@
 //  - stitchPptDeck：A/B 双模板拼接（读真实 vendored 模板）、示例页剔除、
 //    标题替换、deck-accent 主题变量替换、模板结构完整性（deck/nav/翻页脚本保留）
 //  - Fail-safe：非 slides 内容 / 空文本 → null（调用方保留原始输出）
+//  - 内嵌模板兜底（2026-11-11）：bundle 与 vendored 资产逐字节一致、结构满足拼接契约
 //
-// [长期红线] 拼接必须保留模板的翻页脚本与动效引擎；示例页必须被剔除。
+// [长期红线] 拼接必须保留模板的翻页脚本与动效引擎；示例页必须被剔除；
+//            内嵌 bundle 必须与磁盘资产保持同步（资产更新后重跑 scripts/gen-ppt-template-bundle.mjs）。
 import { describe, it, expect } from "vitest";
-import { extractSlideFence, stitchPptDeck } from "../ppt-deck-stitch";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { extractSlideFence, stitchPptDeck, loadEmbeddedTemplate } from "../ppt-deck-stitch";
 
 /** 构造一段 slides-only 模型输出（带 deck-style 标记） */
 function slidesOutput(style: "A" | "B", n = 3, opts: { accent?: string; truncate?: boolean } = {}): string {
@@ -154,5 +158,28 @@ describe("stitchPptDeck（读真实 vendored 模板）", () => {
     expect(out).not.toBeNull();
     expect(out).toContain("</html>");
     expect(out).toMatch(/<\/section>/);
+  });
+});
+
+describe("内嵌模板兜底（ppt-deck-template-bundle）", () => {
+  const ASSET_DIR = join(__dirname, "..", "..", "..", "..", ".agents", "skills", "guizang-ppt-skill", "assets");
+
+  it("A/B 内嵌模板均满足拼接契约（deck/nav 容器 + 完整文档骨架）", () => {
+    for (const style of ["A", "B"] as const) {
+      const tpl = loadEmbeddedTemplate(style);
+      expect(tpl).toMatch(/^<!(DOCTYPE|doctype)/);
+      expect(tpl).toContain("</html>");
+      expect(tpl).toContain('<div id="deck">');
+      expect(tpl).toContain('<div id="nav">');
+      // 拼接切点顺序契约：deck 容器先于 nav 容器
+      expect(tpl.indexOf('<div id="deck">')).toBeLessThan(tpl.indexOf('<div id="nav">'));
+    }
+  });
+
+  it("内嵌 bundle 与磁盘 vendored 资产逐字节一致（同步守卫）", () => {
+    // 资产更新而未重跑 scripts/gen-ppt-template-bundle.mjs 时此测试失败，
+    // 提醒重新生成内嵌 bundle（零 fs 依赖兜底的同步红线）。
+    expect(loadEmbeddedTemplate("A")).toBe(readFileSync(join(ASSET_DIR, "template.html"), "utf-8"));
+    expect(loadEmbeddedTemplate("B")).toBe(readFileSync(join(ASSET_DIR, "template-swiss.html"), "utf-8"));
   });
 });

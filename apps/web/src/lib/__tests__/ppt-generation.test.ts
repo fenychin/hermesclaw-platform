@@ -122,8 +122,8 @@ function makeV2Fixture(overrides: Partial<ResearchReportBodyV2> = {}): ResearchR
 }
 
 describe("PPT 预设常量", () => {
-  it("默认风格为 Style A，默认 10 页", () => {
-    expect(PPT_DEFAULT_STYLE_ID).toBe("A");
+  it("默认风格为 Style B（瑞士国际主义，2026-11-11 固化），默认 10 页", () => {
+    expect(PPT_DEFAULT_STYLE_ID).toBe("B");
     expect(PPT_DEFAULT_PAGES).toBe(10);
     expect(PPT_PAGE_PRESETS).toEqual([10, 15, 20]);
   });
@@ -135,9 +135,9 @@ describe("PPT 预设常量", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("未知风格 id 回退 Style A", () => {
-    expect(getPptStylePreset("C").id).toBe("A");
-    expect(getPptStylePreset(undefined).id).toBe("A");
+  it("未知风格 id 回退默认风格（Style B）", () => {
+    expect(getPptStylePreset("C").id).toBe("B");
+    expect(getPptStylePreset(undefined).id).toBe("B");
   });
 });
 
