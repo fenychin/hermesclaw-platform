@@ -112,6 +112,14 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET 必须设置}
       CRON_SECRET: ${CRON_SECRET:?CRON_SECRET 必须设置}
 
+      # ── 配置医生（Config Doctor）──
+      # 双信号门禁（AGENTS.md §6.5.1 第 7 条）：运行期形态 + 构建期 BUILD_EDITION
+      # 必须一致且均为 enterprise/local 才开启修复能力。缺省 cloud = 关闭（fail-closed）。
+      # 诊断/体检不受影响，恒可用。
+      DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-cloud}
+      # 紧急关停（true/1/yes 关闭修复，诊断不受影响）
+      CONFIG_DOCTOR_DISABLED: ${CONFIG_DOCTOR_DISABLED:-false}
+
       # ── LLM Provider ──
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
