@@ -83,14 +83,17 @@ function renderMarkdownComponents(
       const url = href || "";
       const isExternal = url.startsWith("http://") || url.startsWith("https://");
       // 检测是否为来源标注链接（如 [来源1]、[来源59]）
-      // 这类链接在深度研究报告中密集出现，若用主题色（紫色）渲染会过于刺眼影响阅读
-      // 改用柔和的 muted-foreground 灰色，保持可点击但不干扰正文阅读
+      // 这类链接在深度研究报告中密集出现，若用品牌紫（text-brand）渲染会过于刺眼影响阅读
+      // 改用柔和的 muted-foreground 浅灰色，保持可点击但不干扰正文阅读
       const childText = typeof children === "string"
         ? children
         : Array.isArray(children)
           ? children.map((c) => (typeof c === "string" ? c : "")).join("")
           : "";
-      const isSourceRef = /^\[来源\d+\]$/.test(childText.trim());
+      // 注意：Markdown 链接 [来源2](url) 渲染后的锚文本是「来源2」（方括号是 Markdown
+      // 语法本身，不会进入 <a> 子文本），因此正则必须接受无括号形态，同时兼容
+      // 「来源 2」（含空格/换行）与「[来源2]」「来源[2]」（模型直出括号）等变体。
+      const isSourceRef = /^\[?\s*来源\s*[\[（(]?\s*\d+\s*[\]）)]?\s*\]?$/.test(childText.trim());
       const linkClassName = isSourceRef
         ? "text-muted-foreground underline underline-offset-2 hover:text-foreground"
         : "text-brand underline underline-offset-2 hover:text-brand/80";
