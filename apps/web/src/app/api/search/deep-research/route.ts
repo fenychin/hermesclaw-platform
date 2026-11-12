@@ -34,6 +34,7 @@ import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import { env } from "@/lib/env"
 import type { WorkspaceContext } from "@/lib/workspace"
+import { guardResearchSynthesis } from "@/app/api/search/_lib/confidential-research-guard"
 
 // ─── 代理隔离：Next.js 路由层到 Python 子服务的内部调用强制直连 ───────────
 // 背景：系统环境变量可能设置了 HTTP_PROXY=http://127.0.0.1:10808，
@@ -220,7 +221,8 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       return successResponse({
         topic: data.topic,
         // GPT Researcher 的 synthesis 已经是完整的 Markdown 长篇报告
-        synthesis: data.synthesis,
+        // §6.7.3-2（2026-11-12 复核）：出口过机密防护过滤层，命中即替换并审计
+        synthesis: guardResearchSynthesis(data.synthesis, { workspaceId: _ctx.workspaceId, channel: "deep_research_json" }),
         sourceUrls: data.source_urls,
         totalDurationMs: data.total_duration_ms,
         mode: data.mode,

@@ -274,6 +274,12 @@ export const AuditAction = {
   PROJECT_DISCUSSION_STARTED: "project.discussion.started",
   PROJECT_DISCUSSION_CONCLUDED: "project.discussion.concluded",
   PROJECT_DISCUSSION_ABORTED: "project.discussion.aborted",
+  // 聊天多智能体协作（chat-swarm，2026-11-12 复核补登 §6.2.1；
+  // 此前复用 project.discussion.* 导致审计检索断链，现独立注册）
+  CHAT_SWARM_STARTED: "chat.swarm.started",
+  CHAT_SWARM_CONCLUDED: "chat.swarm.concluded",
+  CHAT_SWARM_FAILED: "chat.swarm.failed",
+  CHAT_SWARM_ABORTED: "chat.swarm.aborted",
 
   // ─── 文件 ──────────────────────────────────────────
   FILE_UPLOAD: "file.upload",

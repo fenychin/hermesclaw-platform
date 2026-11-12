@@ -812,12 +812,14 @@ function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }
     [appendExternalMessages, revealMessage],
   );
 
-  const handleSwarmSubmit = useCallback(async (topic: string, preferredAgentId?: string | null) => {
-    clearTopicInput(topicId);
-    setTopicTitleIfDefault(topicId, topic);
+  const handleSwarmSubmit = useCallback(async (
+    topic: string,
+    preferredAgentId?: string | null,
+    filesContext?: string,
+    pluginSkillIds?: string[],
+  ): Promise<boolean> => {
     try {
       const conversationId = await ensureConversation(topic);
-      await addUserMessage(topic);
       const { fetchWithWorkspace } = await import("@/lib/api-client");
       const res = await fetchWithWorkspace("/api/swarm/start", {
         method: "POST",
@@ -827,14 +829,27 @@ function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }
           topic,
           conversationId,
           participants: preferredAgentId ? [{ agentId: preferredAgentId }] : undefined,
+          // 2026-11-12 复核修复：此前蜂群路径丢弃上传文件与 + 菜单挂载技能
+          filesContext: filesContext || undefined,
+          mountedSkillIds: pluginSkillIds && pluginSkillIds.length > 0 ? pluginSkillIds : undefined,
         }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.error?.message || `多智能体协作启动失败（${res.status}）`);
+      if (!res.ok) {
+        const msg = typeof json?.error === "string" ? json.error : json?.error?.message;
+        throw new Error(msg || `多智能体协作启动失败（${res.status}）`);
+      }
+      // 启动成功后才落用户消息：失败回落普通对话时不会产生重复入库
+      await addUserMessage(topic);
+      clearTopicInput(topicId);
+      setTopicTitleIfDefault(topicId, topic);
       setActiveSwarmId(json.data.swarmId as string);
       toast.success(`已分派 ${json.data.agents.length} 位智能体并行处理该任务`);
+      return true;
     } catch (err) {
-      toast.error("多智能体协作启动失败，已回退普通对话，可直接重试", { description: err instanceof Error ? err.message : String(err) });
+      // 不吞掉失败：返回 false，由 handleSend 继续走普通对话（fail-open）
+      toast.error("多智能体协作启动失败，已回退普通对话", { description: err instanceof Error ? err.message : String(err) });
+      return false;
     }
   }, [ensureConversation, addUserMessage, clearTopicInput, topicId, setTopicTitleIfDefault]);
 
@@ -844,41 +859,51 @@ function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }
 
     const trimmedInput = promptToSend.trim();
 
-    // 多智能体协作（2026-10-16 全自动）：系统识别复杂问题自动介入，用户零操作。
-    // 优先级：用户指定智能体（@/?agent=）为最高——由它领衔并行执行；未指定则 Queen 全自动选人。
-    // 判断失败 fail-open 回退普通对话路径。
-    try {
-      const { fetchWithWorkspace } = await import("@/lib/api-client");
-      const shouldRes = await fetchWithWorkspace("/api/swarm/should", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: trimmedInput }),
-      });
-      if (shouldRes.ok) {
-        const sj = await shouldRes.json().catch(() => ({}));
-        if (sj?.data?.swarm === true) {
-          void handleSwarmSubmit(trimmedInput, activeAgentId);
-          return;
-        }
+    // ═══ 意图仲裁顺序（2026-11-12 复核固定）═══
+    // 多模态 → 深度研究 → 多智能体协作 → 交付派发 → 普通对话。
+    // 此前蜂群判定先于深研触发词，且不区分多模态，导致「深度研究…综合评估…」被
+    // 蜂群抢先、带图消息被蜂群劫持（子任务为纯文本调用，图片丢失）。
+    const hasImages = Boolean(images && images.length > 0);
+    if (!hasImages) {
+      // 2026-11-03：普通模式下输入「深度研究 …」触发词 → 直接路由到 SSE 深研实时面板。
+      // 此前该路径只在联网搜索模式切换到 deep_research 时启用；普通聊天输入会被服务端
+      // intent 命中 research.deliverable 派发 OpenClaw mock 证据的编排器（report.compose
+      // JSON 截断 → run failed），而前端还误显示「任务完成」，用户永远等不到报告。
+      // 深研 SSE 路径（research-service）为真实搜索引擎 + 实时进度，已真机验证可用。
+      const searchIntent = detectSearchIntent(trimmedInput);
+      if (searchIntent.kind === "deep_research") {
+        stopStreaming();
+        useLiveBrowserViewerStore.getState().closeViewer();
+        handleUpgradeToDeepResearchRef.current(
+          searchIntent.query || trimmedInput,
+        );
+        clearTopicInput(topicId);
+        setTopicTitleIfDefault(topicId, trimmedInput);
+        setWorkflowContextCard(null);
+        return;
       }
-    } catch { /* 自动判断失败按普通对话处理 */ }
 
-    // 2026-11-03：普通模式下输入「深度研究 …」触发词 → 直接路由到 SSE 深研实时面板。
-    // 此前该路径只在联网搜索模式切换到 deep_research 时启用；普通聊天输入会被服务端
-    // intent 命中 research.deliverable 派发 OpenClaw mock 证据的编排器（report.compose
-    // JSON 截断 → run failed），而前端还误显示「任务完成」，用户永远等不到报告。
-    // 深研 SSE 路径（research-service）为真实搜索引擎 + 实时进度，已真机验证可用。
-    const searchIntent = detectSearchIntent(trimmedInput);
-    if (searchIntent.kind === "deep_research") {
-      stopStreaming();
-      useLiveBrowserViewerStore.getState().closeViewer();
-      handleUpgradeToDeepResearchRef.current(
-        searchIntent.query || trimmedInput,
-      );
-      clearTopicInput(topicId);
-      setTopicTitleIfDefault(topicId, trimmedInput);
-      setWorkflowContextCard(null);
-      return;
+      // 多智能体协作（2026-10-16 全自动）：系统识别复杂问题自动介入，用户零操作。
+      // 优先级：用户指定智能体（@/?agent=）为最高——由它领衔并行执行；未指定则 Queen 全自动选人。
+      // 判断失败 fail-open 回退普通对话路径。
+      // 2026-11-12 复核修复：①多模态消息不走蜂群（子任务为纯文本调用，图片会丢失）；
+      // ②启动失败回落普通对话（此前只弹 toast，消息已入库、输入已清空，用户永远等不到回答）。
+      try {
+        const { fetchWithWorkspace } = await import("@/lib/api-client");
+        const shouldRes = await fetchWithWorkspace("/api/swarm/should", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: trimmedInput }),
+        });
+        if (shouldRes.ok) {
+          const sj = await shouldRes.json().catch(() => ({}));
+          if (sj?.data?.swarm === true) {
+            const started = await handleSwarmSubmit(trimmedInput, activeAgentId, filesContext, pluginSkillIds);
+            // 成功：消息已落库并进入蜂群；失败：继续下方普通对话（用户消息尚未入库，不会重复）
+            if (started) return;
+          }
+        }
+      } catch { /* 自动判断失败按普通对话处理 */ }
     }
     const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"

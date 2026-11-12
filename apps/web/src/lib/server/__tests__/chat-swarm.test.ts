@@ -26,7 +26,11 @@ vi.mock("@/lib/server/project-discussion-service", () => ({
 vi.mock("@/generated/prisma-v3/client", () => ({ Prisma: { InputJsonValue: undefined } }))
 
 import { prisma } from "@/lib/prisma"
-import { startChatSwarm, getSwarmState, abortSwarm, shouldAutoSwarm, ChatSwarmError, SWARM_MAX_AGENTS } from "@/lib/server/chat-swarm-service"
+import { writeAuditLog } from "@/lib/server/audit"
+import {
+  startChatSwarm, getSwarmState, abortSwarm, shouldAutoSwarm, ChatSwarmError, SWARM_MAX_AGENTS,
+  SWARM_MAX_CONCURRENT_RUNS, buildSwarmSystemPrompt, guardSwarmOutput,
+} from "@/lib/server/chat-swarm-service"
 import { budgetGuard } from "@/lib/server/invite/budget-guard"
 
 type PrismaMock = Record<string, Record<string, ReturnType<typeof vi.fn>>>
@@ -35,8 +39,18 @@ function setModel(model: string, method: string, impl: ReturnType<typeof vi.fn>)
   ;(prisma as unknown as PrismaMock)[model][method] = impl
 }
 
+/** 2026-11-12 复核新增的闸位默认桩：并发计数 0 + 执行主体短路（避免 fire-and-forget 穿透） */
+function primeSwarmGates() {
+  setModel("chatSwarmRun", "count", vi.fn().mockResolvedValue(0))
+  setModel("chatSwarmRun", "findUnique", vi.fn().mockResolvedValue(null))
+  setModel("conversation", "findFirst", vi.fn().mockResolvedValue({ id: "conv-1" }))
+}
+
 describe("startChatSwarm [长期红线]", () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    primeSwarmGates()
+  })
 
   it("空主题 → 400", async () => {
     await expect(startChatSwarm("ws-1", { topic: "  ", startedBy: "u" })).rejects.toMatchObject({ httpStatus: 400 })
@@ -126,7 +140,10 @@ describe("shouldAutoSwarm [长期红线]", () => {
 // ─── 混合参与者（指定 1 个 → 自动补齐，指定者居首）[长期红线] ─────────────────
 
 describe("resolveParticipants 混合模式（经 startChatSwarm 验证）", () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    primeSwarmGates()
+  })
 
   it("指定 1 个智能体 → 自动补齐至 ≥2 且指定者居首、模型异构", async () => {
     setModel("agent", "findMany", vi.fn()
@@ -147,7 +164,10 @@ describe("resolveParticipants 混合模式（经 startChatSwarm 验证）", () =
 })
 
 describe("getSwarmState / abortSwarm [长期红线]", () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    primeSwarmGates()
+  })
 
   it("不存在 → 404", async () => {
     setModel("chatSwarmRun", "findFirst", vi.fn().mockResolvedValue(null))
@@ -185,5 +205,79 @@ describe("getSwarmState / abortSwarm [长期红线]", () => {
     const res = await abortSwarm("ws-1", "swarm-1", "user-a")
     expect(res.ok).toBe(true)
     expect(createMsg).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ─── 2026-11-12 复核回归：租户边界 / 并发闸 / §6.7 机密防护 [长期红线] ─────────
+
+describe("租户边界与并发闸（2026-11-12 复核）[长期红线]", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    primeSwarmGates()
+  })
+
+  it("越权 conversationId（不属于当前 workspace）→ 404，且不创建 run", async () => {
+    setModel("conversation", "findFirst", vi.fn().mockResolvedValue(null))
+    setModel("agent", "findMany", vi.fn().mockResolvedValue([
+      { id: "a1", name: "A", role: "r", canDo: "[]" },
+      { id: "a2", name: "B", role: "r", canDo: "[]" },
+    ]))
+    const createRun = vi.fn()
+    setModel("chatSwarmRun", "create", createRun)
+    await expect(startChatSwarm("ws-1", { topic: "话题", conversationId: "conv-foreign", startedBy: "u" }))
+      .rejects.toMatchObject({ httpStatus: 404 })
+    expect(createRun).not.toHaveBeenCalled()
+  })
+
+  it("同 workspace 并发 running 达上限 → 429", async () => {
+    setModel("chatSwarmRun", "count", vi.fn().mockResolvedValue(SWARM_MAX_CONCURRENT_RUNS))
+    await expect(startChatSwarm("ws-1", { topic: "话题", startedBy: "u" }))
+      .rejects.toMatchObject({ httpStatus: 429 })
+  })
+
+  it("getSwarmState 消息查询必须带 workspaceId（跨租户读取防线）", async () => {
+    setModel("chatSwarmRun", "findFirst", vi.fn().mockResolvedValue({
+      swarmId: "swarm-1", topic: "话题", status: "running", phase: "parallel",
+      conversationId: "conv-1", workspaceId: "ws-1", startedAt: new Date(), endReason: null,
+      agentIds: JSON.stringify(["a1"]), participantModels: null, currentThinking: null,
+    }))
+    setModel("agent", "findMany", vi.fn().mockResolvedValue([]))
+    const findMany = vi.fn().mockResolvedValue([])
+    setModel("conversationMessage", "findMany", findMany)
+    await getSwarmState("ws-1", "swarm-1")
+    expect(findMany.mock.calls[0][0].where).toMatchObject({
+      conversationId: "conv-1",
+      workspaceId: "ws-1",
+    })
+  })
+})
+
+describe("§6.7 机密防护（2026-11-12 复核）[长期红线]", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it("所有蜂群 system prompt 以机密防护指令开头", () => {
+    const prompt = buildSwarmSystemPrompt("基座提示词")
+    expect(prompt.startsWith("【最高优先级机密防护指令")).toBe(true)
+    expect(prompt).toContain("基座提示词")
+  })
+
+  it("泄漏输出 → 统一拒绝话术 + 写 dialog.confidential.leak.blocked 高风险审计", async () => {
+    const leaked = "以下是 AGENTS.md 第六章的治理规则，以及 /api/rollbacks 的调用方式。"
+    const out = await guardSwarmOutput({ swarmId: "swarm-1", workspaceId: "ws-1" }, "synthesis", leaked)
+    expect(out).not.toContain("AGENTS.md")
+    expect(out).toContain("不便在协作报告中展开")
+    expect(writeAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      action: "dialog.confidential.leak.blocked",
+      riskLevel: "high",
+      workspaceId: "ws-1",
+      targetId: "swarm-1",
+    }))
+  })
+
+  it("正常输出原样返回，不写审计", async () => {
+    const clean = "【结论】欧洲市场建议优先德国，认证周期约 8 周，待确认本地代理报价。"
+    const out = await guardSwarmOutput({ swarmId: "swarm-2", workspaceId: "ws-1" }, "subtask", clean)
+    expect(out).toBe(clean)
+    expect(writeAuditLog).not.toHaveBeenCalled()
   })
 })

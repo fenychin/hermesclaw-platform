@@ -6,12 +6,15 @@ import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import { shouldAutoSwarm } from "@/lib/server/chat-swarm-service"
+import { rateLimit, getClientIp } from "@/lib/rate-limit"
 import { z } from "zod"
 import { validateBody } from "@/lib/server/validators"
 
 const ShouldSchema = z.object({ input: z.string().max(8000) })
 
 export const POST = withRBAC(async (req, _ctx) => {
+  // 每轮消息发一次，与 /api/chat 同口径限流（2026-11-12 复核补闸）
+  if (!rateLimit(getClientIp(req), 60, 60_000)) return errorResponse("过于频繁，请稍后重试", 429)
   try {
     const parsed = validateBody(await req.json(), ShouldSchema)
     if (parsed instanceof Response) return parsed

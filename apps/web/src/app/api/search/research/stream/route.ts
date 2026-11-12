@@ -26,6 +26,7 @@ import { errorResponse } from "@/lib/api-utils"
 import { env } from "@/lib/env"
 import { logger } from "@/lib/logger"
 import type { WorkspaceContext } from "@/lib/workspace"
+import { createResearchSseFilter } from "@/app/api/search/_lib/confidential-research-guard"
 
 export const dynamic = "force-dynamic"
 
@@ -241,6 +242,11 @@ export const GET = withRBAC<{ params: Promise<Record<string, string>> }>(
     }
     request.signal.addEventListener("abort", disarmIdle, { once: true })
 
+    // §6.7.3-2 输出机密防护：帧级过滤器 + UTF-8 解码器（stream 模式防多字节截断）
+    const sseFilter = createResearchSseFilter({ workspaceId: ctx.workspaceId })
+    const decoder = new TextDecoder()
+    const encoder = new TextEncoder()
+
     const bodyStream = new ReadableStream<Uint8Array>({
       async pull(controller) {
         try {
@@ -248,10 +254,20 @@ export const GET = withRBAC<{ params: Promise<Record<string, string>> }>(
           const { done, value } = await reader.read()
           disarmIdle()
           if (done) {
+            // §6.7.3-2（2026-11-12）：收尾残余帧也过过滤层后清空
+            const tail = sseFilter("", true)
+            if (tail) controller.enqueue(encoder.encode(tail))
             controller.close()
             return
           }
-          if (value) controller.enqueue(value)
+          if (value) {
+            // §6.7.3-2（2026-11-12 复核）：帧级机密防护——aggregator_done.synthesis
+            // 命中即重写为统一拒绝话术并审计；其余帧（含 id:/ping）原样透传，
+            // Last-Event-ID 续传协议不变。decoder 用 stream 模式保证 UTF-8 多字节边界安全。
+            const text = decoder.decode(value, { stream: true })
+            const filtered = sseFilter(text, false)
+            if (filtered) controller.enqueue(encoder.encode(filtered))
+          }
         } catch (err) {
           disarmIdle()
           const errMsg = err instanceof Error ? err.message : String(err)
