@@ -37,7 +37,10 @@ export const GET = withRBAC(async (_request, ctx) => {
     const connectors = await getEnrichedConnectors(ctx.workspaceId)
     return Response.json(
       { success: true, data: { connectors } },
-      { headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate=30" } },
+      // 2026-11-12：改为 private no-store。原 s-maxage=60 按 URL 共享缓存，
+      // 且无 Vary: x-workspace-id —— 大脑页激活连接器后菜单最长 60s 看不到
+      // （「装了但列表对不上」的诱因之一），共享缓存部署下还有跨租户串数据风险。
+      { headers: { "Cache-Control": "private, no-store" } },
     )
   } catch (error) {
     logger.error('GET /api/connectors: 失败')

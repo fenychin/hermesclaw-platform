@@ -694,8 +694,13 @@ export default function PluginsPage() {
         const list: ExternalPlugin[] = [];
         for (const p of extData?.data?.plugins ?? []) {
           statusMap[p.id] = !!p.installed;
-          // 社区插件（gh-*）与精选清单合并展示；ClawHub 条目走市场清单，不在此外渲染
-          if (!String(p.id).startsWith("clawhub:")) {
+          // 社区插件（gh-*）与精选清单合并展示；ClawHub 条目走市场清单，
+          // official: 条目（MCP 能力：官方办公应用 + 用户自注册 MCP 服务）
+          // 走 useOfficialOfficeApps / MCP 管理各自卡片，均不在此渲染（避免重复卡）
+          if (
+            !String(p.id).startsWith("clawhub:") &&
+            !String(p.id).startsWith("official:")
+          ) {
             list.push(p as ExternalPlugin);
           }
         }

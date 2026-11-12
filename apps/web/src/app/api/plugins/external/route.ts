@@ -126,9 +126,71 @@ export const GET = withRBAC(async (_request: Request, ctx: WorkspaceContext) => 
         },
       }));
 
+    // MCP 能力插件（capabilityType=mcp，capabilityId=mcp:*，active）合并进列表：
+    // 此前安装只写 CapabilityRegistry（不落 Skill 表），而本路由是对话框「插件」
+    // 挂载菜单的唯一数据源 —— 已安装的 MCP 插件在插件市场显示「已安装」，菜单里
+    // 却永远找不到、无法调用（2026-11-12 根因修复）。skillId=null：MCP 工具本体
+    // 已由聊天链路 getMcpToolsManifest 自动装配，无需 SKILL.md 挂载，菜单展示为
+    // 「对话自动可用」。
+    // 来源区分（复审修正 2026-11-12）：publishedBy=orrix.official 为官方办公应用；
+    // 其余（/brain/mcp 用户自注册，publishedBy=actor）为「MCP 服务」，不得冒标官方。
+    const mcpInstalled = await prisma.capabilityVersion.findMany({
+      where: {
+        workspaceId: ctx.workspaceId,
+        capabilityType: "mcp",
+        capabilityId: { startsWith: "mcp:" },
+        status: "active",
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        capabilityId: true,
+        displayName: true,
+        description: true,
+        publishedBy: true,
+      },
+      take: 50,
+    });
+    // 同一 capabilityId 取最新一条：列表已按 createdAt desc 排序，
+    // first-wins（Map 后者覆盖前者，此处必须倒置，否则拿到最旧一条）
+    const mcpLatest = new Map<string, (typeof mcpInstalled)[number]>();
+    for (const c of mcpInstalled) {
+      if (!mcpLatest.has(c.capabilityId)) mcpLatest.set(c.capabilityId, c);
+    }
+    const mcpList = [...mcpLatest.values()].map((c) => {
+      const isOfficial = c.publishedBy === "orrix.official";
+      return {
+        id: `official:${c.capabilityId}`,
+        name: c.displayName,
+        description: c.description,
+        repo: "",
+        repoUrl: "",
+        stars: 0,
+        category: "official",
+        tags: ["official"],
+        icon: isOfficial ? "🛰️" : "🔌",
+        installed: true,
+        skillId: null,
+        trust: {
+          trust: "trusted" as const,
+          curated: true,
+          label: isOfficial ? "官方办公应用" : "MCP 服务",
+          hint: isOfficial
+            ? "官方 MCP 插件：工具在对话中自动可用，无需勾选挂载。"
+            : "工作空间注册的 MCP 服务：工具在对话中自动可用，无需勾选挂载。",
+        },
+      };
+    });
+
     return ApiResponse.ok({
-      plugins: [...curatedList, ...communityList, ...clawhubList, ...devList],
-      installedCount: installed.length + clawhubInstalled.length,
+      plugins: [
+        ...curatedList,
+        ...communityList,
+        ...clawhubList,
+        ...devList,
+        ...mcpList,
+      ],
+      installedCount:
+        installed.length + clawhubInstalled.length + mcpList.length,
     });
   } catch (error) {
     return ApiResponse.error(error instanceof Error ? error.message : "未知错误", 500);

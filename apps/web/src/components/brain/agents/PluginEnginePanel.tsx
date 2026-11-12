@@ -283,7 +283,11 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
     try {
       const res = await fetchWithWorkspace("/api/plugins/external");
       const j = await res.json();
-      setPlugins(j?.data?.plugins ?? []);
+      // official: 条目（MCP 能力：官方办公应用 + 用户自注册 MCP 服务，skillId=null）
+      // 无技能可挂载，不进引擎列表（工具随对话自动装配；管理入口在插件市场/MCP 管理页）
+      setPlugins((j?.data?.plugins ?? []).filter(
+        (p: { id: string }) => !String(p.id).startsWith("official:"),
+      ));
     } catch {
       toast.error("插件市场加载失败");
     } finally {

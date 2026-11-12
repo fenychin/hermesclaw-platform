@@ -185,7 +185,10 @@ export function CommandBox({
     setConnectorNameMap((prev) => {
       if (prev[id]) return prev; // 已有名称，跳过
       // 异步拉取，不阻塞 UI
-      fetch("/api/connectors")
+      // 2026-11-12：改 fetchWithWorkspace（同 add-menu-popover 修复）——裸 fetch
+      // 不带 x-workspace-id 时服务端回退 findFirst，多工作空间用户解析到别的区，
+      // 名称映射永远拉不到 → chips 回退显示原始 id
+      fetchWithWorkspace("/api/connectors")
         .then((res) => res.json())
         .then((json) => {
           // 2026-10-31 修复：GET /api/connectors 返回 { success, data: { connectors: [...] } }
