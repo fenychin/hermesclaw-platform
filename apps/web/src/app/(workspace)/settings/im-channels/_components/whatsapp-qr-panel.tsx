@@ -14,7 +14,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { AlertCircle, Check, Loader2, RefreshCw, Smartphone, Unlink } from "lucide-react"
+import { AlertCircle, Check, Loader2, RefreshCw, Send, Smartphone, Unlink } from "lucide-react"
 import { fetchWithWorkspace } from "@/lib/api-client"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -101,6 +101,9 @@ export function WhatsAppQrPanel({
   const [link, setLink] = useState<WhatsAppLinkState | null>(null)
   const [polling, setPolling] = useState(false)
   const [busy, setBusy] = useState(false)
+  /** 出站链路自检（2026-11-12 用户投诉：扫码成功≠消息可用） */
+  const [testBusy, setTestBusy] = useState(false)
+  const [testResult, setTestResult] = useState<string | null>(null)
 
   const qrRef = useRef<string | null>(null)
   const disposedRef = useRef(false)
@@ -318,6 +321,31 @@ export function WhatsAppQrPanel({
     }
   }
 
+  /** 发送测试消息：验证 Hermes → 网关 WS → WhatsApp 的真实出站链路 */
+  const handleSendTest = async () => {
+    setTestBusy(true)
+    setTestResult(null)
+    setError(null)
+    try {
+      const res = await fetchWithWorkspace("/api/im/channels/whatsapp/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
+      const json = await readJson(res)
+      if (!res.ok || !json.success) throw new Error(json.error ?? `HTTP ${res.status}`)
+      const data = json.data as { to?: string }
+      setTestResult(`测试消息已发送${data.to ? `到 ${data.to}` : ""}，请查看手机 WhatsApp`)
+      toast.success("测试消息已发送")
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "测试消息发送失败"
+      setError(msg)
+      toast.error(msg)
+    } finally {
+      if (!disposedRef.current) setTestBusy(false)
+    }
+  }
+
   // ── 已连接 ──────────────────────────────────────────────────────────
   if (phase === "connected") {
     const phone = link?.phone
@@ -332,7 +360,8 @@ export function WhatsAppQrPanel({
               WhatsApp 已连接{phone ? `（${phone}）` : ""}
             </p>
             <p className="mt-1 text-[11px] text-hint leading-relaxed">
-              任务结果与助手回复将发送到该 WhatsApp 账号；手机端可在「已链接的设备」中看到本设备。
+              扫码只代表网关侧 WhatsApp 会话在线。请发送一条测试消息，确认 Hermes
+              出站链路也已打通；手机端可在「已链接的设备」中看到本设备。
             </p>
           </div>
         </div>
@@ -342,6 +371,17 @@ export function WhatsAppQrPanel({
             <p className="text-xs text-danger">{error}</p>
           </div>
         )}
+        {testResult && (
+          <div className="flex items-start gap-2 rounded-lg border border-success/25 bg-success/5 p-2.5">
+            <Check className="size-3.5 shrink-0 text-success mt-0.5" />
+            <p className="text-xs text-success">{testResult}</p>
+          </div>
+        )}
+        <div className="rounded-lg border border-warning/30 bg-warning/5 p-2.5 text-[10px] leading-relaxed text-muted-foreground">
+          还差最后一步：在本页下方「我的 IM 绑定」生成 6 位绑定码，然后用这个 WhatsApp
+          给本号发送 <span className="font-mono text-foreground">/bind 123456</span>
+          。未绑定时你收到的只会是绑定引导，消息不会进入个人助手或项目空间。
+        </div>
         <div className="flex flex-col gap-2">
           {onClose && (
             <button
@@ -352,6 +392,15 @@ export function WhatsAppQrPanel({
               完成
             </button>
           )}
+          <button
+            type="button"
+            disabled={testBusy}
+            onClick={() => void handleSendTest()}
+            className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-border px-4 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+          >
+            {testBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+            发送测试消息
+          </button>
           <button
             type="button"
             disabled={busy}

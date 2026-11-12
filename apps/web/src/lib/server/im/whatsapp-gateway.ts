@@ -45,6 +45,7 @@ import {
 import {
   decryptChannelCredentials,
   findAccountForIngress,
+  touchChannelAccount,
 } from "./channel-accounts"
 import { runInboundPipeline } from "./inbound-pipeline"
 import { extractSessionRows } from "./whatsapp-session-rows"
@@ -132,6 +133,10 @@ async function handleSessionMessagePayload(payload: unknown): Promise<void> {
   // 解密失败传空对象保持回执链路可用
   const credentials = (await decryptChannelCredentials(resolution.account)) ?? {}
 
+  // 入站活跃度留痕：IM 渠道页「最近事件」与排障都依赖该字段。
+  // 旧实现只定义未调用，导致扫码成功后无法判断消息是否真的进来（2026-11-12）。
+  void touchChannelAccount(resolution.account.id).catch(() => {})
+
   await runInboundPipeline({
     channel: "whatsapp",
     messageId: messageId ?? `wa:${sessionKey}:${typeof record.messageSeq === "number" ? record.messageSeq : Date.now()}`,
@@ -183,7 +188,13 @@ async function resubscribeAllWhatsappSessions(): Promise<void> {
       })
       const rows = extractSessionRows(result)
       for (const row of rows) {
-        const key = row.key
+        // 兼容两代投影字段名：旧版 row.key，新版部分投影用 row.sessionKey
+        const key =
+          typeof row.key === "string"
+            ? row.key
+            : typeof row.sessionKey === "string"
+              ? row.sessionKey
+              : null
         // main 主会话也订阅：默认 dmScope=main 时 WhatsApp 私聊落在
         // agent:<id>:main（无渠道段），不订阅则私聊永远收不到
         if (

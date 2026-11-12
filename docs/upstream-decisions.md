@@ -1239,7 +1239,7 @@
 - **退出条件**：① 官方 WhatsApp 频道改为 Cloud API/Embedded Signup 官方授权后，切换为官方授权并保留个人号扫码作为降级；② OpenClaw 若发布 LTS 且插件 API 稳定，按 §12.9.3 重新选点冻结；每 6 个月 review。
 - **决策人**：Workspace ADMIN（2026-11-10 会话选择「原地升级主网关到 2026.11.2」）。生产 promote 仍须按 §13.7.2 对该具体构建逐次批准。
 - **决策跟踪**：回归门禁 = `whatsapp-qr-login` 单测（start/wait 映射、provider 缺失、权限错误、状态提取、logout）+ `whatsapp-gateway` 会话行多形状解析 + `channel-config` CLI 双形状解析 + `connector-setup-whatsapp` 既有 3 例 + tsc 0 错误；候选色 e2e 必须用真实手机完成一次扫码→收发→解绑；未通过前禁止 promote。
-- **部署与回滚工装**：候选色脚本 `scripts/deploy/oc2026.11.2-candidate-blue.sh`（ACR/GHCR 取镜像 + 镜像内 Node/openclaw 冒烟 + blue 候选部署 + 四点版本/端口/网关归属/新代码证据，**不切流**）；promote 门禁脚本 `scripts/deploy/oc2026.11.2-promote-blue.sh`（强制 `CONFIRM_PROMOTE=yes` + `approvedBy` + 批准 SHA 逐字一致；切流前 `node:sqlite VACUUM INTO` 状态备份；网关归属切换；router-3000 三切流点；切流前失败自动回滚）。运行手册见 `docs/deploy/whatsapp-gateway-2026.11.2-candidate.md`。
+- **部署与回滚工装**：候选色脚本 `scripts/deploy/oc2026.11.2-candidate-blue.sh`（部署 §13.12.4 本地四件套构建产物 + 镜像内 Node/openclaw 冒烟 + blue 候选部署 + 四点版本/端口/网关归属/新代码证据，**不切流**）；promote 门禁脚本 `scripts/deploy/oc2026.11.2-promote-blue.sh`（强制 `CONFIRM_PROMOTE=yes` + `approvedBy` + 批准 SHA 逐字一致；切流前 `node:sqlite VACUUM INTO` 状态备份；网关归属切换；router-3000 三切流点；切流前失败自动回滚）。运行手册见 `docs/deploy/whatsapp-gateway-2026.11.2-candidate.md`。
 
 ## #044 | 2026-11-11 | 企微 / Slack / 飞书加密入站补齐（IM 渠道「保存成功但收不到消息」根治）
 

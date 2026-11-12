@@ -574,15 +574,23 @@ export class GatewayClient {
   }
 
   /**
-   * 发送消息到已配置的渠道。
+   * 发送消息到已配置的渠道（CLI 兜底路径）。
+   *
+   * ## 2026-11-12 根因修复
+   *
+   * 旧实现调用 `openclaw channels send --body ...` —— 该子命令在 OpenClaw
+   * 2026.6.11/2026.11.2 中**不存在**（`channels` 只有 add/list/login/logout/
+   * status 等），正确入口是顶层 `openclaw message send`，且正文参数是
+   * `--message` 而非 `--body`。因此自动化「海外 IM」通知经本方法分发时
+   * 100% 失败（用户投诉：自动化填了目标但永远收不到）。
    *
    * ## 凭据安全
    *
-   * 凭据通过环境变量注入（OPENCLAW_CHANNEL_TOKEN 等），
-   * 不出现在命令行参数中（避免进程列表泄露）。
+   * 凭据通过环境变量注入（OPENCLAW_CHANNEL_TOKEN 等），不出现在命令行参数中。
+   * `message send` 的鉴权由运行中的 Gateway 承担；该 env 仅向后兼容保留。
    *
-   * 对应命令: openclaw channels send --channel {channel} --target {target}
-   *          --body {body}  [--subject {subject}]
+   * 对应命令: openclaw message send --channel {channel} --target {target}
+   *          --message {body} --json
    */
   async sendMessage(
     channel: string,
@@ -591,15 +599,15 @@ export class GatewayClient {
     subject?: string,
     token?: string
   ): Promise<string> {
+    // message send 无 --subject；如有主题则并入正文首行（当前无生产调用方使用）
+    const message = subject ? `${subject}\n\n${body}` : body
     const args = [
-      "channels", "send",
+      "message", "send",
       "--channel", channel,
       "--target", target,
-      "--body", body,
+      "--message", message,
+      "--json",
     ]
-    if (subject) {
-      args.push("--subject", subject)
-    }
     const env: Record<string, string> = {}
     if (token) {
       env.OPENCLAW_CHANNEL_TOKEN = token

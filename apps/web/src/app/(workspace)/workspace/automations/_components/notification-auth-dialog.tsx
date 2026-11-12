@@ -441,6 +441,33 @@ function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
     };
   }, []);
 
+  // 2026-11-12：回填已保存的投递配置。旧实现只写不读，重新打开弹窗永远空白，
+  // 用户误以为「没配置成功」而重复保存/放弃（投诉：自动化填了也收不到）。
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWithWorkspace("/api/notification-channels", { method: "GET" })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        const list = (json.data?.channels ?? json.channels ?? []) as Array<{
+          type?: string;
+          status?: string;
+          externalId?: string | null;
+          channelTarget?: string | null;
+        }>;
+        const binding = list.find(
+          (b) => b.type === "openclaw" && b.status === "connected",
+        );
+        if (binding?.externalId) setChannel(binding.externalId);
+        if (binding?.channelTarget) setTarget(binding.channelTarget);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const active = OPENCLAW_CHANNELS.find((c) => c.value === channel) ?? OPENCLAW_CHANNELS[0];
   const account = accounts.find(
     (a) => a.channel === channel && a.purpose === "personal" && a.enabled,
@@ -526,7 +553,7 @@ function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
             {account.displayName || account.credentialHint
               ? `：${account.displayName ?? account.credentialHint}`
               : ""}
-            。任务结果将通过网关推送到下方目标。
+            。运行告警/通知将通过网关推送到下方目标；任务结果会回复到发起任务的 IM 会话。
           </>
         ) : accountMissing ? (
           <>

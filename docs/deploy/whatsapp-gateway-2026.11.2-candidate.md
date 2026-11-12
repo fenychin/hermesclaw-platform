@@ -27,8 +27,8 @@
 
 ### 2.1 前置
 
-1. 新镜像已由 **ACR 管线**（推荐）或 GitHub Actions → GHCR 构建完成；
-   **禁止在生产机本地构建**（§13.12.1 / §13.10）。
+1. 新镜像已由 **§13.12.4 的 `build_<sha7>_<色>.sh` 在服务器本地构建完成**
+   （2026-11-11 §13.12.1 修订：ACR/GHCR 通道停用，服务器本地构建为默认通道）。
 2. 当前活跃色 = **green**，候选色 = **blue**；两色 SHA 必须不同（§13.7.1）。
 3. 生产密钥已注入：`OPENCLAW_GATEWAY_TOKEN`（active/standby 两个 env 文件都要有）。
 4. 网关出站代理已配置：`HTTPS_PROXY` / `HTTP_PROXY`，且 `NO_PROXY` **不得**命中
@@ -49,7 +49,7 @@ IMAGE_SOURCE=ghcr bash scripts/deploy/oc2026.11.2-candidate-blue.sh <sha7>
 脚本会依次：
 
 1. 磁盘 ≥10G、无事故恢复循环、`active-color=green`、双色 SHA 不同；
-2. 镜像到位（ACR pull / GHCR load），**禁止 local**；
+2. 镜像到位（由本地四件套构建脚本产出），缺失即中止；
 3. 镜像内冒烟：`node -v = v24.22.x`、`openclaw --version = 2026.11.2`；
 4. 网关归属闸门：blue=`false`、green=`true`（单 Baileys 写者）；
 5. stop-then-up 部署 blue（禁止 `--force-recreate`）；
@@ -105,6 +105,21 @@ CONFIRM_PROMOTE=yes \
 8. `active-color` / `deployed.json` 写入 `approvedBy` + SHA；
 9. 公网全链路 + 预览头残留检查；
 10. 打印 WhatsApp 扫码验收步骤。
+
+## 四·五、生产投诉快速诊断（只读）
+
+```bash
+bash scripts/deploy/whatsapp-prod-diagnose.sh
+```
+
+一次性输出：活跃/候选 SHA、Node/OpenClaw/网关进程、插件 marker、
+`ImChannelAccount` / `ImInboundMessage` / `ImUserBinding` / 自动化通知 JSON、
+近 2 小时 WhatsApp 相关日志。脚本全程只读，不重启、不切流。
+
+判读要点：
+- 扫码成功但 `ImInboundMessage` 无 whatsapp 行 → 先查 `/bind` 绑定、会话订阅、账号多义；
+- 自动化有目标但收不到 → 旧版本走不存在的 `openclaw channels send`，需部署 2026-11-12 修复；
+- 项目开关为关 / 无 WhatsApp 绑定 → 先生成绑定码并 `/bind`。
 
 ## 五、Promote 后的 WhatsApp 扫码验收
 
@@ -170,7 +185,7 @@ nginx -t && nginx -s reload
 | §13.5 条目 | 本手册落实 |
 |---|---|
 | 已阅读第十三章 | 本手册按 §13.2/13.3/13.5/13.7.2/13.12 编写 |
-| 不使用 CI/GitHub Actions 生产构建 | ACR 优先；脚本禁止 `IMAGE_SOURCE=local` |
+| 不使用 CI/GitHub Actions 生产构建 | 服务器本地四件套构建（§13.12.4）；候选脚本只部署已构建镜像 |
 | 磁盘 ≥10G | 候选脚本前置硬检查 |
 | 无事故恢复循环 | 候选脚本告警 + 人工清点 |
 | 构建前台可观测 | 本轮零编译（ACR/GHCR），无构建窗口 |

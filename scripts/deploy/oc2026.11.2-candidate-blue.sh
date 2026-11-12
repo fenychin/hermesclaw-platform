@@ -10,14 +10,15 @@
 #   §13.3  候选色准备用 stop-then-up，禁止 --force-recreate
 #   §13.7.1 单一候选色原则：只动非活跃色 blue，活跃 green 全程不动
 #   §13.7.2 本脚本只到「候选色健康 + 验收证据」为止，绝不 promote
-#   §13.12.1 生产禁止本地构建：镜像必须来自 ACR / GHCR，缺失即中止
+#   §13.12.1 服务器本地四件套构建为默认通道（2026-11-11 修订）；
+#            本脚本只部署已构建镜像，不重复实现构建/内存闸门
 #   §13.12.5 候选色 START_OPENCLAW_GATEWAY=false（单 Baileys 写者）
 #
 # 用法：
 #   bash scripts/deploy/oc2026.11.2-candidate-blue.sh <sha7>
-#   IMAGE_SOURCE=ghcr bash scripts/deploy/oc2026.11.2-candidate-blue.sh <sha7>
 #
-# 前置：新镜像已由 ACR 管线（或 GitHub Actions → GHCR）构建完成。
+# 前置：镜像已由 §13.12.4 的 build_<sha7>_<色>.sh 在服务器本地构建完成
+#       （生产机不再走 ACR/GHCR，见 §13.12.1）。
 # =============================================================================
 set -euo pipefail
 
@@ -26,15 +27,13 @@ if [ -z "$SHA" ]; then
   echo "ABORT: usage: $0 <sha7>（候选镜像短 SHA，7 位）"
   exit 1
 fi
-IMAGE_SOURCE="${IMAGE_SOURCE:-acr}"
+IMAGE_SOURCE="${IMAGE_SOURCE:-auto}"
 REPO=/opt/hermesclaw/repo
 ENV_FILE=/opt/hermesclaw/env/production.env
 NGINX=/etc/nginx/conf.d/router-3000.conf
 GW_BLUE=/opt/hermesclaw/env/gateway-active.env   # blue 绑定文件（按色命名，历史沿革）
 GW_GREEN=/opt/hermesclaw/env/gateway-standby.env # green 绑定文件（按色命名，历史沿革）
 IMG="ghcr.io/fenychin/hermesclaw-app:$SHA"
-ACR="${ACR_REGISTRY:-crpi-3e480b9v9irpdz87-vpc.cn-shanghai.personal.cr.aliyuncs.com}"
-ACR_REPO="${ACR_REPO:-orrix-os/orrix-os1102}"
 
 say() { printf '\n=== %s ===\n' "$*"; }
 abort() { echo "ABORT: $*" >&2; exit 1; }
@@ -61,28 +60,17 @@ OLD_SHA=$(curl -s --max-time 8 http://127.0.0.1:3001/api/version | grep -o '"sha
 [ "$OLD_SHA" != "$SHA" ] || abort "候选 SHA 与活跃 SHA 相同（$SHA）；§13.7.1 禁止双色同版本"
 echo "candidate=$SHA  rollback(green)=$OLD_SHA  image_source=$IMAGE_SOURCE"
 
-say "1. 候选镜像到位（§13.12.1：禁止生产本地构建）"
+say "1. 候选镜像到位（§13.12.1：本地四件套构建为默认通道）"
 if ! docker image inspect "$IMG" >/dev/null 2>&1; then
   case "$IMAGE_SOURCE" in
-    acr)
-      echo "本地无镜像，从 ACR 拉取 $ACR/$ACR_REPO:$SHA"
-      [ -n "${ACR_USERNAME:-}" ] && [ -n "${ACR_PASSWORD:-}" ] || abort "IMAGE_SOURCE=acr 需要 ACR_USERNAME / ACR_PASSWORD"
-      echo "$ACR_PASSWORD" | docker login --username="$ACR_USERNAME" --password-stdin "$ACR"
-      docker pull "$ACR/$ACR_REPO:$SHA"
-      docker tag "$ACR/$ACR_REPO:$SHA" "$IMG"
+    acr|ghcr)
+      abort "ACR/GHCR 通道已于 2026-11-11 停用（§13.12.1）；请先在服务器按 §13.12.4 执行 build_<sha7>_<色>.sh"
       ;;
-    ghcr)
-      echo "本地无镜像，从 GHCR 逐层拉取（§13.12.3）"
-      python3 "$REPO/scripts/ghcr_fetch_load.py" fenychin/hermesclaw-app "$SHA" \
-        --proxy "${GHCR_PROXY:-http://127.0.0.1:10809}" --workdir "/opt/hermesclaw/img-$SHA"
-      # §13.12.3 磁盘闸门：download+组装峰值约 3G，load 后立即清理
-      rm -rf "/opt/hermesclaw/img-$SHA"
-      ;;
-    local)
-      abort "IMAGE_SOURCE=local 被禁止：生产机本地构建会复演 §13.10 整机饥饿"
+    auto)
+      abort "本地无镜像 $IMG。请先执行 §13.12.4 的 build_<sha7>_<色>.sh（含磁盘/内存闸门、看门狗、侧车恢复），再运行本脚本"
       ;;
     *)
-      abort "未知 IMAGE_SOURCE=$IMAGE_SOURCE（acr|ghcr）"
+      abort "未知 IMAGE_SOURCE=$IMAGE_SOURCE（仅支持 auto；ACR/GHCR 已停用）"
       ;;
   esac
 fi

@@ -33,6 +33,7 @@ import type { GatewayClient } from "./gateway-client"
 import { getGatewayWsClient } from "./gateway-ws-client"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { createExecutionEvent } from "@orrix/agent-os/adapter"
+import { logger } from "@/lib/logger"
 // P1-7 收口（2026-11-11）：审批租约 DB 校验抽为中立原语，与配置医生共用同一实现
 import { ApprovalLeaseValidationError, verifyApprovalLease } from "@/lib/server/approval-lease"
 
@@ -560,6 +561,43 @@ export class ChannelConfigAdapter {
    */
   async sendMessage(input: SendMessageInput): Promise<SendMessageOutput> {
     try {
+      // 2026-11-12：优先走 Gateway WS `send` RPC（与 IM 出站同一条链路，
+      // 毫秒级、复用运行中的网关）。CLI 桥接仅在 WS 未连接时兜底 —— 旧实现
+      // 只走 CLI，且命令本身写错（channels send / --body），自动化通知 100% 失败。
+      const ws = getGatewayWsClient()
+      if (ws.isConnected()) {
+        try {
+          const rpc = await ws.request<{ messageId?: unknown; id?: unknown }>(
+            "send",
+            {
+              channel: input.channel,
+              to: input.target,
+              message: input.body,
+              idempotencyKey: crypto.randomUUID(),
+            },
+            { timeoutMs: 30_000 },
+          )
+          const messageId =
+            typeof rpc?.messageId === "string"
+              ? rpc.messageId
+              : typeof rpc?.id === "string"
+                ? rpc.id
+                : undefined
+          return {
+            ok: true,
+            messageId,
+            channel: input.channel,
+            sentAt: new Date().toISOString(),
+          }
+        } catch (err) {
+          // WS 发送失败（渠道未配置/网关拒绝）→ 继续走 CLI 兜底并保留错误
+          logger.warn("[channel-config] WS send 失败，回退 CLI 桥接", {
+            channel: input.channel,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }
+
       const token = input.metadata?.token as string | undefined
       const output = await this.gateway.sendMessage(
         input.channel,
@@ -569,7 +607,7 @@ export class ChannelConfigAdapter {
         token
       )
 
-      // CLI 输出包含 message id（格式：`ok <id>` 或 JSON）。简单解析首段非空 token 作为 messageId。
+      // CLI 输出（--json）形如 {"ok":true,"messageId":"..."} 或纯文本 `ok <id>`
       const messageId = parseMessageId(output)
 
       return {

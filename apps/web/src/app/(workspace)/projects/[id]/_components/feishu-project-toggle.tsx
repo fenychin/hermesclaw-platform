@@ -142,7 +142,7 @@ export function FeishuProjectToggle({ projectId }: { projectId: string }) {
         title={
           hasBinding
             ? `${channelLabel} 消息是否进入本项目（同一渠道同时只能开一个项目，默认关）`
-            : "尚未绑定 IM 渠道：请先到「设置 → IM 渠道」扫码/绑定"
+            : "尚未绑定 IM：先到「设置 → IM 渠道」扫码，再按「我的 IM 绑定」生成的绑定码，用手机向机器人发送 /bind <绑定码>"
         }
         className={cn(
           "flex items-center gap-2 h-8 px-2.5 rounded-lg border text-[11px] transition-colors",
