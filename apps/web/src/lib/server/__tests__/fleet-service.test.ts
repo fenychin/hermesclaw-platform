@@ -11,6 +11,10 @@
  *   记忆权限 read-write / harnessVersion 1.0.0 / 插件外挂 / harnessConfig / 连接器 / 自动化等级；
  *   存量裸记录（历史部署）重部署时按缺失字段回填，不覆盖用户自定义内容；
  *   部署/回填动作必须留 provision 运行日志（AgentLog）。
+ * - 技能绑定存量回填（2026-11-12 长期红线）：历史编队因「部署早于行业包安装 /
+ *   早于双写修复」导致 bindSkills='[]' 且 SkillBinding 0 行（详情页「已绑定技能(0)」假象），
+ *   重部署回填必须补写 —— bindSkills JSON 并集（保留用户自加项）+ SkillBinding 表补行，
+ *   修复后再次部署必须纯复用（幂等，不重复补写）。
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -59,6 +63,13 @@ vi.mock("@/lib/prisma", () => ({
       ),
     },
     skillBinding: {
+      findMany: vi.fn(async ({ where }: { where: { agentId: string; skillId?: { in: string[] } } }) =>
+        [...skillBindingStore.values()].filter(
+          (b) =>
+            b.agentId === where.agentId &&
+            (!where.skillId?.in || where.skillId.in.includes(String(b.skillId))),
+        ),
+      ),
       upsert: vi.fn(async ({ where, create }: { where: { agentId_skillId: { agentId: string; skillId: string } }; create: Record<string, unknown> }) => {
         const key = `${where.agentId_skillId.agentId}::${where.agentId_skillId.skillId}`;
         if (!skillBindingStore.has(key)) skillBindingStore.set(key, create);
@@ -252,6 +263,117 @@ describe("deployFleet · 套餐编队部署", () => {
     const again = await deployFleet({ workspaceId: WORKSPACE, packageMode: "knowledge_infra", requestedBy: "t" });
     expect(again.backfilledCount).toBe(0);
     expect(again.reusedCount).toBe(6);
+  });
+
+  it("长期红线：存量编队技能绑定缺口重部署补写 —— bindSkills 并集 + SkillBinding 表补行（修复已绑定技能(0)）", async () => {
+    // 模拟生产缺口：编队部署早于行业包安装（或早于双写修复），
+    // 营销主已带用户自加技能，但标准声明技能 bindSkills 缺失、SkillBinding 表 0 行；
+    // 子 Agent mkt-radar（声明 company-intelligence）同为空绑定。
+    agentStore.set(`${WORKSPACE}:fleet-main-marketing`, {
+      id: `${WORKSPACE}:fleet-main-marketing`,
+      workspaceId: WORKSPACE,
+      name: "营销 Agent",
+      source: "fleet",
+      status: "active",
+      memoryPermission: "read-write",
+      harnessVersion: "1.0.0",
+      automationLevel: "L3",
+      bindConnectors: JSON.stringify(["user-custom-conn"]),
+      bindSkills: JSON.stringify(["user-custom-skill"]),
+      externalPluginHooks: null,
+      harnessConfigJson: null,
+      industryId: "foreign-trade",
+    });
+    agentStore.set(`${WORKSPACE}:fleet-sub-mkt-radar`, {
+      id: `${WORKSPACE}:fleet-sub-mkt-radar`,
+      workspaceId: WORKSPACE,
+      name: "商机雷达官",
+      source: "fleet",
+      status: "active",
+      memoryPermission: "read-write",
+      harnessVersion: "1.0.0",
+      automationLevel: "L2",
+      bindConnectors: "[]",
+      bindSkills: "[]",
+      externalPluginHooks: null,
+      harnessConfigJson: null,
+      industryId: "foreign-trade",
+    });
+    // 销售主：用户经提案审批「移除」了标准技能 inquiry-grade（落盘后 JSON 无此项、行置 rejected）——
+    // 回填必须尊重审批链裁决，不得复活该绑定（agent-dispatch 仍为缺口需补绑）
+    agentStore.set(`${WORKSPACE}:fleet-main-sales`, {
+      id: `${WORKSPACE}:fleet-main-sales`,
+      workspaceId: WORKSPACE,
+      name: "销售 Agent",
+      source: "fleet",
+      status: "active",
+      memoryPermission: "read-write",
+      harnessVersion: "1.0.0",
+      automationLevel: "L3",
+      bindConnectors: "[]",
+      bindSkills: JSON.stringify(["user-custom-skill"]),
+      externalPluginHooks: null,
+      harnessConfigJson: null,
+      industryId: "foreign-trade",
+    });
+    skillBindingStore.set(
+      `${WORKSPACE}:fleet-main-sales::${WORKSPACE}:skill-inquiry-grade`,
+      {
+        workspaceId: WORKSPACE,
+        agentId: `${WORKSPACE}:fleet-main-sales`,
+        skillId: `${WORKSPACE}:skill-inquiry-grade`,
+        approvalStatus: "rejected",
+      },
+    );
+
+    const result = await deployFleet({
+      workspaceId: WORKSPACE,
+      packageMode: "growth_4x",
+      requestedBy: "t",
+      industryId: "foreign-trade",
+    });
+
+    // 营销主 + 雷达子 + 销售主走回填（不重建），其余 2 主 + 19 子新建
+    expect(result.createdMainCount).toBe(2);
+    expect(result.createdSubCount).toBe(19);
+    expect(result.backfilledCount).toBe(3);
+    expect(result.boundSkillCount).toBeGreaterThanOrEqual(2);
+
+    // 营销主：标准声明技能补绑（scoped 形态，与 /brain/skills 技能库同源）
+    const marketing = agentStore.get(`${WORKSPACE}:fleet-main-marketing`)!;
+    const marketingSkills = JSON.parse(String(marketing.bindSkills));
+    expect(marketingSkills).toContain(`${WORKSPACE}:skill-agent-dispatch`);
+    // 用户自加技能保留（并集，不删除）
+    expect(marketingSkills).toContain("user-custom-skill");
+    // SkillBinding 表补行（bindSkills JSON + 绑定表双写闭环）
+    expect(skillBindingStore.has(`${marketing.id}::${WORKSPACE}:skill-agent-dispatch`)).toBe(true);
+
+    // 子 Agent 同缺口同修复
+    const radar = agentStore.get(`${WORKSPACE}:fleet-sub-mkt-radar`)!;
+    expect(JSON.parse(String(radar.bindSkills))).toContain(`${WORKSPACE}:skill-company-intelligence`);
+    expect(skillBindingStore.has(`${radar.id}::${WORKSPACE}:skill-company-intelligence`)).toBe(true);
+
+    // 长期红线：审批链保护 —— 销售主被用户审批移除的 inquiry-grade 不复活，
+    // 仍缺口的 agent-dispatch 照常补绑
+    const sales = agentStore.get(`${WORKSPACE}:fleet-main-sales`)!;
+    const salesSkills = JSON.parse(String(sales.bindSkills));
+    expect(salesSkills).not.toContain(`${WORKSPACE}:skill-inquiry-grade`);
+    expect(salesSkills).toContain(`${WORKSPACE}:skill-agent-dispatch`);
+    expect(
+      skillBindingStore.get(`${sales.id}::${WORKSPACE}:skill-inquiry-grade`)?.approvalStatus,
+    ).toBe("rejected");
+    expect(skillBindingStore.has(`${sales.id}::${WORKSPACE}:skill-agent-dispatch`)).toBe(true);
+
+    // 修复后再次部署 → 配置达标纯复用，绑定行不重复补写（幂等）
+    agentLogStore.length = 0;
+    const again = await deployFleet({ workspaceId: WORKSPACE, packageMode: "growth_4x", requestedBy: "t" });
+    expect(again.backfilledCount).toBe(0);
+    expect(again.reusedCount).toBe(24);
+    expect(again.boundSkillCount).toBe(0);
+    expect(agentLogStore).toHaveLength(0);
+    // 二次部署后被否决绑定依然不复活
+    const salesAgain = JSON.parse(String(agentStore.get(`${WORKSPACE}:fleet-main-sales`)!.bindSkills));
+    expect(salesAgain).not.toContain(`${WORKSPACE}:skill-inquiry-grade`);
   });
 
   it("幂等：二次部署同套餐 0 新建、全复用、日志不重复写", async () => {

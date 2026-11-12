@@ -206,17 +206,51 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   // P2：获客智能体（category 含 acquisition）显示「对话」tab 为首选入口
   const isAcquisitionAgent = (currentAgent.category ?? []).includes("acquisition");
 
+  /* ---- 统计栏空值兜底 ----
+   * 编队/运行时创建的 Agent statsJson 落库为 {}（无统计回写方），直接
+   * (undefined * 100).toFixed(0) 会渲染 "NaN%"（2026-11-12 修复）。
+   * stats 类型声明字段必填，但运行时历史数据可为空对象，故按可选字段防御。
+   */
+  const agentStats = (currentAgent.stats ?? {}) as {
+    todayTasks?: number;
+    successRate?: number;
+    avgDuration?: string;
+  };
+  const todayTasks = Number.isFinite(agentStats.todayTasks) ? agentStats.todayTasks : null;
+  const successRatePct = Number.isFinite(agentStats.successRate)
+    ? Math.round((agentStats.successRate as number) * 100)
+    : null;
+  const avgDuration = agentStats.avgDuration || null;
+
   /* ---- 全部技能 (用于选择器) ---- */
   const { data: allSkills } = useQuery({
     queryKey: ["all-skills"],
     queryFn: async () => {
-      const res = await fetch("/api/skills");
-      if (!res.ok) throw new Error("加载技能库失败");
-      const json = await res.json();
-      return (json.data?.skills ?? []) as Array<{
+      // 全量分页拉取，对齐智慧大脑技能库（/brain/skills 的 Skill 表全集）。
+      // 修复：默认 20 条 + createdAt desc 会把安装较早的行业包技能挤出首页，
+      // 导致「已绑定技能(0)」与「可用技能(N)」均为截断假象，与 /brain/skills 不对齐。
+      // 服务端 pageSize clamp 上限 100，故循环翻页直到取满 total（硬上限 10 页防御异常死循环）。
+      const collected: Array<{
         id: string; name: string; description: string;
         version: string; source: string; status: string;
-      }>;
+      }> = [];
+      const seen = new Set<string>();
+      const MAX_PAGES = 10;
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const res = await fetch(`/api/skills?page=${page}&pageSize=100`);
+        if (!res.ok) throw new Error("加载技能库失败");
+        const json = await res.json();
+        const batch = (json.data?.skills ?? []) as Array<{ id: string } & Record<string, unknown>>;
+        for (const skill of batch) {
+          if (!seen.has(skill.id)) {
+            seen.add(skill.id);
+            collected.push(skill as (typeof collected)[number]);
+          }
+        }
+        const total = Number(json.data?.total ?? 0);
+        if (collected.length >= total || batch.length === 0) break;
+      }
+      return collected;
     },
     staleTime: 60_000,
   });
@@ -654,19 +688,19 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             <div>
               <p className="text-hint text-xs">今日任务</p>
               <p className="text-foreground mt-0.5 text-xl font-semibold tabular-nums">
-                {currentAgent.stats.todayTasks}
+                {todayTasks ?? "—"}
               </p>
             </div>
             <div>
               <p className="text-hint text-xs">成功率</p>
               <p className="text-success mt-0.5 text-xl font-semibold tabular-nums">
-                {(currentAgent.stats.successRate * 100).toFixed(0)}%
+                {successRatePct !== null ? `${successRatePct}%` : "—"}
               </p>
             </div>
             <div>
               <p className="text-hint text-xs">平均耗时</p>
               <p className="text-foreground mt-0.5 text-xl font-semibold tabular-nums">
-                {currentAgent.stats.avgDuration}
+                {avgDuration ?? "—"}
               </p>
             </div>
             <div className="ml-auto">

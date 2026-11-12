@@ -17,6 +17,10 @@
  *   ⑦ 自动化等级：主 L3 / 子 L2（对齐包模板分布）
  *   存量回填：已存在的编队 Agent（source=fleet）仅补齐 NULL/默认值字段，
  *   不覆盖用户自定义内容；重新部署（「补齐编队」按钮）即可修复历史裸记录。
+ *   技能绑定回填（2026-11-12 修复）：存量编队若因「部署早于行业包安装 / 早于双写修复」
+ *   导致 bindSkills='[]' 且 SkillBinding 表 0 行（详情页「已绑定技能(0)」假象），
+ *   回填路径按标准声明 slug 解析已装包技能，bindSkills 并集合并 + SkillBinding 表补行，
+ *   与 /brain/skills 技能库（Skill 表）同一数据闭环。
  *
  * 治理约定：
  *   - 审计动作 AuditAction.FLEET_DEPLOYED（fleet.deployed），二阶段审计（pending → success/failed）；
@@ -300,19 +304,22 @@ function buildStandardAgentData(input: {
 /**
  * 存量回填：已存在的编队 Agent（source=fleet）仅补齐 NULL/默认值字段 + 打样定制缺失项。
  * 不覆盖用户自定义内容（bindSkills/bindConnectors/canDo 采用并集合并）。
- * @returns 是否发生了回填
+ * ① 技能绑定补写（2026-11-12 修复历史缺口）：标准声明 slug 解析为 scoped id，
+ *    bindSkills JSON 并集合并 + SkillBinding 表补缺失行（以绑定表为真相源，幂等 upsert）。
+ * @returns changed 是否发生了回填；newlyBoundSkillCount 本次实际补写的绑定行数
  */
 async function backfillExistingFleetAgent(input: {
-  existing: { description: string; canDo: string; cannotDo: string; memoryPermission: string; harnessVersion: string; automationLevel: string; bindConnectors: string; externalPluginHooks: string | null; harnessConfigJson: string | null; industryId: string | null };
+  existing: { description: string; canDo: string; cannotDo: string; memoryPermission: string; harnessVersion: string; automationLevel: string; bindSkills: string; bindConnectors: string; externalPluginHooks: string | null; harnessConfigJson: string | null; industryId: string | null };
   workspaceId: string;
   agentId: string;
   agentName: string;
-  def: { automationLevel: "L2" | "L3"; pluginHooks: FleetPluginHook[] };
+  def: { automationLevel: "L2" | "L3"; skillSlugs: string[]; pluginHooks: FleetPluginHook[] };
+  packSkills: Map<string, string>;
   boundConnectors: string[];
   industryId?: string;
   pilotPreset?: FleetPilotPreset;
   pilotCustomization?: FleetPilotAgentCustomization;
-}): Promise<boolean> {
+}): Promise<{ changed: boolean; newlyBoundSkillCount: number }> {
   const { existing } = input;
   const patch: Record<string, unknown> = {};
 
@@ -383,9 +390,56 @@ async function backfillExistingFleetAgent(input: {
     }
   }
 
-  if (Object.keys(patch).length === 0) return false;
-  await prisma.agent.update({ where: { id: input.agentId }, data: patch });
-  return true;
+  // ① 技能绑定回填：标准声明 slug → scoped id（包未安装的 slug 静默跳过，降级不阻断）。
+  //    修复历史缺口：编队部署早于行业包安装 / 早于双写修复的存量 Agent，
+  //    bindSkills='[]' 且 SkillBinding 表 0 行 → 详情页「已绑定技能(0)」假象。
+  const existingSkillIds = parseJsonStringArray(existing.bindSkills);
+  const declaredSkillIds: string[] = [];
+  for (const slug of input.def.skillSlugs) {
+    const scoped = input.packSkills.get(slug);
+    if (scoped) declaredSkillIds.push(scoped);
+  }
+  // 审批链保护（§4.2 SkillBinding 审批语义）：rejected（用户经提案审批移除/驳回）
+  // 与 pending（审批在途）的声明技能一律不回填 —— 编队回填是标准资产再对齐，
+  // 不得绕过审批链复活用户明确撤销的绑定，也不得抢占在途审批的落盘权。
+  const declaredRows = declaredSkillIds.length
+    ? await prisma.skillBinding.findMany({
+        where: { agentId: input.agentId, skillId: { in: declaredSkillIds } },
+        select: { skillId: true, approvalStatus: true },
+      })
+    : [];
+  const rowBySkillId = new Map(declaredRows.map((r) => [r.skillId, r]));
+  const bindableSkillIds: string[] = [];
+  for (const id of declaredSkillIds) {
+    const row = rowBySkillId.get(id);
+    if (row && (row.approvalStatus === "rejected" || row.approvalStatus === "pending")) {
+      logger.warn(
+        `[fleet-service] 技能绑定 ${id} 处于 ${row.approvalStatus} 审批状态，存量回填跳过（不复活/不抢占审批链裁决）`,
+      );
+      continue;
+    }
+    bindableSkillIds.push(id);
+  }
+  // bindSkills JSON 并集合并（不删用户自加项，不复活被审批链否决项）
+  const mergedSkills = [...new Set([...existingSkillIds, ...bindableSkillIds])];
+  if (mergedSkills.length !== existingSkillIds.length) {
+    patch.bindSkills = JSON.stringify(mergedSkills);
+  }
+  // SkillBinding 表补行：可绑集合内无行的补齐（幂等 upsert，与 installPack P0-3 双写范式一致）
+  let newlyBoundSkillCount = 0;
+  const missingRows = bindableSkillIds.filter((id) => !rowBySkillId.has(id));
+  if (missingRows.length > 0) {
+    await createSkillBindings(input.workspaceId, input.agentId, missingRows);
+    newlyBoundSkillCount = missingRows.length;
+  }
+
+  if (Object.keys(patch).length === 0 && newlyBoundSkillCount === 0) {
+    return { changed: false, newlyBoundSkillCount: 0 };
+  }
+  if (Object.keys(patch).length > 0) {
+    await prisma.agent.update({ where: { id: input.agentId }, data: patch });
+  }
+  return { changed: true, newlyBoundSkillCount };
 }
 
 /**
@@ -477,21 +531,23 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
         await createSkillBindings(workspaceId, mainAgentId, boundSkills);
         await writeProvisionLog(workspaceId, mainAgentId, main.name, "deployed", packageMode);
       } else if (existingMain.source === "fleet") {
-        // 存量回填：仅补齐缺失的七维标准字段 + 打样定制缺失项
+        // 存量回填：仅补齐缺失的七维标准字段 + 打样定制缺失项（含技能绑定补写）
         const boundConnectors = resolveConnectorBindings(main.connectorSlugs, packConnectors, result);
         const backfilled = await backfillExistingFleetAgent({
           existing: existingMain,
           workspaceId,
           agentId: mainAgentId,
           agentName: main.name,
-          def: { automationLevel: main.automationLevel, pluginHooks: main.pluginHooks },
+          def: { automationLevel: main.automationLevel, skillSlugs: main.skillSlugs, pluginHooks: main.pluginHooks },
+          packSkills,
           boundConnectors,
           industryId: mainIndustryId,
           pilotPreset: pilot ?? undefined,
           pilotCustomization: mainPilot ?? undefined,
         });
-        if (backfilled) {
+        if (backfilled.changed) {
           result.backfilledCount += 1;
+          result.boundSkillCount += backfilled.newlyBoundSkillCount;
           await writeProvisionLog(workspaceId, mainAgentId, main.name, "backfilled", packageMode);
         } else {
           result.reusedCount += 1;
@@ -514,14 +570,16 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
               workspaceId,
               agentId: subAgentId,
               agentName: sub.name,
-              def: { automationLevel: sub.automationLevel, pluginHooks: sub.pluginHooks },
+              def: { automationLevel: sub.automationLevel, skillSlugs: sub.skillSlugs, pluginHooks: sub.pluginHooks },
+              packSkills,
               boundConnectors,
               industryId: mainIndustryId,
               pilotPreset: pilot ?? undefined,
               pilotCustomization: subPilot ?? undefined,
             });
-            if (backfilled) {
+            if (backfilled.changed) {
               result.backfilledCount += 1;
+              result.boundSkillCount += backfilled.newlyBoundSkillCount;
               await writeProvisionLog(workspaceId, subAgentId, sub.name, "backfilled", packageMode);
             } else {
               result.reusedCount += 1;
