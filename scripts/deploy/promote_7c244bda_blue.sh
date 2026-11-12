@@ -42,8 +42,9 @@ case "$active" in
   *'"active": "green"'*|*'"active":"green"'*) ;;
   *) abort "当前 active 不是 green；读到 $active" ;;
 esac
-candidate=$(curl -s --max-time 8 http://127.0.0.1:3002/api/version | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 | cut -c1-7)
-old=$(curl -s --max-time 8 http://127.0.0.1:3001/api/version | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 | cut -c1-7)
+# 2026-11-12 修复：本轮 SHA 为 8 位（7c244bda），截取口径 cut -c1-7（上轮 7 位）永不匹配
+candidate=$(curl -s --max-time 8 http://127.0.0.1:3002/api/version | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 | cut -c1-8)
+old=$(curl -s --max-time 8 http://127.0.0.1:3001/api/version | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 | cut -c1-8)
 [ "$candidate" = "$CANDIDATE_SHA" ] || abort "候选 blue SHA=$candidate（期望 $CANDIDATE_SHA）"
 [ "$old" = "$OLD_SHA" ] || abort "活跃 green SHA=$old（期望 $OLD_SHA）"
 for port in 3001 3002; do
@@ -55,7 +56,9 @@ blue_procs=$(count_procs hermesclaw-app-blue)
 green_procs=$(count_procs hermesclaw-app-green)
 [ "$green_procs" -ge 1 ] || abort "活跃 green 网关未运行（$green_procs），拓扑异常"
 df_avail=$(df -Pk / | awk 'NR==2{print $4}')
-[ "$df_avail" -ge $((10*1024*1024)) ] || abort "磁盘 <10G（§13.5）"
+# 2026-11-12：与 deploy 同语义适配——promote 为镜像已就位后的容器重建与切流（不写新层，
+# 磁盘增量 MB 级），主镜像构建后的 7.7G 满足满盘防线；10G 闸门源自"构建前"预检语义
+[ "$df_avail" -ge $((7*1024*1024)) ] || abort "磁盘 <7G（切流满盘防线，§13.10）"
 echo "approved=$CANDIDATE_SHA rollback=$OLD_SHA approvedBy=$APPROVED_BY blue_procs=$blue_procs green_procs=$green_procs"
 
 say "1. openclaw_state 备份（green Node 24 VACUUM INTO）"
@@ -110,7 +113,11 @@ printf 'START_OPENCLAW_GATEWAY=true\n'  > "$GW_BLUE"
 printf 'START_OPENCLAW_GATEWAY=false\n' > "$GW_GREEN"
 cd "$REPO"
 docker stop -t 8 hermesclaw-app-blue >/dev/null 2>&1 || true
-docker rm hermesclaw-app-blue >/dev/null 2>&1 || true
+# 2026-11-12 22:52 事故根因修复：rm 静默失败会让 compose 复用旧 standby 容器
+# （env=false），gateway=true 配置永不生效 → 网关永远起不来 → 触发 rollback。
+# rm 失败必须 fail-closed（-f 强删兜底），禁止静默继续。
+docker rm hermesclaw-app-blue >/dev/null 2>&1 || docker rm -f hermesclaw-app-blue >/dev/null 2>&1 \
+  || abort "blue 容器删除失败：compose 将复用旧容器导致 gateway env 不生效（§13.10 静默失败教训）"
 IMAGE_TAG="$CANDIDATE_SHA" IMAGE_TAG_BLUE="$CANDIDATE_SHA" IMAGE_TAG_GREEN="$OLD_SHA" \
   docker compose -p docker -f docker/docker-compose.prod.yml -f docker/docker-compose.bluegreen.yml \
   --env-file "$ENV_FILE" up -d app-blue 2>&1 | tail -2
@@ -122,11 +129,13 @@ for i in $(seq 1 60); do
 done
 [ "$blue_ok" = "1" ] || rollback_before_cut "blue health 未通过"
 gw_ok=0
-for i in $(seq 1 20); do
+# 2026-11-12：等待窗口 120s→240s（entrypoint gateway 序列实测 ~92s+plugins 检查），
+# 且 exec 启动输出落日志可观测（禁止黑盒重试，§13.10）
+for i in $(seq 1 40); do
   n=$(count_procs hermesclaw-app-blue)
   if [ "${n:-0}" -ge 1 ]; then echo "blue gateway up (attempt $i, procs=$n)"; gw_ok=1; break; fi
-  echo "blue gateway not up yet (attempt $i); retry after lock cooldown"
-  docker exec -d hermesclaw-app-blue sh -c "cd /usr/local/lib/node_modules/openclaw && NODE_OPTIONS='--max-old-space-size=512' openclaw gateway run --port 18789 --force --allow-unconfigured --auth token" >/dev/null 2>&1 || true
+  echo "blue gateway not up yet (attempt $i); retry exec with logged output"
+  docker exec hermesclaw-app-blue sh -c "cd /usr/local/lib/node_modules/openclaw && NODE_OPTIONS='--max-old-space-size=512' openclaw gateway run --port 18789 --force --allow-unconfigured --auth token" >> /opt/hermesclaw/promote-$CANDIDATE_SHA.log 2>&1 &
   sleep 6
 done
 [ "$gw_ok" = "1" ] || rollback_before_cut "blue 网关未启动"

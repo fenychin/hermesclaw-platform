@@ -133,8 +133,12 @@ echo "$V" | grep -q '0\.0\.0' && { echo 'ABORT: openclaw 版本退化为 0.0.0';
 echo '=== 7. build research-service 侧车镜像（本轮 main.py 机密防护，ADR-041 L1）==='
 # 主构建已结束，pip/gcc 层有缓存，增量构建内存/耗时远低于主构建；看门狗仍在位
 # 镜像名 docker-research-service（compose -p docker 默认命名，与运行中容器一致）
-docker compose -p docker -f docker/docker-compose.prod.yml \
-  --env-file "$ENV_FILE" build research-service 2>&1 | tail -5
+# IMAGE_TAG*：prod.yml 的 app 服务 image 引用必需变量，必须用 shell 前缀传（22:16 实测：
+# 放 compose 子命令前会被解析为 unknown command；deploy/promote 四件套均为 shell 前缀写法）
+IMAGE_TAG="$SHA" IMAGE_TAG_BLUE="$SHA" IMAGE_TAG_GREEN="$SHA" \
+  docker compose -p docker -f docker/docker-compose.prod.yml \
+  --env-file "$ENV_FILE" \
+  build research-service 2>&1 | tail -5
 RS_GUARD=$(docker run --rm --entrypoint sh docker-research-service -c 'grep -c CONFIDENTIAL_GUARD_SYSTEM_PROMPT /app/main.py' 2>/dev/null || echo 0)
 echo "research-service image guard marker count => ${RS_GUARD:-0}"
 [ "${RS_GUARD:-0}" -ge 1 ] || { echo 'ABORT: research-service 新镜像缺少机密防护标记（ADR-041 L1 未生效）'; exit 1; }

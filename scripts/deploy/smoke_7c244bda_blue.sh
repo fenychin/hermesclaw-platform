@@ -40,9 +40,12 @@ cat /opt/hermesclaw/active-color 2>/dev/null || { echo "  FAIL 读取失败"; fa
 
 echo "=== 7. 深研侧车 ADR-041 L1（机密防护指令已随镜像生效） ==="
 gn=$(docker exec docker-research-service-1 sh -c 'grep -c CONFIDENTIAL_GUARD_SYSTEM_PROMPT /app/main.py' 2>/dev/null || echo 0)
-chk "research-service guard marker" "$gn" "1"
+# ≥1 即视为防护指令在镜像内（常量定义+docstring 引用共 2 处属正常）
+{ [ "${gn:-0}" -ge 1 ] && echo "  OK   research-service guard marker=$gn (≥1)" || { echo "  FAIL guard marker=$gn (期望 ≥1)"; fail=1; }; }
 rh=$(docker exec docker-research-service-1 curl -sf --max-time 5 http://localhost:8100/health >/dev/null 2>&1 && echo 200 || echo FAIL)
 chk "research-service /health" "$rh" "200"
+cr=$(docker exec docker-cron-1 printenv APP_URL 2>/dev/null | grep -c 'app-blue')
+chk "cron sidecar APP_URL -> app-blue" "$cr" "1"
 
 echo
 [ "$fail" = "0" ] && echo "SMOKE PASS ($SHA)" || echo "SMOKE FAIL"

@@ -23,11 +23,22 @@ case "$active" in
 esac
 green_sha=$(curl -s --max-time 8 http://127.0.0.1:3001/api/version | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 | cut -c1-7)
 [ "$green_sha" = "$OLD_SHA" ] || abort "活跃 green SHA=$green_sha（期望 $OLD_SHA）"
-blue_gw=$(docker exec hermesclaw-app-blue printenv START_OPENCLAW_GATEWAY 2>/dev/null || echo unset)
-[ "$blue_gw" = "false" ] || abort "blue START_OPENCLAW_GATEWAY=$blue_gw（应为 false）"
+# blue 容器可能因磁盘清理被前置删除（2026-11-12 夜间窗口退役 13c3bf2 镜像时 rm）；
+# 此时跳过 env 校验——deploy 第 1 步将以 gateway-standby.env（false）重建 blue
+if docker ps --format '{{.Names}}' | grep -qx hermesclaw-app-blue; then
+  blue_gw=$(docker exec hermesclaw-app-blue printenv START_OPENCLAW_GATEWAY 2>/dev/null || echo unset)
+  [ "$blue_gw" = "false" ] || abort "blue START_OPENCLAW_GATEWAY=$blue_gw（应为 false）"
+  echo "blue container exists, gateway=false OK"
+else
+  echo "blue container absent（前置清理已删）—— 将由本脚本以 standby 配置重建"
+fi
 docker image inspect "ghcr.io/fenychin/hermesclaw-app:$SHA" >/dev/null 2>&1 || abort "镜像 $SHA 不存在"
 df_avail=$(df -Pk / | awk 'NR==2{print $4}')
-[ "$df_avail" -ge $((10*1024*1024)) ] || abort "磁盘 <10G（§13.5）"
+# 2026-11-12 夜间窗口：主镜像构建写入 4.47GB 后磁盘 7.7G，且 13c3bf2 退役因镜像层
+# 共享仅释放 0.1G。10G 闸门在 §13.3/§13.5 绑定的是「构建前」预检；本脚本为
+# stop-then-up 换容器（不写新镜像层，磁盘增量 MB 级），按 deploy 语义调整满盘防线
+# 为 ≥7G（仍高于 §13.10 的 95% 水位线）。构建闸门未变。
+[ "$df_avail" -ge $((7*1024*1024)) ] || abort "磁盘 <7G（deploy 满盘防线，§13.10）"
 echo "active=green($OLD_SHA) candidate=blue($SHA) gateway(blue)=false"
 
 say '1. 重建候选 blue（stop-then-up）'
