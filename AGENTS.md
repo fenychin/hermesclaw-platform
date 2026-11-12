@@ -1933,6 +1933,16 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
    - **禁止构建中途拉起 browser sidecar「抢修」**：构建堆峰值 + 用户点击触发 per-profile Chromium 容器（单容器约 400M）≈ §13.10 OOM 复演路径；窗口内失败请求按既定 503 指引处理，不做内存冒险。
 
    - **构建结束立即恢复**：无论构建成败，必须立即恢复三 sidecar 并验证 orchestrator `/health` 返回 200 后，方可进入后续 promote 步骤（promote 三切流点本身不要求停 sidecar）。
+6. **切流与活跃色可用性纪律（2026-11-12 增补，Workspace ADMIN 指令入章）**：
+
+   依据 2026-11-11 两起用户可见中断（23:03 深度研究流被 sidecar 重建打断 502；19:29 营业时间重启活跃色容器 ~15s）复盘：
+
+   - **sidecar 重建不得与切流同窗**：`research-service` 等 sidecar 的 `--force-recreate` 必须在 promote 切流**之前或之后独立执行**，且执行前必须确认无在途研究流 / SSE 长连接（`grep "search/research/stream" /var/log/nginx/router3000_access.log | tail`，最近一条 rt 应已完成）。sidecar 重建窗口内该能力确定性不可用，在途请求会被打断（fetch failed / terminated）。
+
+   - **活跃色容器禁止营业时间重启**：重启活跃色 = 公网确定性中断（即使仅 15s）。内存闸门不足时允许的顺序是：低峰窗口重启活跃色 → 复核闸门；营业时间确需执行，必须事先向管理员/用户公告。候选色/回滚色容器不受此限。
+
+   - **promote 脚本端口断言不得假设固定拓扑**：切流脚本对 `app_pool backup` 等从属行的断言必须写成「backup ≠ primary」类关系校验，禁止假设 backup 固定为某端口——上一轮切流后 backup 已变为 3001，下一轮脚本因硬编码断言 `backup = 3002` 在 nginx 修改前 abort，造成「网关已迁新色、流量仍在旧色」的短暂分割态（未 reload，公网无感知，但属流程缺陷）。
+
 
 ### 13.10 事故档案：2026-10-19 构建期整机瘫痪（公网宕机 75 分钟，严禁重演）
 
