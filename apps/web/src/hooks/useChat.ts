@@ -179,10 +179,9 @@ export function useChat(options?: {
   /** 2026-11-03 后台任务持久化：服务端响应头返回 X-Bg-Run-Id 时回调（话题页据此注册跨路由恢复） */
   onBackgroundRunId?: (runId: string) => void;
   /**
-   * 2026-11-05【+】失效修复：loadConversation 成功落定后回调（会话 ID + 消息列表）。
-   * 多话题工作区据此把加载的历史对话归属到当前话题（回填 topic.conversationId +
-   * 以首条用户消息命名标签），addTopic 防重护栏据 conversationId 判「已触达」，
-   * 不再把满屏对话的话题误判为空话题导致点【+】零响应。
+   * loadConversation 成功落定后回调（会话 ID + 消息列表）。
+   * 对话页据此把加载的历史对话归属到当前话题（回填 topic.conversationId +
+   * 以首条用户消息命名，话题元数据，2026-11-13 单视图语义）。
    */
   onConversationLoaded?: (
     conversationId: string,

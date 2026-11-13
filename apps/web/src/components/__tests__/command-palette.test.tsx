@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { CommandPalette, CommandPaletteTrigger } from "@/components/command-palette";
 import { useUiStore } from "@/stores/ui-store";
+import { useChatTopicsStore } from "@/stores/chat-topics-store";
 
 const pushMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock }),
+  usePathname: () => "/",
 }));
 
 describe("CommandPalette", () => {
@@ -49,7 +51,7 @@ describe("CommandPalette", () => {
     expect(screen.queryByText("新对话")).not.toBeInTheDocument();
   });
 
-  it("点击命令跳转并关闭面板", () => {
+  it("点击【新对话】重置为全新话题并跳转，且关闭面板", () => {
     useUiStore.setState({ commandPaletteOpen: true });
     render(<CommandPalette />);
 
@@ -57,5 +59,7 @@ describe("CommandPalette", () => {
 
     expect(pushMock).toHaveBeenCalledWith("/workspace/chat");
     expect(useUiStore.getState().commandPaletteOpen).toBe(false);
+    // 2026-11-13 单视图重置语义：新对话入口必须重置为全新话题
+    expect(useChatTopicsStore.getState().topics).toHaveLength(1);
   });
 });

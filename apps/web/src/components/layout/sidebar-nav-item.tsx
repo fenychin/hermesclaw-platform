@@ -15,6 +15,12 @@ interface SidebarNavItemProps {
   isActive: boolean;
   /** 数量 badge（用于审批等需要显示未读计数的导航项） */
   count?: number;
+  /**
+   * 可选点击接管（如【新对话】需要先重置工作区再导航）：
+   * 调用方 preventDefault 后自行 router.push，Link 仅保留 href 语义
+   * （中键/新标签页打开仍然可用，新标签页 sessionStorage 全新 = 全新对话）。
+   */
+  onClick?: (e: React.MouseEvent) => void;
 }
 
 export const SidebarNavItem = memo(function SidebarNavItem({
@@ -22,6 +28,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
   collapsed = false,
   isActive,
   count,
+  onClick,
 }: SidebarNavItemProps) {
   const router = useRouter();
   const Icon = item.icon;
@@ -39,6 +46,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
       title={collapsed ? item.label : (item.description ?? item.label)}
       aria-label={item.label}
       aria-current={isActive ? "page" : undefined}
+      onClick={onClick}
       onPointerEnter={prewarm}
       onFocus={prewarm}
       className={cn(

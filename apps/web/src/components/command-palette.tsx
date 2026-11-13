@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import {
   MessageSquare,
   Clock,
@@ -19,6 +19,7 @@ import {
 import { motion } from "framer-motion";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useUiStore } from "@/stores/ui-store";
+import { startNewChat } from "@/lib/start-new-chat";
 import { cn } from "@/lib/utils";
 
 interface CommandItem {
@@ -55,6 +56,7 @@ const COMMANDS: CommandItem[] = [
 
 export function CommandPalette() {
   const router = useRouter();
+  const pathname = usePathname();
   const open = useUiStore((s) => s.commandPaletteOpen);
   const setOpen = useUiStore((s) => s.setCommandPaletteOpen);
   const [query, setQuery] = useState("");
@@ -126,11 +128,17 @@ export function CommandPalette() {
   }, [open, close]);
 
   const run = useCallback(
-    (href: string) => {
+    (item: CommandItem) => {
       close();
-      router.push(href);
+      // 【新对话】（2026-11-13 交互简化）：任何情况下都重置为全新对话，
+      // 此前同页 pure push 为 no-op，与侧栏【新对话】零响应同源
+      if (item.id === "new-chat") {
+        startNewChat(router, pathname);
+        return;
+      }
+      router.push(item.href);
     },
-    [close, router],
+    [close, router, pathname],
   );
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -148,7 +156,7 @@ export function CommandPalette() {
     } else if (e.key === "Enter") {
       e.preventDefault();
       const item = filtered[safeSelectedIndex];
-      if (item) run(item.href);
+      if (item) run(item);
     }
   };
 
@@ -209,7 +217,7 @@ export function CommandPalette() {
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => run(item.href)}
+                        onClick={() => run(item)}
                         onMouseEnter={() => setSelectedIndex(currentIndex)}
                         className={cn(
                           "flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors",

@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Bot } from "lucide-react";
+import { Bot } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -63,13 +63,14 @@ import {
 // 深度研究实时过程（SSE）消费
 import { useDeepResearchStream } from "@/hooks/use-deep-research-stream";
 import { buildDeepResearchReportMarkdown } from "@/lib/deep-research-report";
-// 2026-11-03 多话题工作区：每个话题独立 useChat 实例，后台话题持续流式直到完成
+// 2026-11-13 单视图对话工作区：工作区始终只有一个对话视图，点击【新对话】
+// （侧栏 / ⌘N / 命令面板，统一走 lib/start-new-chat）重置为全新空白话题。
+// 历史对话从左侧【最近】打开（?load= 会话 ID）；正在生成的对话由服务端
+// 后台运行继续完成并落库，重置/跳离均不丢结果。
 import {
   useChatTopicsStore,
   ensureActiveTopicId,
-  type ChatTopic,
 } from "@/stores/chat-topics-store";
-import { X } from "lucide-react";
 
 // 翻译用的能力常量映射
 const AVAILABLE_SKILLS = [
@@ -137,11 +138,11 @@ function StatusHint({ automationLevel }: { automationLevel: AutomationLevel }) {
  * —— 简约居中布局：输入框 + 双排快捷入口 | 右侧 AI 建议
  * —— 支持 ?load=conversationId 自动加载历史对话（从 /recent 跳转）
  *
- * 2026-11-03 多话题工作区改造：
- * - 侧边栏【新对话】右侧【+】/ 页内【+】可随时新增话题框；
- * - 每个话题持有独立 useChat 实例并常驻挂载（隐藏 ≠ 卸载），
- *   后台话题的流式对话继续直到完成为止；
- * - 点击标签随时切换话题查看进度；后台话题完成时打未读点提示。
+ * 2026-11-13 单视图改造（ADMIN 反馈「新对话点了没反应 / 横向标签多余」）：
+ * - 工作区只保留一个对话视图；【新对话】任何入口都重置为全新空白对话
+ *   （startNewTopic + activeTopicId 变化驱动视图重挂载）；
+ * - 横向话题标签与【+】入口移除：每条对话均已落库，从左侧【最近】可随时重开；
+ * - 重置时正在生成的对话由服务端后台运行继续完成并落库，不丢结果。
  */
 export default function NewTopicPage() {
   return (
@@ -154,110 +155,28 @@ export default function NewTopicPage() {
 function NewTopicPageInner() {
   const topics = useChatTopicsStore((s) => s.topics);
   const rawActiveId = useChatTopicsStore((s) => s.activeTopicId);
-  const setActiveTopic = useChatTopicsStore((s) => s.setActiveTopic);
-  const addTopic = useChatTopicsStore((s) => s.addTopic);
-  const removeTopic = useChatTopicsStore((s) => s.removeTopic);
 
   // 兜底：激活 ID 失效（如刷新后 store 重建）时纠正到最后一个话题
   const activeTopicId = ensureActiveTopicId(topics, rawActiveId);
 
-  const handleAddTopic = useCallback(() => {
-    addTopic();
-  }, [addTopic]);
-
   return (
     <PageTransition>
       <div className="h-full flex flex-col min-h-0">
-        {/* 话题标签栏：多话题时展示；「+」随时新增话题框 */}
-        {topics.length > 1 && (
-          <div className="shrink-0 flex items-center gap-1.5 px-4 md:px-8 pt-2 overflow-x-auto">
-            {topics.map((topic) => (
-              <TopicTab
-                key={topic.id}
-                topic={topic}
-                active={topic.id === activeTopicId}
-                onActivate={() => setActiveTopic(topic.id)}
-                onClose={() => removeTopic(topic.id)}
-              />
-            ))}
-            <button
-              type="button"
-              onClick={handleAddTopic}
-              title="新增话题（当前对话继续在后台运行）"
-              aria-label="新增话题"
-              className="shrink-0 flex items-center justify-center size-7 rounded-full border border-dashed border-border/70 text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
-            >
-              <Plus className="size-3.5" />
-            </button>
-          </div>
-        )}
-
-        {/* 话题视图层：所有话题常驻挂载，仅激活话题可见（display:none 保持后台流式不中断） */}
+        {/* 对话视图：key 取激活话题 ID —— 【新对话】重置（startNewTopic 替换话题）
+            时 ID 变化驱动 useChat 实例重建，得到干净的新对话框 */}
         <div className="flex-1 min-h-0 relative">
-          {topics.map((topic) => (
-            <div
-              key={topic.id}
-              className={cn("absolute inset-0 flex flex-col", topic.id !== activeTopicId && "hidden")}
-            >
-              <ChatTopicView topicId={topic.id} active={topic.id === activeTopicId} />
-            </div>
-          ))}
+          <div key={activeTopicId} className="absolute inset-0 flex flex-col">
+            <ChatTopicView topicId={activeTopicId} active />
+          </div>
         </div>
       </div>
     </PageTransition>
   );
 }
 
-/** 单个话题标签：标题 + 状态点（生成中呼吸 / 后台完成未读）+ 关闭 */
-function TopicTab({
-  topic,
-  active,
-  onActivate,
-  onClose,
-}: {
-  topic: ChatTopic;
-  active: boolean;
-  onActivate: () => void;
-  onClose: () => void;
-}) {
-  return (
-    <div
-      role="tab"
-      aria-selected={active}
-      tabIndex={0}
-      onClick={onActivate}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") onActivate();
-      }}
-      title={active ? topic.title : `查看进度：${topic.title}`}
-      className={cn(
-        "group/tab shrink-0 flex items-center gap-1.5 h-8 pl-3 pr-1.5 rounded-full text-xs cursor-pointer select-none transition-colors",
-        active
-          ? "bg-accent text-foreground font-medium"
-          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-      )}
-    >
-      <span className={cn("size-1.5 rounded-full shrink-0", topic.isStreaming ? "bg-primary animate-pulse" : topic.hasUnread ? "bg-emerald-500" : "bg-border")} />
-      <span className="max-w-32 truncate">{topic.title}</span>
-      <button
-        type="button"
-        aria-label={`关闭话题「${topic.title}」`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClose();
-        }}
-        className="shrink-0 flex items-center justify-center size-4 rounded-full text-muted-foreground/60 opacity-0 group-hover/tab:opacity-100 hover:text-foreground hover:bg-background/80 transition-all"
-      >
-        <X className="size-3" />
-      </button>
-    </div>
-  );
-}
-
 /**
- * 单话题视图：旧 NewTopicPageInner 主体，改造为多话题实例。
- * - topicId 隔离输入框内容与流式状态上报；
- * - 组件由父级保持挂载（隐藏时 display:none），SSE 流不中断。
+ * 单视图对话主体（2026-11-13）：唯一的话题视图实例，topicId 由父级以 key 绑定——
+ * 【新对话】重置（startNewTopic 替换话题）时组件整体重挂载，useChat 状态归零。
  */
 function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }) {
   const router = useRouter();
@@ -311,10 +230,8 @@ function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }
       },
       [topicId],
     ),
-    // 2026-11-05【+】失效修复：加载历史对话（?load= / 后台运行落库）后把会话
-    // 归属到当前话题——(1) 回填 conversationId，addTopic 防重护栏据此判「已触达」，
-    // 不再把满屏对话的话题误判为空话题导致点【+】零响应；(2) 用首条用户消息
-    // 命名标签（此前加载历史后标签仍显示「新话题」，多标签时无法区分）。
+    // 2026-11-13：加载历史对话（?load= / 后台运行落库）后把会话归属到当前话题——
+    // 回填 conversationId 与首条消息命名（话题元数据，供后台进度恢复与调试区分）。
     onConversationLoaded: useCallback(
       (conversationId: string, msgs: Array<{ role: string; content: string }>) => {
         useChatTopicsStore.getState().setTopicConversationId(topicId, conversationId);
@@ -573,10 +490,9 @@ function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }
   // 模型选择偏好 Hook：暴露 selectedModelId + handleModelChange 给 CommandBox
   const { selectedModelId, handleModelChange, getApiModelId } = useModelPreference(storeSetModelId);
 
-  // 2026-11-05【+】可见响应：侧栏/页内【+】调用 addTopic 时（含命中防重复用）
-  // 递增全局 topicFocusSignal，CommandBox 以其为 focusKey——值变化即聚焦输入框，
-  // 保证每次点击【+】都有可见响应（光标落进输入框），不再「点了没反应」。
-  // 隐藏话题（display:none）的聚焦 attempt 为 no-op，仅当前可见话题实际聚焦。
+  // 2026-11-05【新对话】可见响应：startNewTopic 每次调用递增全局 topicFocusSignal，
+  // CommandBox 以其为 focusKey——值变化（含重置后的新视图挂载）即聚焦输入框，
+  // 保证每次点击【新对话】都有可见响应（光标落进输入框）。
   const topicFocusSignal = useChatTopicsStore((s) => s.topicFocusSignal);
 
   // 任务调度相关状态（Hermes 真实闭环）
@@ -585,12 +501,12 @@ function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }
 
   // 从 /recent 点击跳转时通过 ?load=conversationId 自动加载历史对话
   //
-  // 2026-11-10 P0 修复（上下文丢失）：所有话题常驻挂载（display:none 保流），
-  // 该 effect 原先在**每个话题**内执行 —— 点一次最近对话会把所有话题的
-  // messages/conversationId 全部覆盖成同一条历史（旧话题上下文被清空，
-  // 若旧话题仍在流式，其回包还会写进新会话）。
-  // 现收敛为：仅活跃话题消费 ?load=，且同一 loadId 只处理一次；
-  // 加载前若本话题仍在流式，先终止旧流，避免跨会话写入。
+  // 2026-11-10 P0 修复（上下文丢失）遗留约束：仅活跃视图消费 ?load=，同一 loadId
+  // 只处理一次；加载前若仍在流式，先终止旧流，避免跨会话写入。
+  // 2026-11-13 竞态加固（单视图重置语义配套）：改为「消费时立即清除 URL 中的
+  // load 参数，再异步加载」——若沿用旧「加载成功后才清除」，用户在加载完成前点击
+  // 【新对话】重置视图，残留的 ?load= 会被新挂载的视图（handledLoadIdRef 归零）
+  // 二次消费，把刚要离开的历史对话又灌进全新对话框。
   const searchParams = useSearchParams();
   const handledLoadIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -610,12 +526,11 @@ function ChatTopicView({ topicId, active }: { topicId: string; active: boolean }
     }
     handledLoadIdRef.current = loadId;
     if (isStreaming) stopStreaming();
-    void loadConversation(loadId).then(() => {
-      // 关键修复：加载成功后清除 URL 中的 load 参数，防止后续 URL 变化时重复加载旧对话
-      const url = new URL(window.location.href);
-      url.searchParams.delete("load");
-      router.replace(url.pathname + url.search + url.hash);
-    });
+    // 先占坑：立即清参再异步加载，防重置/切路由后残留参数被新实例二次消费
+    const url = new URL(window.location.href);
+    url.searchParams.delete("load");
+    router.replace(url.pathname + url.search + url.hash);
+    void loadConversation(loadId);
   }, [searchParams, loadConversation, router, active, isStreaming, stopStreaming]);
 
   // P1 修复（2026-07-26）：当前对话绑定的智能体 ID（从 URL ?agent= 读取）

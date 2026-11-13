@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus, Plus } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
@@ -12,7 +12,7 @@ import { mainNav, bottomNav, type NavItem } from "@/config/navigation";
 import { isNavRouteHidden } from "@/lib/restricted-pages";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
-import { useChatTopicsStore } from "@/stores/chat-topics-store";
+import { startNewChat } from "@/lib/start-new-chat";
 import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
@@ -106,6 +106,18 @@ export function Sidebar({
   // 摧毁模块级单例（深度研究 live-state / EventSource），导致后台运行的话题
   // 「返回查看就消失」，且刷新竞态造成一次点击双开话题的观感。
   const router = useRouter();
+
+  // ---- 【新对话】统一入口（2026-11-13 交互简化） ----
+  // 接管 Link 默认导航：默认导航在「已在对话页」时是同路径 no-op（零响应根因），
+  // 改为 startNewChat 重置工作区并按需导航（顺带清除 ?load= 残留参数）。
+  const handleNewChatClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      startNewChat(router, pathname);
+      if (isMobile) setMobileSidebarOpen(false);
+    },
+    [router, pathname, isMobile, setMobileSidebarOpen],
+  );
 
   // ✅ pathname 变化时一次性计算所有激活项，O(N) 而非每个 item 单独判断
   const activeSet = useMemo(() => {
@@ -243,34 +255,20 @@ export function Sidebar({
               />
             );
           }
-          // 【新对话】右侧【+】：随时新增话题框，正在沟通的对话继续在后台运行
+          // 【新对话】（2026-11-13 交互简化）：任何情况下点击都新建一个全新对话框——
+          // 旧实现为「Link 同路径导航 no-op + 右侧【+】追加横向话题标签」，在
+          // 「最近」打开历史对话后再点【新对话】零响应，且标签机制与会话库
+          // （每条对话已落库、可从【最近】重开）重复。现统一走 startNewChat：
+          // 重置为单视图空白对话，正在生成的对话由服务端后台完成并落库。
           if (item.href === "/workspace/chat") {
             return (
-              <div key={item.href} className="flex items-center gap-1">
-                <div className="flex-1 min-w-0">
-                  <SidebarNavItem
-                    item={localizeItem(item)}
-                    collapsed={sidebarCollapsed}
-                    isActive={isActive(item.href)}
-                  />
-                </div>
-                {!sidebarCollapsed && (
-                  <button
-                    type="button"
-                    title="新增话题（当前对话继续在后台运行）"
-                    aria-label="新增话题"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      useChatTopicsStore.getState().addTopic();
-                      if (pathname !== "/workspace/chat") router.push("/workspace/chat");
-                      if (isMobile) setMobileSidebarOpen(false);
-                    }}
-                    className="shrink-0 flex items-center justify-center size-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                  >
-                    <Plus className="size-3.5" />
-                  </button>
-                )}
-              </div>
+              <SidebarNavItem
+                key={item.href}
+                item={localizeItem(item)}
+                collapsed={sidebarCollapsed}
+                isActive={isActive(item.href)}
+                onClick={handleNewChatClick}
+              />
             );
           }
           return (

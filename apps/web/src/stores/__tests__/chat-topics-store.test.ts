@@ -1,18 +1,19 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useChatTopicsStore, ensureActiveTopicId, type ChatTopic } from "../chat-topics-store";
+import {
+  useChatTopicsStore,
+  ensureActiveTopicId,
+  collapseToActiveTopic,
+  type ChatTopic,
+} from "../chat-topics-store";
 
 /**
- * 多话题（Multi-Topic）store 回归测试 —— /workspace/chat
+ * 聊天工作区话题 store 回归测试 —— /workspace/chat
  *
- * 【长期红线】用例 1/2 锁定 2026-11-05 ADMIN 反馈的「一次点击双开」修复：
- * addTopic 语义化判空复用——尾部话题为未触达空话题时直接复用，任何触发
- * 路径（同步双触发 / 间隔超时的重复触发）都不允许产生连续两个空「新话题」。
- *
- * 【长期红线】用例 3 锁定 2026-11-05 ADMIN 升级反馈的「【+】点击没有响应」修复：
- * 已挂载会话（conversationId 非 null，如 ?load= 加载的历史对话）的话题不得被
- * 防重护栏误判为空话题复用——点【+】必须新增话题（用户看着满屏对话点【+】
- * 却毫无响应即为本次事故）；同时复用/新建路径递增 topicFocusSignal 保证
- * 每次点击都有可见响应（CommandBox focusKey 聚焦输入框）。
+ * 【长期红线】2026-11-13 交互简化（ADMIN 反馈）锁定：
+ * startNewTopic 为单视图重置语义——任何情况下调用都把工作区整体替换为一个
+ * 全新空白话题（不做任何判空复用），保证【新对话】点击永远得到干净的新对话框；
+ * 旧多话题横向标签已退役，历史多话题 sessionStorage 数据在 rehydrate 时收拢
+ * 为激活话题（collapseToActiveTopic）。
  */
 
 const emptyState = () => ({
@@ -22,125 +23,97 @@ const emptyState = () => ({
   topicFocusSignal: 0,
 });
 
-/** 把尾部话题的 createdAt 回拨，证明防重护栏不依赖时间窗 */
-const backdateLastTopic = (ms: number) => {
-  const { topics } = useChatTopicsStore.getState();
-  const last = topics[topics.length - 1];
-  useChatTopicsStore.setState({
-    topics: topics.map((t) =>
-      t.id === last.id ? { ...t, createdAt: Date.now() - ms } : t,
-    ),
-  });
-};
-
-describe("chat-topics-store addTopic 防重护栏", () => {
+describe("chat-topics-store startNewTopic 单视图重置语义", () => {
   beforeEach(() => {
     useChatTopicsStore.setState(emptyState());
   });
 
-  it("【长期红线】同步双触发（同一事件双路径）只开一个新话题", () => {
-    const id1 = useChatTopicsStore.getState().addTopic();
-    const id2 = useChatTopicsStore.getState().addTopic();
-    expect(id1).toBe(id2);
-    const { topics } = useChatTopicsStore.getState();
+  it("【长期红线】任何情况下调用都产生全新空白话题（工作区始终恰好一个话题）", () => {
+    const id1 = useChatTopicsStore.getState().startNewTopic();
+    const id2 = useChatTopicsStore.getState().startNewTopic();
+    const id3 = useChatTopicsStore.getState().startNewTopic();
+    expect(id1).not.toBe(id2);
+    expect(id2).not.toBe(id3);
+    const { topics, activeTopicId } = useChatTopicsStore.getState();
     expect(topics).toHaveLength(1);
+    expect(activeTopicId).toBe(id3);
+    // 新话题必须是空白状态
+    const t = topics.find((x) => x.id === id3)!;
+    expect(t.title).toBe("新话题");
+    expect(t.conversationId).toBeNull();
+    expect(t.backgroundRunId).toBeNull();
+    expect(t.isStreaming).toBe(false);
   });
 
-  it("【长期红线】间隔超时的重复触发（>400ms，旧时间窗护栏漏洞）仍不双开", () => {
-    useChatTopicsStore.getState().addTopic();
-    // 回拨 1 小时：旧版 400ms 时间窗护栏在该场景下会再开一个空话题
-    backdateLastTopic(60 * 60 * 1000);
-    const id2 = useChatTopicsStore.getState().addTopic();
-    const { topics } = useChatTopicsStore.getState();
-    expect(topics).toHaveLength(1);
-    expect(topics[0].id).toBe(id2);
-  });
-
-  it("尾部空话题非激活态时复用并切换激活（不新增）", () => {
-    // 直接构造「激活的是旧话题、尾部是未激活空话题」的场景
-    const t1 = topics0("t-1");
-    const t2 = topics0("t-2");
-    useChatTopicsStore.setState({ topics: [t1, t2], activeTopicId: t1.id });
-    const id = useChatTopicsStore.getState().addTopic();
-    expect(id).toBe("t-2");
-    expect(useChatTopicsStore.getState().topics).toHaveLength(2);
-    expect(useChatTopicsStore.getState().activeTopicId).toBe("t-2");
-  });
-
-  it("尾部话题已有输入 → 正常新增一个话题", () => {
-    const id1 = useChatTopicsStore.getState().addTopic();
-    useChatTopicsStore.getState().setTopicInput(id1, "帮我写一封开发信");
-    const id2 = useChatTopicsStore.getState().addTopic();
-    expect(id2).not.toBe(id1);
-    expect(useChatTopicsStore.getState().topics).toHaveLength(2);
-    expect(useChatTopicsStore.getState().activeTopicId).toBe(id2);
-  });
-
-  it("尾部话题流式中 → 新增话题（不打断后台流式）", () => {
-    const id1 = useChatTopicsStore.getState().addTopic();
-    useChatTopicsStore.getState().setTopicStreaming(id1, true);
-    const id2 = useChatTopicsStore.getState().addTopic();
-    expect(id2).not.toBe(id1);
-    expect(useChatTopicsStore.getState().topics).toHaveLength(2);
-  });
-
-  it("尾部话题有后台任务（backgroundRunId）→ 新增话题", () => {
-    const id1 = useChatTopicsStore.getState().addTopic();
-    useChatTopicsStore.getState().setTopicBackgroundRunId(id1, "bg-run-1");
-    const id2 = useChatTopicsStore.getState().addTopic();
-    expect(id2).not.toBe(id1);
-    expect(useChatTopicsStore.getState().topics).toHaveLength(2);
-  });
-
-  it("尾部话题已按首条消息改名 → 新增话题", () => {
-    const id1 = useChatTopicsStore.getState().addTopic();
-    useChatTopicsStore.getState().setTopicTitleIfDefault(id1, "询价单跟进");
-    const id2 = useChatTopicsStore.getState().addTopic();
-    expect(id2).not.toBe(id1);
-    expect(useChatTopicsStore.getState().topics).toHaveLength(2);
-  });
-
-  it("【长期红线】尾部话题已挂载会话（conversationId）→ 必须新增话题，不得复用", () => {
-    // 2026-11-05 失效事故场景：?load= 加载历史对话后 loadConversation 不改名标题，
-    // 话题保持「新话题」+ 空输入，旧护栏误判为空话题 → 点【+】复用已激活话题零响应
-    const id1 = useChatTopicsStore.getState().addTopic();
+  it("【长期红线】当前话题流式/已挂载历史会话/有后台任务时照样重置（零响应根因场景）", () => {
+    // 复刻事故场景：从【最近】打开历史对话（?load= 回填 conversationId）后再点【新对话】
+    const id1 = useChatTopicsStore.getState().startNewTopic();
     useChatTopicsStore.getState().setTopicConversationId(id1, "conv-hist-1");
-    const id2 = useChatTopicsStore.getState().addTopic();
+    useChatTopicsStore.getState().setTopicStreaming(id1, true);
+    useChatTopicsStore.getState().setTopicBackgroundRunId(id1, "bg-run-1");
+    useChatTopicsStore.getState().setTopicTitleIfDefault(id1, "询价单跟进");
+
+    const id2 = useChatTopicsStore.getState().startNewTopic();
+    const { topics } = useChatTopicsStore.getState();
     expect(id2).not.toBe(id1);
-    expect(useChatTopicsStore.getState().topics).toHaveLength(2);
-    expect(useChatTopicsStore.getState().activeTopicId).toBe(id2);
-    // 新话题必须是未挂载会话的空白话题
-    expect(useChatTopicsStore.getState().topics.find((t) => t.id === id2)?.conversationId).toBeNull();
+    expect(topics).toHaveLength(1);
+    const t = topics.find((x) => x.id === id2)!;
+    expect(t.conversationId).toBeNull();
+    expect(t.backgroundRunId).toBeNull();
+    expect(t.isStreaming).toBe(false);
+    expect(t.title).toBe("新话题");
   });
 
-  it("每次 addTopic（新建/复用）都递增 topicFocusSignal——【+】点击必有可见响应", () => {
+  it("【长期红线】重置时清空全部输入草稿（旧话题草稿不可达，不留脏数据）", () => {
+    const id1 = useChatTopicsStore.getState().startNewTopic();
+    useChatTopicsStore.getState().setTopicInput(id1, "帮我写一封开发信");
+    const id2 = useChatTopicsStore.getState().startNewTopic();
+    const { inputs } = useChatTopicsStore.getState();
+    expect(inputs[id1]).toBeUndefined();
+    expect(inputs[id2] ?? "").toBe("");
+    expect(Object.keys(inputs)).toHaveLength(0);
+  });
+
+  it("每次 startNewTopic 都递增 topicFocusSignal——【新对话】点击必有可见响应（focusKey 聚焦输入框）", () => {
     const s0 = useChatTopicsStore.getState().topicFocusSignal;
-    useChatTopicsStore.getState().addTopic(); // 新建路径
+    useChatTopicsStore.getState().startNewTopic();
     expect(useChatTopicsStore.getState().topicFocusSignal).toBe(s0 + 1);
-    useChatTopicsStore.getState().addTopic(); // 命中复用（尾部空白话题）
+    useChatTopicsStore.getState().startNewTopic();
     expect(useChatTopicsStore.getState().topicFocusSignal).toBe(s0 + 2);
-    // 非激活空话题复用时：激活切换 + 信号递增同时发生
+  });
+});
+
+describe("collapseToActiveTopic（旧多话题数据 rehydrate 收拢）", () => {
+  it("多话题收拢为激活话题，仅保留激活话题的输入草稿", () => {
     const t1 = topics0("t-1");
     const t2 = topics0("t-2");
-    useChatTopicsStore.setState({ topics: [t1, t2], activeTopicId: t1.id });
-    const s2 = useChatTopicsStore.getState().topicFocusSignal;
-    useChatTopicsStore.getState().addTopic();
-    expect(useChatTopicsStore.getState().topicFocusSignal).toBe(s2 + 1);
-    expect(useChatTopicsStore.getState().activeTopicId).toBe("t-2");
+    const t3 = topics0("t-3");
+    const result = collapseToActiveTopic(
+      [t1, t2, t3],
+      "t-2",
+      { "t-1": "草稿A", "t-2": "草稿B", "t-3": "草稿C" },
+    );
+    expect(result.topics).toEqual([t2]);
+    expect(result.activeTopicId).toBe("t-2");
+    expect(result.inputs).toEqual({ "t-2": "草稿B" });
   });
 
-  it("setTopicConversationId 回填生效（含旧 sessionStorage 数据无字段的向后兼容）", () => {
-    const id1 = useChatTopicsStore.getState().addTopic();
-    expect(useChatTopicsStore.getState().topics.find((t) => t.id === id1)?.conversationId).toBeNull();
-    useChatTopicsStore.getState().setTopicConversationId(id1, "conv-9");
-    expect(useChatTopicsStore.getState().topics.find((t) => t.id === id1)?.conversationId).toBe("conv-9");
+  it("激活 ID 失效时收拢到最后一个话题", () => {
+    const t1 = topics0("t-1");
+    const t2 = topics0("t-2");
+    const result = collapseToActiveTopic([t1, t2], "gone", {});
+    expect(result.topics).toEqual([t2]);
+    expect(result.activeTopicId).toBe("t-2");
   });
 
-  it("连续多次点击：空话题只保留一个，不累积空标签", () => {
-    useChatTopicsStore.getState().addTopic();
-    useChatTopicsStore.getState().addTopic();
-    useChatTopicsStore.getState().addTopic();
-    expect(useChatTopicsStore.getState().topics).toHaveLength(1);
+  it("单话题数据原样通过（仅兜底修正空激活 ID）", () => {
+    const t1 = topics0("t-1");
+    expect(collapseToActiveTopic([t1], "t-1", { "t-1": "x" })).toEqual({
+      topics: [t1],
+      activeTopicId: "t-1",
+      inputs: { "t-1": "x" },
+    });
+    expect(collapseToActiveTopic([t1], "", {}).activeTopicId).toBe("t-1");
   });
 });
 
@@ -149,29 +122,30 @@ describe("chat-topics-store 其他行为", () => {
     useChatTopicsStore.setState(emptyState());
   });
 
-  it("removeTopic 关闭最后一个话题时自动补一个空白话题（保证入口可用）", () => {
-    const id1 = useChatTopicsStore.getState().addTopic();
-    useChatTopicsStore.getState().setTopicInput(id1, "x");
-    useChatTopicsStore.getState().removeTopic(id1);
-    const { topics } = useChatTopicsStore.getState();
-    expect(topics).toHaveLength(1);
-    expect(topics[0].title).toBe("新话题");
-    expect(useChatTopicsStore.getState().inputs[id1]).toBeUndefined();
+  it("setTopicConversationId / setTopicBackgroundRunId / setTopicStreaming 回填生效", () => {
+    const id1 = useChatTopicsStore.getState().startNewTopic();
+    expect(useChatTopicsStore.getState().topics[0].conversationId).toBeNull();
+    useChatTopicsStore.getState().setTopicConversationId(id1, "conv-9");
+    useChatTopicsStore.getState().setTopicBackgroundRunId(id1, "bg-9");
+    useChatTopicsStore.getState().setTopicStreaming(id1, true);
+    const t = useChatTopicsStore.getState().topics[0];
+    expect(t.conversationId).toBe("conv-9");
+    expect(t.backgroundRunId).toBe("bg-9");
+    expect(t.isStreaming).toBe(true);
   });
 
-  it("setTopicStreaming：后台话题完成且未激活时打未读标记", () => {
-    const id1 = useChatTopicsStore.getState().addTopic();
-    useChatTopicsStore.getState().setTopicStreaming(id1, true);
-    const id2 = useChatTopicsStore.getState().addTopic();
-    useChatTopicsStore.getState().setTopicStreaming(id1, false);
-    const t1 = useChatTopicsStore.getState().topics.find((t) => t.id === id1);
-    expect(t1?.hasUnread).toBe(true);
-    expect(useChatTopicsStore.getState().activeTopicId).toBe(id2);
+  it("setTopicTitleIfDefault：仅默认标题时用首条消息命名", () => {
+    const id1 = useChatTopicsStore.getState().startNewTopic();
+    useChatTopicsStore.getState().setTopicTitleIfDefault(id1, "询价单跟进，请查收");
+    expect(useChatTopicsStore.getState().topics[0].title).toBe("询价单跟进，请查收".slice(0, 16));
+    // 已命名的话题不再被改名
+    useChatTopicsStore.getState().setTopicTitleIfDefault(id1, "另一个标题");
+    expect(useChatTopicsStore.getState().topics[0].title).toBe("询价单跟进，请查收".slice(0, 16));
   });
 
   it("ensureActiveTopicId：激活 ID 失效时回退到最后一个话题", () => {
-    const id1 = useChatTopicsStore.getState().addTopic();
-    const id2 = useChatTopicsStore.getState().addTopic();
+    const id1 = "t-a";
+    const id2 = "t-b";
     expect(ensureActiveTopicId([topics0(id1), topics0(id2)], "gone")).toBe(id2);
     expect(ensureActiveTopicId([topics0(id1)], id1)).toBe(id1);
   });
