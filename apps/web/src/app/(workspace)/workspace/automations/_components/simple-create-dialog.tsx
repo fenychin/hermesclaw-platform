@@ -178,7 +178,15 @@ export function SimpleCreateDialog({
 
   // 拉取当前通知渠道连接状态
   const { data: channelData, refetch: refetchChannels } = useQuery<{
-    channels: { type: NotificationChannelType; status: string }[];
+    channels: {
+      type: NotificationChannelType;
+      status: string;
+      displayName?: string;
+      email?: string;
+      webhookUrl?: string;
+      channelTarget?: string;
+      externalId?: string;
+    }[];
   }>({
     queryKey: ["notification-channels", "list"],
     queryFn: async () => {
@@ -386,7 +394,7 @@ export function SimpleCreateDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           showCloseButton={false}
-          className="sm:max-w-md max-h-[90vh] overflow-y-auto"
+          className="grid-cols-1 sm:max-w-md max-h-[90vh] overflow-y-auto"
         >
           <DialogHeader>
             <div className="flex items-center justify-between">
@@ -429,7 +437,7 @@ export function SimpleCreateDialog({
                   触发器
                 </label>
               </div>
-              <div className="flex items-center gap-1 flex-nowrap rounded-lg border border-border bg-card p-1.5">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1.5">
                 <div className="inline-flex shrink-0 items-center text-xs text-muted-foreground">
                   <Timer className="size-3" />
                 </div>
@@ -586,7 +594,7 @@ export function SimpleCreateDialog({
               <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                 <Bell className="size-3" /> 通知（结果发到哪）
               </label>
-              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {channelChips.map((chip) => {
                   const checked = notifyChannels.includes(chip.type);
                   const ChipIcon = chip.icon;
@@ -673,6 +681,16 @@ export function SimpleCreateDialog({
       <NotificationAuthDialog
         open={authChannel !== null}
         channel={authChannel}
+        currentStatus={
+          authChannel
+            ? (channelData?.channels?.find((c) => c.type === authChannel)?.status as
+                | "disconnected"
+                | "pending"
+                | "connected"
+                | undefined)
+            : undefined
+        }
+        currentBinding={channelData?.channels?.find((c) => c.type === authChannel) ?? null}
         onOpenChange={(o) => !o && setAuthChannel(null)}
         onConnected={() => {
           refetchChannels();

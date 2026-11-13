@@ -182,10 +182,33 @@ export async function notifyTaskResult(params: {
 
   // 解析通道配置(null/undefined 默认 email)
   const { parseNotifyChannels, createWebhookAlarmDispatcher } = await import("@/lib/server/webhook-alarm-dispatcher");
-  const channels = parseNotifyChannels(notifyChannels);
-  if (channels.length === 0) {
+  const explicitChannels = parseNotifyChannels(notifyChannels);
+  if (explicitChannels.length === 0) {
     logger.info("[user-cron-runner] 用户显式禁用通知(notifyChannels=[])", { workspaceId, scheduleId });
     return;
+  }
+
+  // v3.00.27 闭环修复：自动化页「通知渠道」条的连接是工作区级投递意图（连接弹窗明确
+  // 承诺「已连接飞书，任务结果将推送到你的账号」「已接入 WhatsApp…通知将通过网关推送」），
+  // 但分发此前只看每个 schedule 自己的 notifyChannels（模板默认 ["email"]，且连接动作
+  // 不回写存量任务）——用户连接了 WhatsApp/飞书后，存量任务永远不分发到新渠道（用户投诉：
+  // WhatsApp 已接入但收不到自动化任务）。分发通道改为：显式通道 ∪ 工作区已连接渠道。
+  // schedule 显式设为 []（全不选）视为完全禁用通知，上方已提前返回，尊重不并入。
+  let channels = explicitChannels;
+  try {
+    const { ensureLoaded, listBindings } = await import("@/lib/server/notification-channels/store");
+    await ensureLoaded(workspaceId);
+    const connectedTypes = listBindings(workspaceId)
+      .filter((b) => b.status === "connected")
+      .map((b) => b.type);
+    channels = [...new Set([...explicitChannels, ...connectedTypes])];
+  } catch (err) {
+    // store 读取失败时保持显式通道，不阻塞通知主流程
+    logger.warn("[user-cron-runner] 通知渠道 store 读取失败，回退显式通道", {
+      workspaceId,
+      scheduleId,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 
   const statusLabel = status === "success" ? "执行成功" : "执行失败";

@@ -93,6 +93,21 @@ interface NotificationAuthDialogProps {
   onConnected?: () => void;
   /** 当前渠道绑定状态（已连接时弹窗显示"已连接"，不自动重新发起授权） */
   currentStatus?: ChannelStatus;
+  /**
+   * 当前渠道绑定详情（v3.00.27 闭环修复）：openclaw/webhook 已连接时展示
+   * 「已连接态 + 断开连接」——此前 ConnectedIMBody 只覆盖 feishu/wecom，
+   * openclaw/webhook 连接后既看不到已连内容也没有任何断开入口（请进不出）。
+   */
+  currentBinding?: ChannelBindingLite | null;
+}
+
+/** 列表接口返回的绑定摘要（仅展示字段，不含 token 等敏感字段） */
+interface ChannelBindingLite {
+  displayName?: string;
+  email?: string;
+  webhookUrl?: string;
+  channelTarget?: string;
+  externalId?: string;
 }
 
 export function NotificationAuthDialog({
@@ -101,14 +116,16 @@ export function NotificationAuthDialog({
   onOpenChange,
   onConnected,
   currentStatus,
+  currentBinding,
 }: NotificationAuthDialogProps) {
   const meta = channel ? META[channel] : null;
   const Icon = meta?.icon ?? Mail;
   // 只有 IM（扫码）模式才固定 3:4 宽高比；邮件/Webhook 内容少，让高度自适应
   const isIM = channel === "feishu" || channel === "wecom";
   // 已连接渠道打开弹窗：不再自动发起新授权（避免 pending 覆盖 connected 导致图标转圈）
+  // v3.00.27：webhook 也纳入（连接后展示已连接态 + 断开），email 免连接直填不参与
   const alreadyConnected =
-    !!channel && currentStatus === "connected" && !["email", "webhook"].includes(channel);
+    !!channel && currentStatus === "connected" && channel !== "email";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -151,8 +168,18 @@ export function NotificationAuthDialog({
                 )
               ) : channel === "email" ? (
                 <EmailAuthBody onConnected={onConnected} />
-              ) : channel === "openclaw" ? (
-                <OpenClawAuthBody onConnected={onConnected} />
+              ) : channel === "openclaw" || channel === "webhook" ? (
+                alreadyConnected ? (
+                  <ConnectedBindingBody
+                    type={channel}
+                    binding={currentBinding ?? null}
+                    onConnected={onConnected}
+                  />
+                ) : channel === "openclaw" ? (
+                  <OpenClawAuthBody onConnected={onConnected} />
+                ) : (
+                  <WebhookAuthBody onConnected={onConnected} />
+                )
               ) : (
                 <WebhookAuthBody onConnected={onConnected} />
               )}
@@ -220,6 +247,104 @@ function ConnectedIMBody({
         onClick={() => setReAuth(true)}
       >
         重新扫码授权
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="w-full text-danger hover:text-danger hover:bg-danger/5"
+        disabled={disconnecting}
+        onClick={handleDisconnect}
+      >
+        {disconnecting ? (
+          <>
+            <Loader2 className="size-3 animate-spin" />
+            断开中…
+          </>
+        ) : (
+          "断开连接"
+        )}
+      </Button>
+    </div>
+  );
+}
+
+// ============================================================
+// 已连接 openclaw / webhook 渠道：展示绑定内容 + 断开连接
+// （v3.00.27 闭环修复：此前这两类渠道连接后没有任何已连接态界面与断开入口，
+//  配合 DELETE 端点缺失形成「请进不出」死循环）
+// ============================================================
+
+function ConnectedBindingBody({
+  type,
+  binding,
+  onConnected,
+}: {
+  type: "openclaw" | "webhook";
+  binding: ChannelBindingLite | null;
+  onConnected?: () => void;
+}) {
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // 重新配置：本地切换到配置表单（openclaw 表单会自动回填存量目标），
+  // 与 ConnectedIMBody 的「重新扫码授权」同款交互——改目标无需先断开
+  const [reconfiguring, setReconfiguring] = useState(false);
+
+  if (reconfiguring) {
+    return type === "openclaw" ? (
+      <OpenClawAuthBody onConnected={onConnected} />
+    ) : (
+      <WebhookAuthBody onConnected={onConnected} />
+    );
+  }
+
+  const handleDisconnect = async () => {
+    setDisconnecting(true);
+    setError(null);
+    try {
+      await disconnectChannel(type);
+      onConnected?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "断开失败");
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
+  const targetLabel =
+    type === "openclaw"
+      ? binding?.externalId && binding?.channelTarget
+        ? `${binding.externalId} → ${binding.channelTarget}`
+        : (binding?.displayName ?? "已连接")
+      : (binding?.webhookUrl ?? binding?.displayName ?? "已连接");
+
+  return (
+    <div className="min-w-0 space-y-4">
+      <div className="flex flex-col items-center gap-3">
+        <div className="flex size-16 items-center justify-center rounded-full bg-success/10 text-success">
+          <Check className="size-8" />
+        </div>
+        <p className="text-sm text-muted-foreground text-center">
+          {type === "openclaw"
+            ? "已连接海外 IM，任务结果将通过网关推送到下方目标"
+            : "已连接 Webhook，任务完成后会 POST 到该 URL"}
+        </p>
+        <code className="max-w-full truncate rounded-md border border-border bg-muted/30 px-2 py-1 text-[10px] font-mono text-muted-foreground">
+          {targetLabel}
+        </code>
+      </div>
+      {error && (
+        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-2.5">
+          <AlertCircle className="size-3.5 text-danger shrink-0 mt-0.5" />
+          <p className="text-xs text-danger">{error}</p>
+        </div>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        className="w-full"
+        onClick={() => setReconfiguring(true)}
+      >
+        重新配置
       </Button>
       <Button
         variant="ghost"
@@ -400,7 +525,7 @@ export function ImQrAuthPanel({
 
 const OPENCLAW_CHANNELS: Array<{ value: string; label: string; placeholder: string }> = [
   { value: "telegram", label: "Telegram", placeholder: "chat_id（如 123456789）" },
-  { value: "whatsapp", label: "WhatsApp", placeholder: "手机号（如 +14155238886）" },
+  { value: "whatsapp", label: "WhatsApp", placeholder: "手机号 E.164（如 +8618578793222，发给自己可直接填本机号）" },
   { value: "discord", label: "Discord", placeholder: "频道 ID / webhook 目标" },
   { value: "slack", label: "Slack", placeholder: "channel ID（如 C0123456789）" },
 ];

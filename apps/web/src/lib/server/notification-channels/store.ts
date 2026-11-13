@@ -446,6 +446,35 @@ export function saveWebhook(workspaceId: string, url: string): ChannelBinding {
 }
 
 /**
+ * 归一化 WhatsApp 投递目标为 E.164（带 + 的完整国际格式），返回 null 表示无法归一化。
+ *
+ * 根因（v3.00.27 用户投诉：WhatsApp 已接入但收不到自动化任务）：OpenClaw WhatsApp
+ * 网关按纯数字构建 JID（<digits>@s.whatsapp.net），缺国家区号的目标（如本机号
+ * 18578793222）会被拼成 18578793222@s.whatsapp.net（美国号码）投递失败，且 WS RPC
+ * 仍返回成功——静默丢失。规则：
+ *   - 已带 + → 校验 E.164 后原样通过（信任用户输入的完整国际格式）
+ *   - 纯数字且与已接入账号自身号码一致（缺 +，或本机号缺区号两种形态）→ 归一化为账号号码
+ *   - 其余纯数字（发给第三方号码但缺区号）→ 无法推断区号，返回 null 由调用方明确拒绝
+ */
+export function normalizeWhatsappTarget(
+  raw: string,
+  accountPhone: string | null | undefined,
+): string | null {
+  const target = raw.replace(/[\s\-().]/g, "");
+  if (target.startsWith("+")) {
+    return /^\+[1-9]\d{6,14}$/.test(target) ? target : null;
+  }
+  if (!/^[1-9]\d{6,14}$/.test(target)) return null;
+  const accountDigits = (accountPhone ?? "").replace(/\D/g, "");
+  // endsWith 同时覆盖两种形态：完整国际数字串缺 +（target === accountDigits）
+  // 与本机号缺区号（target 是 accountDigits 去掉国家区号的尾巴）
+  if (accountDigits && accountDigits.endsWith(target)) {
+    return `+${accountDigits}`;
+  }
+  return null;
+}
+
+/**
  * OpenClaw：保存渠道投递配置（渠道类型 + 投递目标）。
  *
  * 与 webhook 同款「直接保存即连接」模式：配置存在 Gateway 侧凭据经 SecretRef 管理，

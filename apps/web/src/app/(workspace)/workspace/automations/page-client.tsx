@@ -114,7 +114,7 @@ interface AutomationTemplate {
   category: "news" | "productivity" | "research" | "lifestyle" | "development";
   instructionPrompt: string;
   brandKeywordsPlaceholder: string | null;
-  notifyChannelsDefault: ("email" | "webhook" | "feishu" | "wecom")[];
+  notifyChannelsDefault: ("email" | "webhook" | "feishu" | "wecom" | "openclaw")[];
 }
 
 interface UserSchedule {

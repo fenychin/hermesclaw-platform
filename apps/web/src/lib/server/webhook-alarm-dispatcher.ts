@@ -582,11 +582,32 @@ export function createWebhookAlarmDispatcher(
     digest?: MobileDigest | null
   }): Promise<{ delivered: boolean; error?: string }> {
     try {
-      const { getBinding, ensureLoaded } = await import("./notification-channels/store")
+      const { getBinding, ensureLoaded, normalizeWhatsappTarget } = await import("./notification-channels/store")
       await ensureLoaded(input.workspaceId)
       const binding = getBinding(input.workspaceId, "openclaw")
       if (binding.status !== "connected" || !binding.externalId || !binding.channelTarget) {
         return { delivered: false, error: "workspace 未连接 OpenClaw 渠道（未配置渠道类型/投递目标）" }
+      }
+
+      let channelTarget = binding.channelTarget
+      // v3.00.27：存量绑定可能是缺国家区号的本机号（归一化上线前保存，如 18578793222），
+      // 发送前归一化兜底；无法归一化时明确报错提示重新保存，不做静默丢失的发送。
+      // 账号号码从已接入 WhatsApp 账号的加密凭据读取（credentials.phone）。
+      if (binding.externalId === "whatsapp") {
+        const { resolveChannelCredentials } = await import("./im/channel-accounts")
+        const credentials = await resolveChannelCredentials(input.workspaceId, "whatsapp")
+        const normalized = normalizeWhatsappTarget(
+          channelTarget,
+          typeof credentials?.phone === "string" ? credentials.phone : null,
+        )
+        if (!normalized) {
+          return {
+            delivered: false,
+            error:
+              "WhatsApp 投递目标缺少国家区号（如 +8618578793222），请在自动化页「海外 IM」重新保存投递目标",
+          }
+        }
+        channelTarget = normalized
       }
 
       const text = input.digest
@@ -602,7 +623,7 @@ export function createWebhookAlarmDispatcher(
       const adapter = createChannelConfigAdapter(gateway)
       const result = await adapter.sendMessage({
         channel: binding.externalId,
-        target: binding.channelTarget,
+        target: channelTarget,
         body: text,
       })
       if (!result.ok) {

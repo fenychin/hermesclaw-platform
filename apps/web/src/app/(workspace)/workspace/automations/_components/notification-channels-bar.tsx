@@ -120,6 +120,7 @@ export function NotificationChannelsBar({ variant = "default" }: NotificationCha
         open={authChannel !== null}
         channel={authChannel}
         currentStatus={channels.find((c) => c.type === authChannel)?.status}
+        currentBinding={channels.find((c) => c.type === authChannel) ?? null}
         onOpenChange={(o) => !o && setAuthChannel(null)}
         onConnected={() => {
           refetch();
