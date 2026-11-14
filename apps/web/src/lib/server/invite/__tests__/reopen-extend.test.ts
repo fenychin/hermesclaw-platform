@@ -9,9 +9,10 @@
  *   3. 单次延期上限 7 天（>7 → invalid-days，零写操作）；
  *   4. ACTIVE 纯延期：状态不变、audit invite.campaign.extend（medium）、
  *      基准 = 原过期时间、无联动（不 resume / 不补建）；
- *   5. 重开联动：REVOKED 绑定逐个 resume（幂等短路计入）；已兑换但无绑定行的
- *      历史用户补建绑定（workspaceId = campaign.workspaceId，tokenId 关联，
- *      已绑定用户跳过）；单账户 resume 失败不阻断整体；
+ *   5. 重开联动：REVOKED 绑定逐个 resume（幂等短路计入）；binding 仍 ACTIVE
+ *      但账户被禁用（存量补刀形态）的账户同样恢复（2026-11-14 修复）；已兑换
+ *      但无绑定行的历史用户补建绑定（workspaceId = campaign.workspaceId，
+ *      tokenId 关联，已绑定用户跳过）；单账户 resume 失败不阻断整体；
  *   6. REJECTED/DRAFT → invalid-status；not-found 短路。
  */
 
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   bindingFindMany: vi.fn(),
   bindingCreateMany: vi.fn(),
   redeemedTokenFindMany: vi.fn(),
+  userFindMany: vi.fn(),
   auditLogCreate: vi.fn(),
   resumeCampaignAccount: vi.fn(),
   loggerInfo: vi.fn(),
@@ -38,6 +40,7 @@ vi.mock("@/lib/prisma", () => ({
       createMany: mocks.bindingCreateMany,
     },
     inviteToken: { findMany: mocks.redeemedTokenFindMany },
+    user: { findMany: mocks.userFindMany },
     auditLog: { create: mocks.auditLogCreate },
   },
 }))
@@ -81,11 +84,13 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
   vi.setSystemTime(NOW)
-  // 默认：REVOKED 绑定查询 / 已有绑定查询按参数分派
-  mocks.bindingFindMany.mockImplementation(async (args: { where?: { status?: string } }) => {
-    if (args?.where?.status === "REVOKED") return [{ bindingId: "b-1" }, { bindingId: "b-2" }]
-    return [{ userId: "u-already-bound" }]
-  })
+  // 默认：campaign 下 2 个 REVOKED 绑定 + 1 个 ACTIVE（已绑定用户），无禁用账户
+  mocks.bindingFindMany.mockResolvedValue([
+    { bindingId: "b-1", userId: "u-1", status: "REVOKED" },
+    { bindingId: "b-2", userId: "u-2", status: "REVOKED" },
+    { bindingId: "b-3", userId: "u-already-bound", status: "ACTIVE" },
+  ])
+  mocks.userFindMany.mockResolvedValue([])
   mocks.redeemedTokenFindMany.mockResolvedValue([
     { redeemedByUserId: "u-hist-1", tokenId: "t-1" },
     { redeemedByUserId: "u-hist-2", tokenId: "t-2" },
@@ -170,6 +175,81 @@ describe("extendOrReopenInviteCampaign", () => {
       status: "ACTIVE",
     })
     expect(createArgs.data.map((x: { userId: string }) => x.userId)).not.toContain("u-already-bound")
+  })
+
+  it("重开联动：binding 仍 ACTIVE 但账户被禁用 → 同样走恢复（2026-11-14 修复）", async () => {
+    const tx = txMock()
+    mockTransaction(tx)
+    mocks.campaignFindUnique.mockResolvedValue(EXPIRED_CAMPAIGN)
+    mocks.bindingFindMany.mockResolvedValue([
+      { bindingId: "b-legacy", userId: "u-disabled", status: "ACTIVE" },
+    ])
+    mocks.userFindMany.mockResolvedValue([{ id: "u-disabled" }])
+    mocks.redeemedTokenFindMany.mockResolvedValue([])
+
+    const r = await extendOrReopenInviteCampaign({
+      campaignId: "camp-expired",
+      actor: "admin-1",
+      extendDays: 7,
+    })
+
+    expect(r.kind).toBe("success")
+    if (r.kind !== "success") return
+    expect(r.resumedBindings).toBe(1)
+    expect(mocks.resumeCampaignAccount).toHaveBeenCalledWith({
+      bindingId: "b-legacy",
+      campaignId: "camp-expired",
+      actor: "admin-1",
+      reason: "campaign_reopened",
+    })
+    // 只查 campaign 内 DISABLED 用户
+    expect(mocks.userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: "DISABLED" }),
+      }),
+    )
+    // 该账户已有绑定，不得走「历史无绑定用户」补建
+    expect(mocks.bindingCreateMany).not.toHaveBeenCalled()
+  })
+
+  it("重开联动（waitlist 形态）：先补建绑定再恢复，禁用账户重开后可真正登录", async () => {
+    const tx = txMock()
+    mockTransaction(tx)
+    mocks.campaignFindUnique.mockResolvedValue(EXPIRED_CAMPAIGN)
+    // 首次查询：该活动此前没有任何 binding 行（waitlist 审批形态）
+    // 补建后二次查询：返回新补建的 ACTIVE 绑定
+    mocks.bindingFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { bindingId: "b-new", userId: "u-new", status: "ACTIVE" },
+      ])
+    mocks.redeemedTokenFindMany.mockResolvedValue([
+      { redeemedByUserId: "u-new", tokenId: "t-new" },
+    ])
+    mocks.bindingCreateMany.mockResolvedValue({ count: 1 })
+    mocks.userFindMany.mockResolvedValue([{ id: "u-new" }])
+
+    const r = await extendOrReopenInviteCampaign({
+      campaignId: "camp-expired",
+      actor: "admin-1",
+      extendDays: 7,
+    })
+
+    expect(r.kind).toBe("success")
+    if (r.kind !== "success") return
+    expect(r.provisionedBindings).toBe(1)
+    // 补建出的绑定也进入恢复候选集，账户才能真正从 DISABLED 恢复
+    expect(r.resumedBindings).toBe(1)
+    expect(mocks.resumeCampaignAccount).toHaveBeenCalledWith({
+      bindingId: "b-new",
+      campaignId: "camp-expired",
+      actor: "admin-1",
+      reason: "campaign_reopened",
+    })
+    // 顺序红线：必须先补建绑定，再执行 resume
+    expect(mocks.bindingCreateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.resumeCampaignAccount.mock.invocationCallOrder[0],
+    )
   })
 
   it("单账户 resume 失败不阻断其余账户与整体成功", async () => {

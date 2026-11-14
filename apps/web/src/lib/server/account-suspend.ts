@@ -21,6 +21,8 @@
  *   global admin 前置（路由层）+ 目标账户 email 与 binding token email 一致 →
  *   User DISABLED → ACTIVE + binding REVOKED → ACTIVE + 调度恢复 + 审计
  *   tester.account.resume。
+ *   2026-11-14 补充：binding 仍 ACTIVE 但 User 为 DISABLED（存量补刀等只改
+ *   User 的治理路径产物）同样可恢复 —— 只恢复账户与调度，不重复拨 binding。
  *
  * 邮箱一致性：User.email 唯一索引是账户身份键；binding 经 tokenId 关联的
  * InviteToken.emailFingerprint = sha256(normalized email)（token-hash.ts）。
@@ -288,9 +290,6 @@ export async function resumeCampaignAccount(
   if (binding.campaignId !== campaignId) {
     return { kind: "binding-not-in-campaign", bindingId };
   }
-  if (binding.status === "ACTIVE") {
-    return { kind: "already-active", bindingId };
-  }
 
   // 2026-10-23 保留账户要求：resume 不因 campaign 终态（EXPIRED/CLOSED）被阻断
   // —— 过期联动只撤绑定不禁账户（disableUser=false），管理员可随时恢复已审批
@@ -300,8 +299,19 @@ export async function resumeCampaignAccount(
   // TesterWorkspaceBinding 无 user 关系（schema 仅 userId 标量），单独查询。
   const targetUser = await prisma.user.findUnique({
     where: { id: binding.userId },
-    select: { id: true, email: true },
+    select: { id: true, email: true, status: true },
   });
+
+  // 2026-11-14 修复：binding 仍为 ACTIVE、但账户已被治理路径置为 DISABLED
+  // （存量补刀只改 User.status 不动 binding）时，同样必须走恢复通道 ——
+  // 原实现直接返回 already-active，导致这类账户既不会被重开/延期联动恢复，
+  // 也无法通过治理端「恢复使用」找回（binding 无 REVOKED 可拨回）。
+  const accountOnlyRestore =
+    binding.status === "ACTIVE" && targetUser?.status === "DISABLED";
+  if (binding.status === "ACTIVE" && !accountOnlyRestore) {
+    return { kind: "already-active", bindingId };
+  }
+
   const targetEmail = targetUser?.email ?? null;
   const tokenFingerprint = binding.token?.emailFingerprint ?? null;
   if (
@@ -316,17 +326,20 @@ export async function resumeCampaignAccount(
 
   const result = await prisma.$transaction(async (tx) => {
     // 1. 条件 UPDATE: REVOKED → ACTIVE（防并发；@@unique([userId, campaignId]) 原地恢复）
-    const update = await tx.testerWorkspaceBinding.updateMany({
-      where: { bindingId, status: "REVOKED" },
-      data: {
-        status: "ACTIVE",
-        revokedAt: null,
-        revokedBy: null,
-      },
-    });
+    //    accountOnlyRestore（binding 本就 ACTIVE）跳过本步，仅恢复账户可用性
+    if (!accountOnlyRestore) {
+      const update = await tx.testerWorkspaceBinding.updateMany({
+        where: { bindingId, status: "REVOKED" },
+        data: {
+          status: "ACTIVE",
+          revokedAt: null,
+          revokedBy: null,
+        },
+      });
 
-    if (update.count === 0) {
-      return { shortCircuited: true as const };
+      if (update.count === 0) {
+        return { shortCircuited: true as const };
+      }
     }
 
     // 2. 账户 DISABLED → ACTIVE（仅当仍处 DISABLED，避免误改其他状态来源）
@@ -351,6 +364,7 @@ export async function resumeCampaignAccount(
         targetId: bindingId,
         detail:
           `恢复邀约账户: bindingId=${bindingId}, userId=${binding.userId}` +
+          (accountOnlyRestore ? "（binding 仍 ACTIVE，仅恢复已禁用账户）" : "") +
           (reason ? `, reason=${reason}` : ""),
         riskLevel: "medium",
         status: "success",
@@ -359,9 +373,10 @@ export async function resumeCampaignAccount(
           bindingId,
           userId: binding.userId,
           workspaceId: binding.workspaceId,
-          previousStatus: "REVOKED",
+          previousStatus: binding.status,
           newStatus: "ACTIVE",
           accountStatus: "ACTIVE",
+          accountOnlyRestore,
           restoredScheduleCount: restoredSchedules.count,
           reason: reason ?? null,
           resumedBy: actor,

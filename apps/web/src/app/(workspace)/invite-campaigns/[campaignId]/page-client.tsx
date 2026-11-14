@@ -1237,8 +1237,9 @@ function AccountUsageCard({
     : account.userId.slice(0, 16);
 
   const isActive = account.bindingStatus === "ACTIVE" && account.userStatus === "ACTIVE";
-  // binding REVOKED + User DISABLED = 治理性暂停（可恢复）；仅 REVOKED = 普通撤销
-  const isSuspended = account.bindingStatus !== "ACTIVE" && account.userStatus === "DISABLED";
+  // 账户被禁用即可治理恢复（含 binding 仍 ACTIVE 的存量补刀账户：重开/延期只
+  // 改邀约，不会恢复 User.status，这类账户同样需要「恢复使用」入口）
+  const isSuspended = account.userStatus === "DISABLED";
 
   const [suspendOpen, setSuspendOpen] = useState(false);
   const [resumeOpen, setResumeOpen] = useState(false);

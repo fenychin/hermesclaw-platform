@@ -12,15 +12,17 @@
  *   - ACTIVE  → 纯延期（expiresAt 顺延，状态不变，中风险门禁）；
  *   - EXPIRED/CLOSED → 重开（状态拨回 ACTIVE、清理 closedAt/closedReason，
  *     高风险门禁 + confirm），并联动恢复使用权：
- *     a) 批量 resume 该活动下所有 REVOKED 绑定（复用 resumeCampaignAccount，
- *        逐账户审计 tester.account.resume，幂等短路安全）；
- *     b) 为「已兑换建号但无绑定行」的历史用户补建 ACTIVE 绑定（治理闭环前的
- *        存量数据，如生产 2026-08~10 的兑换）—— 补建后这些账户才纳入
- *        suspend/resume/TESTER 绑定守卫的管辖，未来 sweep 才能正确关停。
+ *     a) 为「已兑换建号但无绑定行」的历史用户补建 ACTIVE 绑定（治理闭环前的
+ *        存量数据，如生产 2026-08~10 的兑换）—— 必须先补建，后续恢复候选集
+ *        才能覆盖 waitlist 形态账户；
+ *     b) 批量 resume：REVOKED 绑定（复用 resumeCampaignAccount，逐账户审计
+ *        tester.account.resume，幂等短路安全），以及 binding 仍 ACTIVE 但账户
+ *        被治理路径置为 DISABLED 的账户（2026-11-14 修复：存量补刀只改
+ *        User.status 不动 binding）；补建出的绑定同样纳入恢复。
  *
  * 绑定补建的 workspaceId 取 campaign.workspaceId：审批流把 Campaign 建在
- * 受邀人自己的工作区下（ws-user-*，kind=TESTER），经生产数据核实 12/12
- * 历史兑换用户均为该工作区成员，数据驱动无需特判。
+ * 受邀人自己的工作区下（ws-user-*，kind=TESTER），经生产数据核实历史兑换用户
+ * 均为该工作区成员，数据驱动无需特判。
  *
  * 审计：invite.campaign.extend（纯延期）/ invite.campaign.reopen（重开，
  * 事务内一条状态变更 + 联动完成后一条汇总），均为 append-only。
@@ -129,14 +131,69 @@ export async function extendOrReopenInviteCampaign(input: {
   let provisionedBindings = 0
 
   if (reopened) {
-    // 联动 a：批量 resume 被暂停（REVOKED）的绑定 —— 逐账户走共享服务
-    // （自带邮箱指纹校验 + tester.account.resume 审计 + 调度恢复），幂等短路安全；
-    // 单账户失败不阻断其余账户（与 sweep 联动同风格，下轮重开可重试）。
-    const revokedBindings = await prisma.testerWorkspaceBinding.findMany({
-      where: { campaignId, status: "REVOKED" },
-      select: { bindingId: true },
-    })
-    for (const binding of revokedBindings) {
+    // 联动 a：为「已兑换建号但无绑定行」的历史用户补建 ACTIVE 绑定
+    // （治理闭环前的存量数据；@@unique([userId, campaignId]) + skipDuplicates 幂等）
+    // 必须先补建再恢复：waitlist 形态账户没有任何 binding 行，若先算恢复候选集，
+    // 这些账户会被整体漏掉（2026-11-14 复审修复）。
+    const campaignBindings = await prisma.testerWorkspaceBinding.findMany({
+      where: { campaignId },
+      select: { bindingId: true, userId: true, status: true },
+    });
+    const redeemedTokens = await prisma.inviteToken.findMany({
+      where: { campaignId, redeemedByUserId: { not: null } },
+      select: { redeemedByUserId: true, tokenId: true },
+    });
+    const boundUserIds = new Set(campaignBindings.map((b) => b.userId));
+    const missing = redeemedTokens.filter(
+      (t) => t.redeemedByUserId && !boundUserIds.has(t.redeemedByUserId),
+    );
+    if (missing.length > 0) {
+      const created = await prisma.testerWorkspaceBinding.createMany({
+        data: missing.map((t) => ({
+          userId: t.redeemedByUserId!,
+          workspaceId: campaign.workspaceId,
+          campaignId,
+          tokenId: t.tokenId,
+          role: "MEMBER",
+          status: "ACTIVE",
+        })),
+        skipDuplicates: true,
+      });
+      provisionedBindings = created.count
+    }
+
+    // 联动 b：补齐绑定后批量 resume：
+    //   - REVOKED 绑定（暂停 / 过期联动产物）；
+    //   - binding 仍 ACTIVE 但账户被治理路径置为 DISABLED 的账户（存量补刀只改
+    //     User.status 不动 binding）。
+    // 补建出来的绑定也在候选集内，保证 waitlist 形态账户重开后能真正恢复登录。
+    const bindingsAfterProvision =
+      missing.length > 0
+        ? await prisma.testerWorkspaceBinding.findMany({
+            where: { campaignId },
+            select: { bindingId: true, userId: true, status: true },
+          })
+        : campaignBindings;
+    const disabledUserIds = new Set(
+      bindingsAfterProvision.length === 0
+        ? []
+        : (
+            await prisma.user.findMany({
+              where: {
+                id: { in: bindingsAfterProvision.map((b) => b.userId) },
+                status: "DISABLED",
+              },
+              select: { id: true },
+            })
+          ).map((u) => u.id),
+    );
+    const restorableBindings = bindingsAfterProvision.filter(
+      (b) => b.status === "REVOKED" || disabledUserIds.has(b.userId),
+    );
+    // 逐账户走共享服务（自带邮箱指纹校验 + tester.account.resume 审计 + 调度
+    // 恢复，幂等短路安全）；单账户失败不阻断其余账户（与 sweep 联动同风格，
+    // 下轮重开可重试）。
+    for (const binding of restorableBindings) {
       try {
         const r = await resumeCampaignAccount({
           bindingId: binding.bindingId,
@@ -152,37 +209,6 @@ export async function extendOrReopenInviteCampaign(input: {
           error: error instanceof Error ? error.message : "未知错误",
         })
       }
-    }
-
-    // 联动 b：为「已兑换建号但无绑定行」的历史用户补建 ACTIVE 绑定
-    // （治理闭环前的存量数据；@@unique([userId, campaignId]) + skipDuplicates 幂等）
-    const [redeemedTokens, existingBindings] = await Promise.all([
-      prisma.inviteToken.findMany({
-        where: { campaignId, redeemedByUserId: { not: null } },
-        select: { redeemedByUserId: true, tokenId: true },
-      }),
-      prisma.testerWorkspaceBinding.findMany({
-        where: { campaignId },
-        select: { userId: true },
-      }),
-    ])
-    const boundUserIds = new Set(existingBindings.map((b) => b.userId))
-    const missing = redeemedTokens.filter(
-      (t) => t.redeemedByUserId && !boundUserIds.has(t.redeemedByUserId),
-    )
-    if (missing.length > 0) {
-      const created = await prisma.testerWorkspaceBinding.createMany({
-        data: missing.map((t) => ({
-          userId: t.redeemedByUserId!,
-          workspaceId: campaign.workspaceId,
-          campaignId,
-          tokenId: t.tokenId,
-          role: "MEMBER",
-          status: "ACTIVE",
-        })),
-        skipDuplicates: true,
-      })
-      provisionedBindings = created.count
     }
 
     // 联动汇总审计（append-only，与事务内状态变更审计分离）
@@ -201,7 +227,7 @@ export async function extendOrReopenInviteCampaign(input: {
             campaignId,
             resumedBindings,
             provisionedBindings,
-            revokedBindingCandidates: revokedBindings.length,
+            revokedBindingCandidates: restorableBindings.length,
           },
         },
       })
