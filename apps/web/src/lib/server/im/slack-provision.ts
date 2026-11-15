@@ -1,9 +1,12 @@
 /**
- * Slack 接入编排（2026-11-11）
+ * Slack 接入编排（2026-11-11 / 2026-11-15 修订）
  *
  * 保存时用 `auth.test` 校验 Bot Token，并回填 team_id / bot user_id：
  * - team_id 用于 webhook 事件归属校验（防跨 team 伪造）
  * - botUserId 用于过滤 Bot 自身消息（防回环）
+ *
+ * Signing Secret 自 2026-11-15 起可选：官方办公应用（MCP 出站）只需 Bot Token；
+ * 未填写时 Events API 入站验签 fail-closed，补齐后自动恢复入站能力。
  *
  * Slack 的 Events API Request URL 只能由管理员在 App 后台填写（无公开 API），
  * UI 会展示本工作区的回调地址（带 workspaceId），保存后粘贴一次即可。
@@ -55,13 +58,9 @@ export async function prepareSlackCredentials(
       "请填写 Slack App → OAuth & Permissions → Bot User OAuth Token（xoxb-…）",
     )
   }
-  if (!signingSecret) {
-    throw new SlackProvisionError(
-      "缺少 Signing Secret",
-      "credentials.signingSecret 为空",
-      "请填写 Slack App → Basic Information → App Credentials → Signing Secret（Events API 验签必需）",
-    )
-  }
+  // 2026-11-15：Signing Secret 仅 Events API 入站在用，官方办公应用（MCP 出站）
+  // 只需 Bot Token 即可安装；留空时入站验签 fail-closed，补齐后自动恢复。
+  const signingSecretOptional = signingSecret.length > 0
 
   let res: Response
   try {
@@ -100,7 +99,7 @@ export async function prepareSlackCredentials(
   return {
     ...credentials,
     botToken,
-    signingSecret,
+    ...(signingSecretOptional ? { signingSecret } : {}),
     teamId: body.team_id ?? undefined,
     botUserId: body.user_id ?? undefined,
     teamName: body.team ?? undefined,

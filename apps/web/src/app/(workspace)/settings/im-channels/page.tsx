@@ -99,7 +99,8 @@ const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: s
   ],
   slack: [
     { key: "botToken", label: "Bot Token", placeholder: "xoxb-…（Slack App → OAuth & Permissions）", secret: true },
-    { key: "signingSecret", label: "Signing Secret", placeholder: "Slack App → Basic Information → App Credentials", secret: true },
+    // 2026-11-15：Signing Secret 仅 Events API 入站验签需要；只用官方办公应用（MCP 出站）可留空
+    { key: "signingSecret", label: "Signing Secret（可选）", placeholder: "仅入站事件需要；只用 MCP 出站可留空", secret: true, required: false },
   ],
   telegram: [
     { key: "botToken", label: "Bot Token", placeholder: "123456:ABC-xxx", secret: true },
@@ -544,7 +545,7 @@ function ChannelUpsertDialog({
             <CallbackUrlHint
               label="Slack Events API Request URL"
               url={callbackUrl}
-              hint="先保存凭据（账号落库后回调才可解析），再到 Slack App → Event Subscriptions 粘贴此 URL 并点 Verify。建议订阅 message.im / message.channels / app_mention；Bot 权限至少 chat:write、im:history、im:read、app_mentions:read。"
+              hint="仅入站事件需要：先保存凭据（账号落库后回调才可解析），填写上方 Signing Secret 后到 Slack App → Event Subscriptions 粘贴此 URL 并点 Verify。建议订阅 message.im / message.channels / app_mention；Bot 权限至少 chat:write、im:history、im:read、app_mentions:read。只用「Slack 官方办公应用」MCP 出站时可忽略本节。"
             />
           )}
 

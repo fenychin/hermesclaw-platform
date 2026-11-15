@@ -132,13 +132,19 @@ const WhatsappCredentialsSchema = z.object({
 })
 
 /**
- * Slack（2026-11-10 官方办公应用接入）：仅需 Bot Token（xoxb-…）。
- * MCP stdio 工具经 Slack Web API 出站，无需 webhook/Signing Secret。
+ * Slack（2026-11-10 官方办公应用接入）：Bot Token（xoxb-…）必填。
+ *
+ * 2026-11-15：Signing Secret 改为可选。官方办公应用（MCP）只做出站工具调用，
+ * 仅需 Bot Token 即可安装；Events API 入站验签在缺失 Signing Secret 时
+ * fail-closed（webhook 路由仍强制要求），补齐后才接受入站事件。
  */
 const SlackCredentialsSchema = z.object({
   botToken: z.string().min(1),
-  // 2026-11-11：Events API 验签必需（Slack App → Basic Information → Signing Secret）
-  signingSecret: z.string().min(1, "请填写 Slack Signing Secret（Events API 验签）"),
+  // 空串归一化为 undefined：表单可留空，落库不保存空字段
+  signingSecret: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   /** auth.test 自动回填 */
   teamId: z.string().optional(),
   botUserId: z.string().optional(),
