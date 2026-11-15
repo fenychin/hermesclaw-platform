@@ -95,6 +95,11 @@ export const ProjectCreateSchema = z.object({
   owner: z.string().min(1).max(100),
   relatedClient: z.string().max(200).nullable().optional().default(null),
   country: z.string().max(100).nullable().optional().default(null),
+  // P1-5（2026-10-29 审查修复）：行业分类以诊断罗盘行业业态字典为准（lib/compass/country-industry-const.ts），
+  // 修复前前端发送的 industryId 被本 schema 静默丢弃（zod strip），行业选择形同虚设
+  industryId: z.string().max(64).nullable().optional().default(null),
+  // P2-11：描述独立成列，停止借用 productLine 存储往返
+  description: z.string().max(2000).nullable().optional().default(null),
   productLine: z.string().max(200).nullable().optional().default(null),
   activeAgents: z.array(z.string()).optional().default([]),
   riskPoints: z.array(z.string()).optional().default([]),
@@ -134,10 +139,21 @@ export const MemoryUpdateSchema = z.object({
 // 对话 / 消息
 // ==============================
 
+/** user 消息内容上限（输入防滥用护栏；与 /api/chat 输入校验一致） */
+export const USER_MESSAGE_MAX_CHARS = 100000;
+/**
+ * assistant 消息内容上限（2026-11-04）：
+ * PPT 幻灯片生成轮的 assistant 消息是拼接 guizang 模板后的完整单文件 HTML 交付物
+ * （瑞士风模板本体 ~90K 字符 + 幻灯片内容），天然超过旧的统一 100K 上限，导致
+ * 流式成功后落库被拒（「content 长度超过上限」）。DB 列为 PG TEXT 无上限，此上限
+ * 纯属应用层护栏：assistant 放宽到 400K（容纳 20 页 deck 富余），user 维持 100K。
+ */
+export const ASSISTANT_MESSAGE_MAX_CHARS = 400000;
+
 export const ConversationCreateSchema = z.object({
   title: z.string().max(200).optional().default("新对话"),
   projectId: z.string().max(100).nullable().optional().default(null),
-  initialMessage: z.string().max(100000).optional(),
+  initialMessage: z.string().max(USER_MESSAGE_MAX_CHARS).optional(),
   /** 关联的 TaskEnvelope ID（Conversation → Task 审计链路） */
   taskId: z.string().max(100).optional(),
   // 批量导入：一次性带入完整消息（用于本地 pending 队列原子回放，对话+消息单事务落库）
@@ -145,7 +161,7 @@ export const ConversationCreateSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().min(1).max(100000),
+        content: z.string().min(1).max(ASSISTANT_MESSAGE_MAX_CHARS),
         trace: z
           .object({
             traceId: z.string(),
@@ -161,12 +177,24 @@ export const ConversationCreateSchema = z.object({
       }),
     )
     .max(100)
+    .superRefine((messages, ctx) => {
+      messages.forEach((m, i) => {
+        const cap = m.role === "user" ? USER_MESSAGE_MAX_CHARS : ASSISTANT_MESSAGE_MAX_CHARS;
+        if (m.content.length > cap) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [i, "content"],
+            message: `content 长度超过上限（最大 ${cap} 个字符）`,
+          });
+        }
+      });
+    })
     .optional(),
 });
 
 export const ConversationMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
-  content: z.string().min(1).max(100000),
+  content: z.string().min(1).max(ASSISTANT_MESSAGE_MAX_CHARS),
   trace: z
     .object({
       traceId: z.string(),
@@ -179,6 +207,18 @@ export const ConversationMessageSchema = z.object({
   taskId: z.string().max(100).optional().nullable(),
   workflowRunId: z.string().max(100).optional().nullable(),
   traceId: z.string().max(120).optional().nullable(),
+  // 2026-10-15 项目多用户协作：assistant 消息可携带智能体归属（服务端校验归属 workspace 后落库；
+  // user 消息的 senderUserId 由服务端从会话上下文派生，不信任客户端）
+  senderAgentId: z.string().max(100).optional().nullable(),
+}).superRefine((v, ctx) => {
+  const cap = v.role === "user" ? USER_MESSAGE_MAX_CHARS : ASSISTANT_MESSAGE_MAX_CHARS;
+  if (v.content.length > cap) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["content"],
+      message: `content 长度超过上限（最大 ${cap} 个字符）`,
+    });
+  }
 });
 
 // ==============================
@@ -278,7 +318,10 @@ export const ChatMessageSchema = z.object({
         //   如果强制 min(1) 会导致后续对话全部 400 校验失败。
         //   user 消息仍要求 min(1)，assistant 放宽为允许空。
         // Phase 3（2026-08-23）：content 支持 string | 多模态 parts 数组（向后兼容 union）。
-        content: z.union([z.string().max(100000), z.array(ChatContentPartSchema).max(20)]),
+        // 2026-11-05：字符串上限按角色差异化（assistant 400K）——PPT 生成轮落库的
+        //   完整 HTML 交付物（105-120K 字符）会作为历史消息回传 /api/chat，
+        //   统一 100K 会导致该会话所有后续对话 400（实测 messages.3.content 拒绝）。
+        content: z.union([z.string().max(ASSISTANT_MESSAGE_MAX_CHARS), z.array(ChatContentPartSchema).max(20)]),
       }).refine(
         (m) => {
           if (m.role !== "user") return true;
@@ -291,6 +334,17 @@ export const ChatMessageSchema = z.object({
           );
         },
         { message: "user 消息 content 不能为空（文本或图片至少其一）", path: ["content"] },
+      ).refine(
+        (m) => {
+          // 角色化字符上限：user 输入护栏 100K / assistant 历史交付物放宽 400K
+          if (typeof m.content !== "string") return true;
+          const cap = m.role === "user" ? USER_MESSAGE_MAX_CHARS : ASSISTANT_MESSAGE_MAX_CHARS;
+          return m.content.length <= cap;
+        },
+        {
+          message: `content 长度超过上限（user 最大 ${USER_MESSAGE_MAX_CHARS} / assistant 最大 ${ASSISTANT_MESSAGE_MAX_CHARS} 个字符）`,
+          path: ["content"],
+        },
       ),
     )
     .min(1)
@@ -351,6 +405,13 @@ export const ChatMessageSchema = z.object({
    * EXTERNAL 池扩容（精选插件 + clawhub 技能）的勾选空间。
    */
   pluginSkillIds: z.array(z.string().max(100)).max(20).optional(),
+  /**
+   * 连接器挂载（2026-10-30 能力调用闭环）：用户在 `+` 菜单勾选的连接器 ID。
+   *
+   * 后端据此在能力目录中标记「用户已勾选，优先使用」，并注入
+   * invoke_connector 工具的调用协议（不再依赖前端拼接裸 ID 句子）。
+   */
+  selectedConnectorIds: z.array(z.string().max(100)).max(20).optional(),
 });
 
 export const TaskExecuteSchema = z.object({

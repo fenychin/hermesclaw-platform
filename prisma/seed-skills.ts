@@ -96,6 +96,41 @@ export const BUILTIN_CATEGORY_MAP: Record<string, BuiltinCategory> = {
   'ft-ab-testing': 'GENERAL',
 }
 
+/**
+ * ft-* 技能 → 四域显式岗位标签映射（2026-11-01 补登客服/运营技能包）
+ *
+ * 背景：v3.00.25.10 批次（commit ede93a7c）新增的 8 个客服/运营 ft-* 技能
+ * （delay-soothing / logistics-tracking / review-invite / support-evidence-pack /
+ *   ops-morning-brief / inventory-risk-radar / delivery-urge / sales-talk-extract）
+ * 未在此表也未在 BUILTIN_CATEGORY_MAP 中，seed 后 category 落 `foreign-trade:<role>`
+ * 裸格式，skill-taxonomy 关键词计分不稳定（如 logistics-tracking 描述中
+ * 「物流」(ops) 与「客服」(support) 各 1 分，低于阈值落行业增强区），
+ * 导致 /brain/skills 客服/运营两域长期为空。
+ *
+ * 修复：为客服/运营技能写入显式 `岗位:<domain>` 标签（与 agent-taxonomy
+ * AGENT_POSITION_TAG_PREFIX 同协议），skill-taxonomy.classifySkill 优先级 1
+ * 直接命中四域，不再依赖关键词启发式。分类值展示由 skillFunctionalCategory
+ * 规整为 `foreign-trade:<role>`（隐藏内部标签）。
+ */
+export type SkillDomainTag = 'support' | 'ops'
+
+export const BUILTIN_DOMAIN_TAG_MAP: Record<string, SkillDomainTag> = {
+  // 客服域（support）：情绪降温 / 穿透查单 / 好评裂变 / 证据归集
+  'ft-delay-soothing': 'support',
+  'ft-logistics-tracking': 'support',
+  'ft-review-invite': 'support',
+  'ft-support-evidence-pack': 'support',
+  // 运营域（ops）：经营早报 / 库存调度 / 交期催办 / 话术萃取
+  'ft-ops-morning-brief': 'ops',
+  'ft-inventory-risk-radar': 'ops',
+  'ft-delivery-urge': 'ops',
+  'ft-sales-talk-extract': 'ops',
+}
+
+/** 与 agent-taxonomy AGENT_POSITION_TAG_PREFIX 同值（该模块为前端纯函数层，避免反向依赖） */
+const SKILL_POSITION_TAG_PREFIX = '岗位:'
+
+
 /** 内置分类根技能模板 */
 export interface BuiltinCategorySkillTemplate {
   /** 技能名称(对应 SKILL.md frontmatter name) */
@@ -134,9 +169,14 @@ export interface BuiltinCategorySkillTemplate {
  */
 export function toSkillDbRecord(tmpl: ForeignTradeSkillTemplate): SkillDbRecord {
   const builtinCategory = BUILTIN_CATEGORY_MAP[tmpl.commandName]
-  const category = builtinCategory
-    ? `${builtinCategory} / foreign-trade:${tmpl.role}`
-    : `foreign-trade:${tmpl.role}`
+  // 2026-11-01：客服/运营技能带显式岗位标签（四域确定性归类的单一事实源，
+  // skill-taxonomy.classifySkill 优先级 1 直接命中），优先级高于内置三分类
+  const domainTag = BUILTIN_DOMAIN_TAG_MAP[tmpl.commandName]
+  const category = domainTag
+    ? `${SKILL_POSITION_TAG_PREFIX}${domainTag} / foreign-trade:${tmpl.role}`
+    : builtinCategory
+      ? `${builtinCategory} / foreign-trade:${tmpl.role}`
+      : `foreign-trade:${tmpl.role}`
   return {
     name: tmpl.name,
     description: tmpl.description,
@@ -150,6 +190,7 @@ export function toSkillDbRecord(tmpl: ForeignTradeSkillTemplate): SkillDbRecord 
       commandName: tmpl.commandName,
       allowedTools: tmpl.allowedTools,
       builtinCategory: builtinCategory ?? null,
+      domainTag: domainTag ?? null,
     }),
     outputSchema: stringifyJsonField({
       constraints: tmpl.constraints,
@@ -217,7 +258,9 @@ function parseSkillMd(raw: string): {
   for (const line of fmMatch[1].split(/\r?\n/)) {
     const kv = line.match(/^([\w-]+):\s*(.*)$/)
     if (kv) {
-      frontmatter[kv[1]] = kv[2].trim()
+      // 2026-11-01：去除 YAML 标量值包裹引号（客服/运营技能包 description 带
+      // 双引号，旧解析器如实落库导致页面展示引号；此改动幂等无副作用）
+      frontmatter[kv[1]] = kv[2].trim().replace(/^["']|["']$/g, '')
     }
   }
 
@@ -451,6 +494,17 @@ async function main() {
     process.exit(1)
   }
 
+  // 2026-11-05：Skill.workspaceId 为必填外键，本脚本此前漏带 → create/update 均触发
+  // "Argument workspace is missing" 校验失败（生产实测）。与 backfill-support-ops-skills.ts
+  // 的 TARGET_WORKSPACE_ID 对齐，默认 default，可用 SEED_WORKSPACE_ID 覆盖。
+  const TARGET_WORKSPACE_ID = process.env.SEED_WORKSPACE_ID ?? 'default'
+  const ws = await prisma.workspace.findUnique({ where: { id: TARGET_WORKSPACE_ID } })
+  if (!ws) {
+    console.error(`❌ 目标工作区不存在: ${TARGET_WORKSPACE_ID}（可用 SEED_WORKSPACE_ID 环境变量覆盖）`)
+    process.exit(1)
+  }
+  console.log(`🏷️ 落库工作区: ${TARGET_WORKSPACE_ID}`)
+
   let created = 0
   let updated = 0
 
@@ -462,10 +516,10 @@ async function main() {
 
     const existing = await prisma.skill.findUnique({ where: { id: skillId } })
     if (existing) {
-      await prisma.skill.update({ where: { id: skillId }, data })
+      await prisma.skill.update({ where: { id: skillId }, data: { ...data, workspaceId: TARGET_WORKSPACE_ID } })
       updated++
     } else {
-      await prisma.skill.create({ data: { id: skillId, ...data } })
+      await prisma.skill.create({ data: { id: skillId, workspaceId: TARGET_WORKSPACE_ID, ...data } })
       created++
     }
 
@@ -481,10 +535,10 @@ async function main() {
 
     const existing = await prisma.skill.findUnique({ where: { id: skillId } })
     if (existing) {
-      await prisma.skill.update({ where: { id: skillId }, data })
+      await prisma.skill.update({ where: { id: skillId }, data: { ...data, workspaceId: TARGET_WORKSPACE_ID } })
       updated++
     } else {
-      await prisma.skill.create({ data: { id: skillId, ...data } })
+      await prisma.skill.create({ data: { id: skillId, workspaceId: TARGET_WORKSPACE_ID, ...data } })
       created++
     }
 

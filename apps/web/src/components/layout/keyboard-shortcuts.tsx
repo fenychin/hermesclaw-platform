@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { useUiStore } from "@/stores/ui-store";
+import { startNewChat } from "@/lib/start-new-chat";
 
 /**
  * 判断当前焦点是否在可编辑元素内。
@@ -26,7 +27,7 @@ function isEditingTarget(target: EventTarget | null): boolean {
  *
  * 注册快捷键：
  * - ⌘K / Ctrl+K：打开命令面板
- * - ⌘N / Ctrl+N：新对话（跳转 /workspace/chat）
+ * - ⌘N / Ctrl+N：新对话（任何情况下重置为全新对话，并确保位于 /workspace/chat）
  * - ⌘, / Ctrl+,：账户设置（跳转 /settings/profile）
  * - ⌘B / Ctrl+B：切换侧边栏折叠（桌面端）
  *
@@ -34,6 +35,7 @@ function isEditingTarget(target: EventTarget | null): boolean {
  */
 export function KeyboardShortcuts() {
   const router = useRouter();
+  const pathname = usePathname();
   const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const commandPaletteOpen = useUiStore((s) => s.commandPaletteOpen);
@@ -57,7 +59,9 @@ export function KeyboardShortcuts() {
         }
         case "n": {
           e.preventDefault();
-          router.push("/workspace/chat");
+          // 2026-11-13：任何情况下 ⌘N 都重置为全新对话（此前同页 pure push 是
+          // no-op，「新对话点了没反应」的同源问题）
+          startNewChat(router, pathname);
           break;
         }
         case ",": {
@@ -74,7 +78,7 @@ export function KeyboardShortcuts() {
           break;
       }
     },
-    [router, setCommandPaletteOpen, toggleSidebar, commandPaletteOpen],
+    [router, pathname, setCommandPaletteOpen, toggleSidebar, commandPaletteOpen],
   );
 
   useEffect(() => {

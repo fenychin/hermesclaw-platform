@@ -423,8 +423,23 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     )
   }
 
-  // transport 与 command/url 的交叉校验
-  const { transport, command, url } = parsed.data
+  // transport 与 command 的交叉校验
+  const { transport, command } = parsed.data
+  // 2026-10-30 收敛：执行面（对话工具循环）仅支持 stdio，云端 SSE / Streamable HTTP
+  // 属「仅注册、不能执行」的断链能力，拒绝注册（历史存量仍可 GET / DELETE）
+  if (transport !== "stdio") {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          message: `云端 MCP 接入已停用：当前仅支持 stdio 本地 Server（${transport} 属仅注册不可执行的断链能力）`,
+          reason: "cloud_transport_disabled",
+          nextStep: "请改用 stdio 方式注册本地 Server",
+        },
+      },
+      { status: 400 }
+    )
+  }
   if (transport === "stdio" && !command) {
     return NextResponse.json(
       {
@@ -433,19 +448,6 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
           message: "stdio 传输方式需要 command 字段",
           reason: "transport=stdio 时必须提供 command 启动命令",
           nextStep: "请补充 command 字段",
-        },
-      },
-      { status: 400 }
-    )
-  }
-  if ((transport === "sse" || transport === "streamableHttp") && !url) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          message: `${transport} 传输方式需要 url 字段`,
-          reason: `transport=${transport} 时必须提供 url`,
-          nextStep: "请补充 url 字段",
         },
       },
       { status: 400 }
@@ -469,7 +471,8 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       env: parsed.data.env,
       includeTools: parsed.data.includeTools,
       excludeTools: parsed.data.excludeTools,
-      autoStart: parsed.data.autoStart,
+      // 安装即用：注册即自动启动（未显式传 false 时默认开启）
+      autoStart: parsed.data.autoStart ?? true,
     }
     const result = await adapter.addServer(config)
 
@@ -527,11 +530,11 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       traceId,
       connectorId: `mcp:${parsed.data.name}`,
       eventType: "tool.registered",
-      payloadContext: {
-        serverName: parsed.data.name,
-        transport: parsed.data.transport,
-        autoStart: parsed.data.autoStart ?? false,
-      },
+        payloadContext: {
+          serverName: parsed.data.name,
+          transport: parsed.data.transport,
+          autoStart: parsed.data.autoStart ?? true,
+        },
     })
 
     // B.2（M12）：A 套注册成功后同步桥接到 CapabilityRegistry（capabilityType=mcp）
@@ -542,6 +545,15 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       workspaceId: ctx.workspaceId,
       publishedBy: actor,
     })
+
+    // 数据链路闭环：立即清空对话工具清单缓存（mcp-executor 默认 TTL 10 分钟），
+    // 使新注册 Server 的工具在智能体下一次对话中即时可用，无需等缓存过期
+    try {
+      const { clearMcpManifestCache } = await import("@/lib/server/mcp-executor")
+      clearMcpManifestCache()
+    } catch {
+      // 清缓存失败不阻断注册主链路（最多延迟至 TTL 过期）
+    }
 
     return NextResponse.json({
       ok: true,

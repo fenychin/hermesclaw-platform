@@ -1,5 +1,5 @@
 /**
- * SimpleCreateDialog — 自动化创建弹窗（v3.00.20.02-beta）
+ * SimpleCreateDialog — 自动化创建弹窗（v3.00.25）
  *
  * 严格对照 Figure 2 重构：
  *   - 标题：模板图标 + 名称输入（单行）
@@ -7,12 +7,14 @@
  *   - 指令：多行文本区（口语化 AI 提示）
  *   - 连接器 / 技能：与智慧大脑打通的选择器（/api/brain/connectors、/api/brain/skills），
  *     挂载项随指令写入 description，执行时进入 cron 任务 LLM 上下文
- *   - 速度：快速 / 深度 二选一
- *   - 通知：已连接渠道的多选 chips（点未连接的 chip 自动唤起 NotificationAuthDialog）
+ *   - 通知：已连接渠道的多选 chips（点未连接的 chip 自动唤起 NotificationAuthDialog）；
+ *     邮件渠道免连接直选（后端自动回退 workspace OWNER 邮箱）
  *   - 底部：取消 / 保存
  *
- * 设计原则（UI 简化要求）：
- *   - 几乎所有配置都"选"出来：频率、速度、通知都是 chips/单选
+ * 设计原则（UI 简化要求 + 自动化「新准快」定位）：
+ *   - 几乎所有配置都"选"出来：频率、通知都是 chips/单选
+ *   - v3.00.25 移除「快速 / 深度」速度切换：自动化任务以新准快为目标，
+ *     统一走快速执行链（research-service → 多引擎检索 → LLM 合成），不留深度定制入口
  *   - 唯一需要键盘输入：名称（默认带模板标题）和指令（默认带模板 instructionPrompt）
  *   - 文本提示偏口语：按钮文案"存好"而不是"创建"
  */
@@ -88,16 +90,30 @@ const FREQUENCY_OPTIONS = [
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => i);
 const MINUTE_OPTIONS = [0, 15, 30, 45];
 
-const SPEED_OPTIONS = [
-  { value: "fast", label: "快速", desc: "便宜够用，几秒出结果" },
-  { value: "deep", label: "深度", desc: "更准但慢一些" },
-] as const;
+/**
+ * 剥离历史保存时追加的挂载标注行（【挂载连接器】/【挂载技能】），
+ * 编辑时还原纯指令文本，避免反复编辑导致标注行重复累积（与后端 user-cron-runner 同款语义）。
+ */
+function stripMountLines(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*【挂载(连接器|技能)】/.test(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 interface ChannelChip {
   type: NotificationChannelType;
   name: string;
   icon: LucideIcon;
   connected: boolean;
+  /**
+   * 是否需要先连接才能勾选。
+   * 邮件免连接直选：执行面分发自动回退 workspace OWNER 邮箱，
+   * 无需用户先走一遍授权流程（简化多余 IM/邮件配置）。
+   */
+  requiresAuth: boolean;
 }
 
 /** 智慧大脑连接器 / 技能选择器条目（v3.44.11-dev 打通 /brain 库存） */
@@ -142,15 +158,13 @@ export function SimpleCreateDialog({
   const isEditMode = !!editScheduleId;
   const Icon = template ? ICON_MAP[template.icon] ?? Sparkles : Sparkles;
 
-  // 表单状态
+  // 表单状态（指令即存储约定中的 description，无独立描述字段）
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [instruction, setInstruction] = useState("");
   const [brandKeywords, setBrandKeywords] = useState("");
   const [frequency, setFrequency] = useState<typeof FREQUENCY_OPTIONS[number]["value"]>("daily");
   const [hour, setHour] = useState(9);
   const [minute, setMinute] = useState(0);
-  const [speed, setSpeed] = useState<typeof SPEED_OPTIONS[number]["value"]>("fast");
   const [notifyChannels, setNotifyChannels] = useState<NotificationChannelType[]>([]);
   // 智慧大脑挂载（连接器 / 技能）
   const [pickerOpen, setPickerOpen] = useState<"connector" | "skill" | null>(null);
@@ -164,7 +178,15 @@ export function SimpleCreateDialog({
 
   // 拉取当前通知渠道连接状态
   const { data: channelData, refetch: refetchChannels } = useQuery<{
-    channels: { type: NotificationChannelType; status: string }[];
+    channels: {
+      type: NotificationChannelType;
+      status: string;
+      displayName?: string;
+      email?: string;
+      webhookUrl?: string;
+      channelTarget?: string;
+      externalId?: string;
+    }[];
   }>({
     queryKey: ["notification-channels", "list"],
     queryFn: async () => {
@@ -220,9 +242,11 @@ export function SimpleCreateDialog({
     setAttachedConnectors([]);
     setAttachedSkills([]);
     if (initialValues) {
-      // 编辑模式
+      // 编辑模式：已保存的指令回填进指令框（存储约定：description 即指令文本），
+      // 剥离历史挂载标注行，避免反复编辑导致标注行重复累积
+      const savedInstruction = stripMountLines(initialValues.description);
       setName(initialValues.name);
-      setDescription(initialValues.description);
+      setInstruction(savedInstruction);
       // 解析 cron → frequency + hour + minute
       const parts = initialValues.cron.trim().split(/\s+/);
       if (parts.length >= 2) {
@@ -241,7 +265,6 @@ export function SimpleCreateDialog({
     } else if (template) {
       // 新建模式：默认值
       setName(template.title);
-      setDescription(template.description);
       setInstruction(template.instructionPrompt);
       setBrandKeywords("");
       // 解析模板 defaultCron
@@ -263,25 +286,25 @@ export function SimpleCreateDialog({
   }, [open, template, initialValues]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // 当 channel 连接状态变化时，自动剔除已断开的渠道
+  // 当 channel 连接状态变化时，自动剔除已断开的渠道（邮件免连接直选，不参与剔除）
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!channelData) return;
     const connectedSet = new Set(
       channelData.channels.filter((c) => c.status === "connected").map((c) => c.type),
     );
-    setNotifyChannels((prev) => prev.filter((t) => connectedSet.has(t)));
+    setNotifyChannels((prev) => prev.filter((t) => t === "email" || connectedSet.has(t)));
   }, [channelData]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // 模板的"已连接"渠道 chip 列表
+  // 渠道 chip 列表（邮件免连接直选，IM/Webhook 需先连接）
   const channelChips: ChannelChip[] = useMemo(() => {
     const all: ChannelChip[] = [
-      { type: "email", name: "邮件", icon: Mail, connected: false },
-      { type: "webhook", name: "Webhook", icon: Webhook, connected: false },
-      { type: "feishu", name: "飞书", icon: MessageSquare, connected: false },
-      { type: "wecom", name: "微信", icon: MessageSquare, connected: false },
-      { type: "openclaw", name: "海外 IM", icon: Globe, connected: false },
+      { type: "email", name: "邮件", icon: Mail, connected: false, requiresAuth: false },
+      { type: "webhook", name: "Webhook", icon: Webhook, connected: false, requiresAuth: true },
+      { type: "feishu", name: "飞书", icon: MessageSquare, connected: false, requiresAuth: true },
+      { type: "wecom", name: "微信", icon: MessageSquare, connected: false, requiresAuth: true },
+      { type: "openclaw", name: "海外 IM", icon: Globe, connected: false, requiresAuth: true },
     ];
     const map = new Map(channelData?.channels?.map((c) => [c.type, c.status]) ?? []);
     for (const chip of all) {
@@ -314,7 +337,6 @@ export function SimpleCreateDialog({
       const body: Record<string, unknown> = {
         name: name.trim(),
         cronExpression: cron,
-        description: description.trim() || instruction.slice(0, 200),
         confirm: true,
       };
       if (template) {
@@ -323,9 +345,9 @@ export function SimpleCreateDialog({
       if (brandKeywords.trim()) {
         body.brandKeywords = brandKeywords.trim();
       }
-      if (notifyChannels.length > 0) {
-        body.notifyChannels = notifyChannels;
-      }
+      // v3.00.25：通知通道始终回传（含空数组 = 用户显式不要任何通知）。
+      // 旧逻辑空数组不回传，后端兜底默认 ["email"]，与 UI 展示的「全不选」脱节。
+      body.notifyChannels = notifyChannels;
       // 把指令 prompt 存到 description（让 user-cron-runner 拿到完整指令）
       // 挂载的智慧大脑连接器 / 技能以标注行追加，执行时随任务描述一起进入 LLM 上下文
       const mountLines: string[] = [];
@@ -372,7 +394,7 @@ export function SimpleCreateDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           showCloseButton={false}
-          className="sm:max-w-md max-h-[90vh] overflow-y-auto"
+          className="grid-cols-1 sm:max-w-md max-h-[90vh] overflow-y-auto"
         >
           <DialogHeader>
             <div className="flex items-center justify-between">
@@ -415,7 +437,7 @@ export function SimpleCreateDialog({
                   触发器
                 </label>
               </div>
-              <div className="flex items-center gap-1 flex-nowrap rounded-lg border border-border bg-card p-1.5">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1.5">
                 <div className="inline-flex shrink-0 items-center text-xs text-muted-foreground">
                   <Timer className="size-3" />
                 </div>
@@ -549,24 +571,6 @@ export function SimpleCreateDialog({
                       />
                     )}
                   </div>
-                  <div className="ml-auto flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
-                    {SPEED_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setSpeed(opt.value)}
-                        className={cn(
-                          "px-2 py-0.5 rounded text-[11px] transition-colors",
-                          speed === opt.value
-                            ? "bg-primary text-primary-foreground"
-                            : "text-muted-foreground hover:text-foreground",
-                        )}
-                        title={opt.desc}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               </div>
             </div>
@@ -590,16 +594,18 @@ export function SimpleCreateDialog({
               <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                 <Bell className="size-3" /> 通知（结果发到哪）
               </label>
-              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {channelChips.map((chip) => {
                   const checked = notifyChannels.includes(chip.type);
                   const ChipIcon = chip.icon;
+                  // 邮件免连接直选（后端回退 OWNER 邮箱）；其余渠道未连接时点击唤起授权
+                  const selectable = !chip.requiresAuth || chip.connected;
                   return (
                     <button
                       key={chip.type}
                       type="button"
                       onClick={() => {
-                        if (!chip.connected) {
+                        if (!selectable) {
                           setAuthChannel(chip.type);
                           return;
                         }
@@ -611,13 +617,21 @@ export function SimpleCreateDialog({
                       }}
                       className={cn(
                         "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs transition-colors",
-                        checked && chip.connected && "border-primary bg-primary/5 text-primary",
-                        !checked && chip.connected && "border-border text-muted-foreground hover:bg-accent/40",
-                        !chip.connected && "border-dashed border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                        checked && selectable && "border-primary bg-primary/5 text-primary",
+                        !checked && selectable && "border-border text-muted-foreground hover:bg-accent/40",
+                        !selectable && "border-dashed border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
                       )}
-                      title={!chip.connected ? "点击连接后即可通知" : checked ? "已选，再点一下取消" : "点一下加进去"}
+                      title={
+                        !selectable
+                          ? "点击连接后即可通知"
+                          : chip.type === "email" && !chip.connected
+                            ? "默认发到 workspace 管理员邮箱，也可连接指定邮箱"
+                            : checked
+                              ? "已选，再点一下取消"
+                              : "点一下加进去"
+                      }
                     >
-                      {checked && chip.connected && <Check className="size-3" />}
+                      {checked && selectable && <Check className="size-3" />}
                       <ChipIcon className="size-3" />
                       {chip.name}
                     </button>
@@ -667,6 +681,16 @@ export function SimpleCreateDialog({
       <NotificationAuthDialog
         open={authChannel !== null}
         channel={authChannel}
+        currentStatus={
+          authChannel
+            ? (channelData?.channels?.find((c) => c.type === authChannel)?.status as
+                | "disconnected"
+                | "pending"
+                | "connected"
+                | undefined)
+            : undefined
+        }
+        currentBinding={channelData?.channels?.find((c) => c.type === authChannel) ?? null}
         onOpenChange={(o) => !o && setAuthChannel(null)}
         onConnected={() => {
           refetchChannels();

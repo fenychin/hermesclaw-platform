@@ -91,7 +91,9 @@ services:
         BUILD_TIME: ${BUILD_TIME:-unknown}
     restart: unless-stopped
     ports:
-      - "${APP_PORT:-3000}:3000"
+      # §13.2 红线 1：容器禁绑 0.0.0.0:3000 —— 公网 3000 由本机 Nginx router-3000.conf
+      # 监听（蓝绿切流三切流点之一），app 容器只绑 loopback
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
       - "${GATEWAY_WS_PORT:-18789}:18789"
     depends_on:
       postgres:
@@ -109,6 +111,14 @@ services:
       # ── 应用认证 ──
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET 必须设置}
       CRON_SECRET: ${CRON_SECRET:?CRON_SECRET 必须设置}
+
+      # ── 配置医生（Config Doctor）──
+      # 双信号门禁（AGENTS.md §6.5.1 第 7 条）：运行期形态 + 构建期 BUILD_EDITION
+      # 必须一致且均为 enterprise/local 才开启修复能力。缺省 cloud = 关闭（fail-closed）。
+      # 诊断/体检不受影响，恒可用。
+      DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-cloud}
+      # 紧急关停（true/1/yes 关闭修复，诊断不受影响）
+      CONFIG_DOCTOR_DISABLED: ${CONFIG_DOCTOR_DISABLED:-false}
 
       # ── LLM Provider ──
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
@@ -648,7 +658,11 @@ services:
 
       # ── 行为配置 ──
       MAX_RESULTS: "20"
-      RESEARCH_TIMEOUT_SECONDS: "300"
+      # 2026-11-03：300s 不够（检索 + 逐源 LLM 摘要 + 长报告生成）→ 600s，
+      # 检索阶段另有 aggregator 预留预算保护（main.py AGGREGATOR_RESERVED_SECONDS）
+      # 2026-11-05：对齐 config.py 11-04 默认（900s）——600s 在宽题下仍会触顶
+      # （检索 6-8 分钟 + planner + aggregator），compose 显式值会覆盖代码默认
+      RESEARCH_TIMEOUT_SECONDS: "900"
 
       # ── HTTP 服务配置 ──
       RESEARCH_SERVICE_HOST: "0.0.0.0"

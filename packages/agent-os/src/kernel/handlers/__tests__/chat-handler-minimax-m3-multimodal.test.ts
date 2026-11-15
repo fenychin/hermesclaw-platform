@@ -69,7 +69,7 @@ function makeDeps(opts: {
     }) as any,
     loadPrompt: vi.fn(() => null),
     loadGovernance: vi.fn(async () => ""),
-    selectModel: vi.fn(async () => ({ provider: "deepseek", model: "deepseek-v4-flash-vision-exp", reason: "test-default" })),
+    selectModel: vi.fn(async () => ({ provider: "deepseek", model: "deepseek-flash", reason: "test-default" })),
     writeLog: vi.fn(async () => {}),
     createTrace: vi.fn(() => ({ traceId: "t", steps: [] }) as any),
     addTraceStep: vi.fn(() => ({ id: "s", status: "running" }) as any),
@@ -298,6 +298,6 @@ describe("动态浏览器工具循环冒烟测试", () => {
 
     // 应降级到默认路由（deepseek），不阻塞
     expect(calls[0].provider).toBe("deepseek");
-    expect(calls[0].model).toBe("deepseek-v4-flash-vision-exp");
+    expect(calls[0].model).toBe("deepseek-flash");
   });
 });

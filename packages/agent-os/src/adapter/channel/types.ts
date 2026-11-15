@@ -30,7 +30,7 @@
 /** 归一化的入站消息。 */
 export interface IncomingMessage {
   /** 渠道类型。 */
-  channelType: "feishu" | "wecom" | "telegram" | "discord"
+  channelType: "feishu" | "wecom" | "telegram" | "discord" | "slack"
   /** 发送方 ID（飞书 open_id / 企微 user_id）。 */
   senderId: string
   /** 会话 ID（群聊 ID 或单聊 ID）。 */
@@ -64,7 +64,7 @@ export interface SendOpts {
  * 3. buildSendPayload: 出站 payload 组装
  */
 export interface MessageChannel {
-  readonly channelType: "feishu" | "wecom" | "telegram" | "discord"
+  readonly channelType: "feishu" | "wecom" | "telegram" | "discord" | "slack"
   /**
    * 验证 webhook 请求是否合法。
    * 返回 true 表示通过，应继续解析；返回 false 应返回 401。

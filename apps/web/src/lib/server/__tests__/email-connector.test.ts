@@ -49,6 +49,7 @@ vi.mock("@/lib/prisma", () => {
       count: (...args: any[]) => mockCount(...args),
     },
     capabilityVersion: {
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
     },
     connectorLease: {
@@ -78,7 +79,7 @@ describe("Email Connector Service Tests", () => {
 
   describe("initializeEmailConnector", () => {
     it("若已存在该版本的注册，应幂等直接返回", async () => {
-      vi.mocked(prisma.capabilityVersion.findUnique).mockResolvedValueOnce({ id: "1" } as any)
+      vi.mocked(prisma.capabilityVersion.findFirst).mockResolvedValueOnce({ id: "1" } as any)
       
       await initializeEmailConnector("ws-1", { writeAuditLog: mockWriteAuditLog })
 
@@ -87,7 +88,7 @@ describe("Email Connector Service Tests", () => {
     })
 
     it("若不存在注册，应在 Connector 表中创建对应记录并注册能力", async () => {
-      vi.mocked(prisma.capabilityVersion.findUnique).mockResolvedValueOnce(null)
+      vi.mocked(prisma.capabilityVersion.findFirst).mockResolvedValueOnce(null)
       mockFindUnique.mockResolvedValueOnce(null) // connector不存在
       mockCreate.mockResolvedValueOnce({ id: EMAIL_CONNECTOR_CAPABILITY_ID })
 

@@ -186,7 +186,7 @@ describe("Capability Registry Service Tests", () => {
     })
 
     it("指定 yanked 版本应抛出 CapabilityYankedError", async () => {
-      mockFindUnique.mockResolvedValueOnce({
+      mockFindFirst.mockResolvedValueOnce({
         capabilityId: "skill-1",
         version: "1.0.0",
         status: "yanked",
@@ -205,7 +205,7 @@ describe("Capability Registry Service Tests", () => {
     })
 
     it("指定 deprecated 版本应写 WARNING 审计日志但不抛错", async () => {
-      mockFindUnique.mockResolvedValueOnce({
+      mockFindFirst.mockResolvedValueOnce({
         capabilityId: "skill-1",
         version: "1.0.0",
         status: "deprecated",
@@ -323,7 +323,7 @@ describe("Capability Registry Service Tests", () => {
 
   describe("yankCapability", () => {
     it("下线能力后阻断后续 resolveCapability 并写入高危审计", async () => {
-      mockFindUnique.mockResolvedValueOnce({
+      mockFindFirst.mockResolvedValueOnce({
         capabilityId: "skill-1",
         version: "1.0.0",
         workspaceId: "ws-1",

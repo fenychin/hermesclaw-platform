@@ -28,11 +28,14 @@ export type ImChannelAccountMinAggregateOutputType = {
   id: string | null
   workspaceId: string | null
   channel: string | null
+  purpose: string | null
   displayName: string | null
   ingressMode: string | null
   enabled: boolean | null
   encryptedCredentials: string | null
   credentialHint: string | null
+  projectId: string | null
+  agentId: string | null
   lastEventAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -42,11 +45,14 @@ export type ImChannelAccountMaxAggregateOutputType = {
   id: string | null
   workspaceId: string | null
   channel: string | null
+  purpose: string | null
   displayName: string | null
   ingressMode: string | null
   enabled: boolean | null
   encryptedCredentials: string | null
   credentialHint: string | null
+  projectId: string | null
+  agentId: string | null
   lastEventAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -56,11 +62,14 @@ export type ImChannelAccountCountAggregateOutputType = {
   id: number
   workspaceId: number
   channel: number
+  purpose: number
   displayName: number
   ingressMode: number
   enabled: number
   encryptedCredentials: number
   credentialHint: number
+  projectId: number
+  agentId: number
   lastEventAt: number
   createdAt: number
   updatedAt: number
@@ -72,11 +81,14 @@ export type ImChannelAccountMinAggregateInputType = {
   id?: true
   workspaceId?: true
   channel?: true
+  purpose?: true
   displayName?: true
   ingressMode?: true
   enabled?: true
   encryptedCredentials?: true
   credentialHint?: true
+  projectId?: true
+  agentId?: true
   lastEventAt?: true
   createdAt?: true
   updatedAt?: true
@@ -86,11 +98,14 @@ export type ImChannelAccountMaxAggregateInputType = {
   id?: true
   workspaceId?: true
   channel?: true
+  purpose?: true
   displayName?: true
   ingressMode?: true
   enabled?: true
   encryptedCredentials?: true
   credentialHint?: true
+  projectId?: true
+  agentId?: true
   lastEventAt?: true
   createdAt?: true
   updatedAt?: true
@@ -100,11 +115,14 @@ export type ImChannelAccountCountAggregateInputType = {
   id?: true
   workspaceId?: true
   channel?: true
+  purpose?: true
   displayName?: true
   ingressMode?: true
   enabled?: true
   encryptedCredentials?: true
   credentialHint?: true
+  projectId?: true
+  agentId?: true
   lastEventAt?: true
   createdAt?: true
   updatedAt?: true
@@ -187,11 +205,14 @@ export type ImChannelAccountGroupByOutputType = {
   id: string
   workspaceId: string
   channel: string
+  purpose: string
   displayName: string | null
   ingressMode: string
   enabled: boolean
   encryptedCredentials: string
   credentialHint: string | null
+  projectId: string | null
+  agentId: string | null
   lastEventAt: Date | null
   createdAt: Date
   updatedAt: Date
@@ -222,11 +243,14 @@ export type ImChannelAccountWhereInput = {
   id?: Prisma.StringFilter<"ImChannelAccount"> | string
   workspaceId?: Prisma.StringFilter<"ImChannelAccount"> | string
   channel?: Prisma.StringFilter<"ImChannelAccount"> | string
+  purpose?: Prisma.StringFilter<"ImChannelAccount"> | string
   displayName?: Prisma.StringNullableFilter<"ImChannelAccount"> | string | null
   ingressMode?: Prisma.StringFilter<"ImChannelAccount"> | string
   enabled?: Prisma.BoolFilter<"ImChannelAccount"> | boolean
   encryptedCredentials?: Prisma.StringFilter<"ImChannelAccount"> | string
   credentialHint?: Prisma.StringNullableFilter<"ImChannelAccount"> | string | null
+  projectId?: Prisma.StringNullableFilter<"ImChannelAccount"> | string | null
+  agentId?: Prisma.StringNullableFilter<"ImChannelAccount"> | string | null
   lastEventAt?: Prisma.DateTimeNullableFilter<"ImChannelAccount"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"ImChannelAccount"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ImChannelAccount"> | Date | string
@@ -236,11 +260,14 @@ export type ImChannelAccountOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   channel?: Prisma.SortOrder
+  purpose?: Prisma.SortOrder
   displayName?: Prisma.SortOrderInput | Prisma.SortOrder
   ingressMode?: Prisma.SortOrder
   enabled?: Prisma.SortOrder
   encryptedCredentials?: Prisma.SortOrder
   credentialHint?: Prisma.SortOrderInput | Prisma.SortOrder
+  projectId?: Prisma.SortOrderInput | Prisma.SortOrder
+  agentId?: Prisma.SortOrderInput | Prisma.SortOrder
   lastEventAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -248,31 +275,37 @@ export type ImChannelAccountOrderByWithRelationInput = {
 
 export type ImChannelAccountWhereUniqueInput = Prisma.AtLeast<{
   id?: string
-  workspaceId_channel?: Prisma.ImChannelAccountWorkspaceIdChannelCompoundUniqueInput
+  workspaceId_channel_purpose?: Prisma.ImChannelAccountWorkspaceIdChannelPurposeCompoundUniqueInput
   AND?: Prisma.ImChannelAccountWhereInput | Prisma.ImChannelAccountWhereInput[]
   OR?: Prisma.ImChannelAccountWhereInput[]
   NOT?: Prisma.ImChannelAccountWhereInput | Prisma.ImChannelAccountWhereInput[]
   workspaceId?: Prisma.StringFilter<"ImChannelAccount"> | string
   channel?: Prisma.StringFilter<"ImChannelAccount"> | string
+  purpose?: Prisma.StringFilter<"ImChannelAccount"> | string
   displayName?: Prisma.StringNullableFilter<"ImChannelAccount"> | string | null
   ingressMode?: Prisma.StringFilter<"ImChannelAccount"> | string
   enabled?: Prisma.BoolFilter<"ImChannelAccount"> | boolean
   encryptedCredentials?: Prisma.StringFilter<"ImChannelAccount"> | string
   credentialHint?: Prisma.StringNullableFilter<"ImChannelAccount"> | string | null
+  projectId?: Prisma.StringNullableFilter<"ImChannelAccount"> | string | null
+  agentId?: Prisma.StringNullableFilter<"ImChannelAccount"> | string | null
   lastEventAt?: Prisma.DateTimeNullableFilter<"ImChannelAccount"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"ImChannelAccount"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ImChannelAccount"> | Date | string
-}, "id" | "workspaceId_channel">
+}, "id" | "workspaceId_channel_purpose">
 
 export type ImChannelAccountOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   channel?: Prisma.SortOrder
+  purpose?: Prisma.SortOrder
   displayName?: Prisma.SortOrderInput | Prisma.SortOrder
   ingressMode?: Prisma.SortOrder
   enabled?: Prisma.SortOrder
   encryptedCredentials?: Prisma.SortOrder
   credentialHint?: Prisma.SortOrderInput | Prisma.SortOrder
+  projectId?: Prisma.SortOrderInput | Prisma.SortOrder
+  agentId?: Prisma.SortOrderInput | Prisma.SortOrder
   lastEventAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -288,11 +321,14 @@ export type ImChannelAccountScalarWhereWithAggregatesInput = {
   id?: Prisma.StringWithAggregatesFilter<"ImChannelAccount"> | string
   workspaceId?: Prisma.StringWithAggregatesFilter<"ImChannelAccount"> | string
   channel?: Prisma.StringWithAggregatesFilter<"ImChannelAccount"> | string
+  purpose?: Prisma.StringWithAggregatesFilter<"ImChannelAccount"> | string
   displayName?: Prisma.StringNullableWithAggregatesFilter<"ImChannelAccount"> | string | null
   ingressMode?: Prisma.StringWithAggregatesFilter<"ImChannelAccount"> | string
   enabled?: Prisma.BoolWithAggregatesFilter<"ImChannelAccount"> | boolean
   encryptedCredentials?: Prisma.StringWithAggregatesFilter<"ImChannelAccount"> | string
   credentialHint?: Prisma.StringNullableWithAggregatesFilter<"ImChannelAccount"> | string | null
+  projectId?: Prisma.StringNullableWithAggregatesFilter<"ImChannelAccount"> | string | null
+  agentId?: Prisma.StringNullableWithAggregatesFilter<"ImChannelAccount"> | string | null
   lastEventAt?: Prisma.DateTimeNullableWithAggregatesFilter<"ImChannelAccount"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ImChannelAccount"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"ImChannelAccount"> | Date | string
@@ -302,11 +338,14 @@ export type ImChannelAccountCreateInput = {
   id?: string
   workspaceId: string
   channel: string
+  purpose?: string
   displayName?: string | null
   ingressMode?: string
   enabled?: boolean
   encryptedCredentials: string
   credentialHint?: string | null
+  projectId?: string | null
+  agentId?: string | null
   lastEventAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -316,11 +355,14 @@ export type ImChannelAccountUncheckedCreateInput = {
   id?: string
   workspaceId: string
   channel: string
+  purpose?: string
   displayName?: string | null
   ingressMode?: string
   enabled?: boolean
   encryptedCredentials: string
   credentialHint?: string | null
+  projectId?: string | null
+  agentId?: string | null
   lastEventAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -330,11 +372,14 @@ export type ImChannelAccountUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   channel?: Prisma.StringFieldUpdateOperationsInput | string
+  purpose?: Prisma.StringFieldUpdateOperationsInput | string
   displayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   ingressMode?: Prisma.StringFieldUpdateOperationsInput | string
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCredentials?: Prisma.StringFieldUpdateOperationsInput | string
   credentialHint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastEventAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -344,11 +389,14 @@ export type ImChannelAccountUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   channel?: Prisma.StringFieldUpdateOperationsInput | string
+  purpose?: Prisma.StringFieldUpdateOperationsInput | string
   displayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   ingressMode?: Prisma.StringFieldUpdateOperationsInput | string
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCredentials?: Prisma.StringFieldUpdateOperationsInput | string
   credentialHint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastEventAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -358,11 +406,14 @@ export type ImChannelAccountCreateManyInput = {
   id?: string
   workspaceId: string
   channel: string
+  purpose?: string
   displayName?: string | null
   ingressMode?: string
   enabled?: boolean
   encryptedCredentials: string
   credentialHint?: string | null
+  projectId?: string | null
+  agentId?: string | null
   lastEventAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -372,11 +423,14 @@ export type ImChannelAccountUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   channel?: Prisma.StringFieldUpdateOperationsInput | string
+  purpose?: Prisma.StringFieldUpdateOperationsInput | string
   displayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   ingressMode?: Prisma.StringFieldUpdateOperationsInput | string
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCredentials?: Prisma.StringFieldUpdateOperationsInput | string
   credentialHint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastEventAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -386,30 +440,37 @@ export type ImChannelAccountUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   channel?: Prisma.StringFieldUpdateOperationsInput | string
+  purpose?: Prisma.StringFieldUpdateOperationsInput | string
   displayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   ingressMode?: Prisma.StringFieldUpdateOperationsInput | string
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCredentials?: Prisma.StringFieldUpdateOperationsInput | string
   credentialHint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastEventAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
-export type ImChannelAccountWorkspaceIdChannelCompoundUniqueInput = {
+export type ImChannelAccountWorkspaceIdChannelPurposeCompoundUniqueInput = {
   workspaceId: string
   channel: string
+  purpose: string
 }
 
 export type ImChannelAccountCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   channel?: Prisma.SortOrder
+  purpose?: Prisma.SortOrder
   displayName?: Prisma.SortOrder
   ingressMode?: Prisma.SortOrder
   enabled?: Prisma.SortOrder
   encryptedCredentials?: Prisma.SortOrder
   credentialHint?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
+  agentId?: Prisma.SortOrder
   lastEventAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -419,11 +480,14 @@ export type ImChannelAccountMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   channel?: Prisma.SortOrder
+  purpose?: Prisma.SortOrder
   displayName?: Prisma.SortOrder
   ingressMode?: Prisma.SortOrder
   enabled?: Prisma.SortOrder
   encryptedCredentials?: Prisma.SortOrder
   credentialHint?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
+  agentId?: Prisma.SortOrder
   lastEventAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -433,11 +497,14 @@ export type ImChannelAccountMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   channel?: Prisma.SortOrder
+  purpose?: Prisma.SortOrder
   displayName?: Prisma.SortOrder
   ingressMode?: Prisma.SortOrder
   enabled?: Prisma.SortOrder
   encryptedCredentials?: Prisma.SortOrder
   credentialHint?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
+  agentId?: Prisma.SortOrder
   lastEventAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -449,11 +516,14 @@ export type ImChannelAccountSelect<ExtArgs extends runtime.Types.Extensions.Inte
   id?: boolean
   workspaceId?: boolean
   channel?: boolean
+  purpose?: boolean
   displayName?: boolean
   ingressMode?: boolean
   enabled?: boolean
   encryptedCredentials?: boolean
   credentialHint?: boolean
+  projectId?: boolean
+  agentId?: boolean
   lastEventAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -463,11 +533,14 @@ export type ImChannelAccountSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   id?: boolean
   workspaceId?: boolean
   channel?: boolean
+  purpose?: boolean
   displayName?: boolean
   ingressMode?: boolean
   enabled?: boolean
   encryptedCredentials?: boolean
   credentialHint?: boolean
+  projectId?: boolean
+  agentId?: boolean
   lastEventAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -477,11 +550,14 @@ export type ImChannelAccountSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   id?: boolean
   workspaceId?: boolean
   channel?: boolean
+  purpose?: boolean
   displayName?: boolean
   ingressMode?: boolean
   enabled?: boolean
   encryptedCredentials?: boolean
   credentialHint?: boolean
+  projectId?: boolean
+  agentId?: boolean
   lastEventAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -491,17 +567,20 @@ export type ImChannelAccountSelectScalar = {
   id?: boolean
   workspaceId?: boolean
   channel?: boolean
+  purpose?: boolean
   displayName?: boolean
   ingressMode?: boolean
   enabled?: boolean
   encryptedCredentials?: boolean
   credentialHint?: boolean
+  projectId?: boolean
+  agentId?: boolean
   lastEventAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ImChannelAccountOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "channel" | "displayName" | "ingressMode" | "enabled" | "encryptedCredentials" | "credentialHint" | "lastEventAt" | "createdAt" | "updatedAt", ExtArgs["result"]["imChannelAccount"]>
+export type ImChannelAccountOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "channel" | "purpose" | "displayName" | "ingressMode" | "enabled" | "encryptedCredentials" | "credentialHint" | "projectId" | "agentId" | "lastEventAt" | "createdAt" | "updatedAt", ExtArgs["result"]["imChannelAccount"]>
 
 export type $ImChannelAccountPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "ImChannelAccount"
@@ -510,6 +589,13 @@ export type $ImChannelAccountPayload<ExtArgs extends runtime.Types.Extensions.In
     id: string
     workspaceId: string
     channel: string
+    /**
+     * 渠道用途（2026-11-07 入口隔离，Workspace ADMIN 指令）：
+     * - personal   ：用户个人入口（定时任务推送 + 个人助手；经 /project 选择后承载单个项目会话）
+     * - project_cs ：项目智能客服入口（外部客户；必须使用独立平台应用/独立 App ID）
+     * 两个用途必须各自持有独立应用凭据，禁止复用同一 appId（服务层与入站消歧双重校验）。
+     */
+    purpose: string
     displayName: string | null
     /**
      * 入站接入模式：webhook = 平台回调 Hermes 原生适配器（飞书/企微）；
@@ -527,6 +613,16 @@ export type $ImChannelAccountPayload<ExtArgs extends runtime.Types.Extensions.In
      * 凭据掩码（如 appId 尾 4 位），仅供管理页识别，不含敏感信息
      */
     credentialHint: string | null
+    /**
+     * 2026-10-18 AI 智能客服（M3）：渠道绑定到项目空间 —— 该渠道的客户消息免 /bind
+     * 直接路由进项目共享会话（软引用，不加外键，对齐同文件 IM 模型范式）。
+     * 2026-11-07：仅 project_cs 用途允许非空；personal 用途必须为 null（个人入口不得进入任何项目沙盒）。
+     */
+    projectId: string | null
+    /**
+     * 接待 Agent：该渠道消息由指定 Agent 即答（优先级高于 workspace 默认解析）
+     */
+    agentId: string | null
     lastEventAt: Date | null
     createdAt: Date
     updatedAt: Date
@@ -956,11 +1052,14 @@ export interface ImChannelAccountFieldRefs {
   readonly id: Prisma.FieldRef<"ImChannelAccount", 'String'>
   readonly workspaceId: Prisma.FieldRef<"ImChannelAccount", 'String'>
   readonly channel: Prisma.FieldRef<"ImChannelAccount", 'String'>
+  readonly purpose: Prisma.FieldRef<"ImChannelAccount", 'String'>
   readonly displayName: Prisma.FieldRef<"ImChannelAccount", 'String'>
   readonly ingressMode: Prisma.FieldRef<"ImChannelAccount", 'String'>
   readonly enabled: Prisma.FieldRef<"ImChannelAccount", 'Boolean'>
   readonly encryptedCredentials: Prisma.FieldRef<"ImChannelAccount", 'String'>
   readonly credentialHint: Prisma.FieldRef<"ImChannelAccount", 'String'>
+  readonly projectId: Prisma.FieldRef<"ImChannelAccount", 'String'>
+  readonly agentId: Prisma.FieldRef<"ImChannelAccount", 'String'>
   readonly lastEventAt: Prisma.FieldRef<"ImChannelAccount", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"ImChannelAccount", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"ImChannelAccount", 'DateTime'>

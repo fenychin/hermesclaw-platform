@@ -184,7 +184,10 @@ services:
 
       # ── 行为配置 ──
       MAX_RESULTS: "20"
-      RESEARCH_TIMEOUT_SECONDS: "300"
+      # 2026-11-03：300s 实测不够（检索 + 逐源 LLM 摘要 + 长报告生成），
+      # 引发「流式研究超时（300s）」；放宽到 600s，检索阶段另有 aggregator
+      # 预留预算保护（见 research-service main.py AGGREGATOR_RESERVED_SECONDS）
+      RESEARCH_TIMEOUT_SECONDS: "600"
 
       # ── HTTP 服务配置 ──
       RESEARCH_SERVICE_HOST: "0.0.0.0"

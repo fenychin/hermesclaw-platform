@@ -120,10 +120,13 @@ export async function GET(request: NextRequest) {
     const intent = url.searchParams.get("intent") ?? undefined
     const limit = url.searchParams.get("limit")
     const offset = url.searchParams.get("offset")
+    // PR-2：来源过滤（user / config_doctor / all）
+    const source = url.searchParams.get("source") ?? undefined
 
     const result = await listFeedback(ctx.workspaceId, {
       status: status || undefined,
       intent: intent || undefined,
+      source: source || undefined,
       limit: limit ? parseInt(limit, 10) : undefined,
       offset: offset ? parseInt(offset, 10) : undefined,
     })

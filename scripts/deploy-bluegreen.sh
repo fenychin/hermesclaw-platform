@@ -16,6 +16,7 @@
 #
 # 用法：
 #   ./scripts/deploy-bluegreen.sh green  <sha>   # 准备候选色（默认取 git HEAD）
+#   IMAGE_SOURCE=acr ./scripts/deploy-bluegreen.sh green <sha>  # 从 ACR 专网拉取开发机构建镜像
 #   ./scripts/deploy-bluegreen.sh promote        # 切流量到候选色
 #   ./scripts/deploy-bluegreen.sh rollback       # 回滚到上一活跃色
 #   ./scripts/deploy-bluegreen.sh status         # 查看状态
@@ -47,6 +48,34 @@ BG_PROJECT="${BG_PROJECT:-docker}"
 REGISTRY="ghcr.io"
 OWNER="fenychin"
 IMAGE="hermesclaw-app"
+# ── ACR（阿里云容器镜像服务个人版）—— 开发机构建、生产只 pull 的中转通道（2026-11-02）──
+# 用法：IMAGE_SOURCE=acr ./scripts/deploy-bluegreen.sh green <sha>
+# 镜像 pull 后统一 retag 成 ghcr 引用，故本文件其余 IMAGE_TAG_<色> / 回滚逻辑无需改动。
+ACR_VPC_REPO="${ACR_VPC_REPO:-crpi-3e480b9v9irpdz87-vpc.cn-shanghai.personal.cr.aliyuncs.com/orrix-os/orrix-os1102}"
+ACR_PUBLIC_REPO="${ACR_PUBLIC_REPO:-crpi-3e480b9v9irpdz87.cn-shanghai.personal.cr.aliyuncs.com/orrix-os/orrix-os1102}"
+ACR_USERNAME="${ACR_USERNAME:-}"
+ACR_PASSWORD="${ACR_PASSWORD:-}"
+IMAGE_SOURCE="${IMAGE_SOURCE:-ghcr}"
+case "$IMAGE_SOURCE" in ghcr|acr) ;; *) echo "非法 IMAGE_SOURCE=$IMAGE_SOURCE（可用: ghcr | acr）"; exit 1 ;; esac
+
+# ── ACR 凭据文件（<仓库根>/.env.acr，已被 .gitignore 忽略；只读取 ACR_* 两个键）──
+ACR_ENV_FILE="${ACR_ENV_FILE:-$(cd "$(dirname "$0")/.." && pwd)/.env.acr}"
+if [ -f "$ACR_ENV_FILE" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      ACR_USERNAME=*|ACR_PASSWORD=*)
+        _k="${line%%=*}"; _v="${line#*=}"
+        _v="${_v%$'\r'}"
+        case "$_v" in \"*\") _v="${_v#\"}"; _v="${_v%\"}" ;; \'*\') _v="${_v#\'}"; _v="${_v%\'}" ;; esac
+        if [ "$_k" = 'ACR_USERNAME' ] && [ -z "$ACR_USERNAME" ]; then ACR_USERNAME="$_v"; fi
+        if [ "$_k" = 'ACR_PASSWORD' ] && [ -z "$ACR_PASSWORD" ]; then ACR_PASSWORD="$_v"; fi
+        ;;
+    esac
+  done < "$ACR_ENV_FILE"
+  unset _k _v line
+fi
+# ACR pull 前磁盘门槛（镜像解压后约 4.1G；满盘事故见 AGENTS.md §13.10）
+MIN_FREE_GB="${MIN_FREE_GB:-10}"
 # 排空等待（秒）：停旧色前给存量 SSE/WS 自然完成的时间；超长深度研究可调大
 DRAIN_TIMEOUT="${DRAIN_TIMEOUT:-30}"
 # 管理员验证门禁（2026-08-25 强制生效）：promote 前必须存在 verify-<color>.done
@@ -79,6 +108,54 @@ trap 'command ssh -o ControlPath="/tmp/ssh-hermesclaw-bg-%C" -O exit "$REMOTE_HO
 bg_compose() {
   local env_prefix="$1"; shift
   ssh "$REMOTE_HOST" "cd $REMOTE_DIR && $env_prefix docker compose -p $BG_PROJECT -f $COMPOSE_PROD -f $COMPOSE_BG --env-file $ENV_FILE $*"
+}
+
+# ── ACR 登录（凭据只经 stdin，不出现在命令行 / 进程表 / 日志）──
+acr_login() { # $1=registry host
+  local host="$1"
+  if [ -n "$ACR_USERNAME" ] && [ -n "$ACR_PASSWORD" ]; then
+    if printf '%s' "$ACR_PASSWORD" | ssh "$REMOTE_HOST" "docker login --username '$ACR_USERNAME' --password-stdin '$host'" >/dev/null 2>&1; then
+      ok "ACR 登录成功（$host）"
+      return 0
+    fi
+    err "ACR 登录失败（$host）：检查 ACR_USERNAME/ACR_PASSWORD 是否为该 ACR 实例凭证"
+    return 1
+  fi
+  warn "未设置 ACR_USERNAME/ACR_PASSWORD —— 假定服务器已登录 ACR"
+  return 0
+}
+
+# ── ACR 拉取并 retag 成 ghcr 引用（专网优先，公网回退）──
+acr_pull() { # $1=sha7  $2=目标 ghcr 引用
+  local sha="$1" target="$2" vpc_img host avail
+  # 磁盘闸门：不足门槛先回收构建缓存/悬空镜像（生产改 pull 后构建缓存可安全回收）
+  avail=$(ssh "$REMOTE_HOST" "df -P / | awk 'NR==2{print int(\$4/1048576)}'" 2>/dev/null || echo 0)
+  log "拉取前磁盘可用: ${avail:-0}G（门槛 ${MIN_FREE_GB}G）"
+  if [ "${avail:-0}" -lt "$MIN_FREE_GB" ]; then
+    warn "磁盘不足 —— 回收构建缓存与悬空镜像..."
+    ssh "$REMOTE_HOST" "docker builder prune -af >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1" || true
+    avail=$(ssh "$REMOTE_HOST" "df -P / | awk 'NR==2{print int(\$4/1048576)}'" 2>/dev/null || echo 0)
+    log "回收后磁盘可用: ${avail:-0}G"
+    [ "${avail:-0}" -lt 8 ] && { err "回收后可用仍 < 8G，拒绝 pull（AGENTS.md §13.10）"; return 1; }
+  fi
+  vpc_img="$ACR_VPC_REPO:$sha"
+  host="${vpc_img%%/*}"
+  acr_login "$host" || return 1
+  log "拉取镜像（ACR 专网，免公网流量）: $vpc_img"
+  if ssh "$REMOTE_HOST" "docker pull $vpc_img && docker tag $vpc_img $target"; then
+    ok "镜像就绪（ACR 专网）→ 已 retag 为 $target"
+    return 0
+  fi
+  warn "ACR 专网拉取失败，回退公网地址（将消耗公网流量）..."
+  local pub_img="$ACR_PUBLIC_REPO:$sha"
+  host="${pub_img%%/*}"
+  acr_login "$host" || true
+  ssh "$REMOTE_HOST" "docker pull $pub_img && docker tag $pub_img $target" \
+    && { ok "镜像就绪（ACR 公网）→ 已 retag 为 $target"; return 0; }
+  err "ACR 拉取失败: $ACR_PUBLIC_REPO:$sha"
+  err "  1. 开发机是否已 push（pwsh scripts/acr-build.ps1） 2. 服务器是否已登录 ACR"
+  err "  3. 专网地址仅同地域 VPC 可用 4. tag 必须等于 commit 短 sha 前 7 位"
+  return 1
 }
 
 # ── 辅助：读 active-color（JSON: {"active":..., "prev":...}）──
@@ -135,13 +212,17 @@ bg_green() {
   local TARGET_SHA="${1:-$(git rev-parse HEAD)}"
   local SHORT_SHA=$(echo "$TARGET_SHA" | cut -c1-7)
 
-  # 1. 校验本地已推送 + 工作区干净（pull 模式前提）
-  if ! git diff --quiet || ! git diff --cached --quiet; then err "本地有未提交修改，先 commit+push"; exit 1; fi
-  local LOCAL=$(git rev-parse HEAD) BRANCH=$(git branch --show-current)
-  local REMOTE=$(git ls-remote origin "refs/heads/$BRANCH" 2>/dev/null | awk '{print $1}' || echo "")
-  [ -n "$REMOTE" ] || { err "无法获取远程分支 $BRANCH"; exit 1; }
-  [ "$LOCAL" = "$REMOTE" ] || { err "本地有未推送 commit（$(echo $LOCAL | cut -c1-7) vs 远程 $(echo $REMOTE | cut -c1-7)），先 push"; exit 1; }
-  ok "本地与远程一致"
+  # 1. 校验工作区（ACR 模式镜像来自开发机构建，不要求已 push 到 GitHub）
+  if ! git diff --quiet || ! git diff --cached --quiet; then err "本地有未提交修改，先 commit"; exit 1; fi
+  if [ "$IMAGE_SOURCE" = "acr" ]; then
+    ok "工作区干净；镜像来源=ACR，跳过「已 push 到 origin」校验"
+  else
+    local LOCAL=$(git rev-parse HEAD) BRANCH=$(git branch --show-current)
+    local REMOTE=$(git ls-remote origin "refs/heads/$BRANCH" 2>/dev/null | awk '{print $1}' || echo "")
+    [ -n "$REMOTE" ] || { err "无法获取远程分支 $BRANCH"; exit 1; }
+    [ "$LOCAL" = "$REMOTE" ] || { err "本地有未推送 commit（$(echo $LOCAL | cut -c1-7) vs 远程 $(echo $REMOTE | cut -c1-7)），先 push"; exit 1; }
+    ok "本地与远程一致"
+  fi
 
   # 2. 确定候选色 = 非活跃色（无记录则默认蓝为活跃）
   # 注意：local 同语句中后一变量在展开时前一变量尚未赋值（bash 陷阱），必须拆两行
@@ -156,14 +237,19 @@ bg_green() {
   # 3. 检查服务器连接
   ssh -o ConnectTimeout=5 "$REMOTE_HOST" "echo ok" >/dev/null 2>&1 || { err "无法连接 $REMOTE_HOST"; exit 1; }
 
-  # 4. 拉取候选色镜像（南大镜像加速 → 回退 ghcr.io）
-  local NJU="$REGISTRY/$OWNER/$IMAGE:$SHORT_SHA" FULL="$REGISTRY/$OWNER/$IMAGE:$SHORT_SHA"
-  log "拉取镜像（南大加速）: $NJU"
-  if ! ssh "$REMOTE_HOST" "docker pull $NJU && docker tag $NJU $FULL"; then
-    warn "南大拉取失败，回退 ghcr.io 直连..."
-    ssh "$REMOTE_HOST" "docker pull $FULL" || { err "镜像拉取失败: $FULL"; exit 1; }
+  # 4. 获取候选色镜像（ACR 中转 → 失败回退公网；ghcr 模式：南大加速 → 回退 ghcr.io）
+  local FULL="$REGISTRY/$OWNER/$IMAGE:$SHORT_SHA"
+  if [ "$IMAGE_SOURCE" = "acr" ]; then
+    acr_pull "$SHORT_SHA" "$FULL" || exit 1
+  else
+    local NJU="$REGISTRY/$OWNER/$IMAGE:$SHORT_SHA"
+    log "拉取镜像（南大加速）: $NJU"
+    if ! ssh "$REMOTE_HOST" "docker pull $NJU && docker tag $NJU $FULL"; then
+      warn "南大拉取失败，回退 ghcr.io 直连..."
+      ssh "$REMOTE_HOST" "docker pull $FULL" || { err "镜像拉取失败: $FULL"; exit 1; }
+    fi
+    ok "镜像就绪"
   fi
-  ok "镜像就绪"
 
   # 5. 启动候选色（另一个色 tag 用占位，up 指定服务名不会拉起它）
   local OTH_TAG=$(active_image_tag "$OTHER_COLOR")
@@ -386,6 +472,7 @@ case "$CMD" in
 用法: deploy-bluegreen.sh <cmd> [args]
 
   green  [sha]   起候选色实例（旧服务不停），默认取 git HEAD
+                 ACR 中转：IMAGE_SOURCE=acr green [sha]（开发机构建，生产零构建）
   approve <色>   管理员验证候选色通过（写入门禁文件，promote 前置条件）
   promote        切流量到候选色（先 approve + healthy 再 promote）
   rollback       回滚到上一活跃色（秒级优先）

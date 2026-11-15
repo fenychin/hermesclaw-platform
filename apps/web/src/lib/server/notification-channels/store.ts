@@ -427,7 +427,51 @@ export function saveWebhook(workspaceId: string, url: string): ChannelBinding {
   };
   bindings.set(key(workspaceId, "webhook"), binding);
   persist(workspaceId);
+  // v3.00.25 闭环修复：dispatchWebhook 读取的是 WorkspaceSettings.webhookUrl，
+  // 此前只写通知渠道 store，导致「UI 显示已连接、执行分发报未配置」的断环。
+  // 双写保证用户在自动化页面连接的 webhook 真正进入分发链路。
+  void prisma.workspaceSettings
+    .upsert({
+      where: { workspaceId },
+      update: { webhookUrl: url },
+      create: { workspaceId, webhookUrl: url },
+    })
+    .catch((err: unknown) => {
+      logger.warn("[notification-channels] webhookUrl 同步 WorkspaceSettings 失败", {
+        workspaceId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
   return binding;
+}
+
+/**
+ * 归一化 WhatsApp 投递目标为 E.164（带 + 的完整国际格式），返回 null 表示无法归一化。
+ *
+ * 根因（v3.00.27 用户投诉：WhatsApp 已接入但收不到自动化任务）：OpenClaw WhatsApp
+ * 网关按纯数字构建 JID（<digits>@s.whatsapp.net），缺国家区号的目标（如本机号
+ * 18578793222）会被拼成 18578793222@s.whatsapp.net（美国号码）投递失败，且 WS RPC
+ * 仍返回成功——静默丢失。规则：
+ *   - 已带 + → 校验 E.164 后原样通过（信任用户输入的完整国际格式）
+ *   - 纯数字且与已接入账号自身号码一致（缺 +，或本机号缺区号两种形态）→ 归一化为账号号码
+ *   - 其余纯数字（发给第三方号码但缺区号）→ 无法推断区号，返回 null 由调用方明确拒绝
+ */
+export function normalizeWhatsappTarget(
+  raw: string,
+  accountPhone: string | null | undefined,
+): string | null {
+  const target = raw.replace(/[\s\-().]/g, "");
+  if (target.startsWith("+")) {
+    return /^\+[1-9]\d{6,14}$/.test(target) ? target : null;
+  }
+  if (!/^[1-9]\d{6,14}$/.test(target)) return null;
+  const accountDigits = (accountPhone ?? "").replace(/\D/g, "");
+  // endsWith 同时覆盖两种形态：完整国际数字串缺 +（target === accountDigits）
+  // 与本机号缺区号（target 是 accountDigits 去掉国家区号的尾巴）
+  if (accountDigits && accountDigits.endsWith(target)) {
+    return `+${accountDigits}`;
+  }
+  return null;
 }
 
 /**
@@ -457,11 +501,36 @@ export function saveOpenClaw(
 
 /** 断开连接 */
 export function disconnect(workspaceId: string, type: NotificationChannelType): ChannelBinding {
+  const previous = getBinding(workspaceId, type);
   pending.delete(key(workspaceId, type));
   const binding: ChannelBinding = { type, status: "disconnected" };
   bindings.set(key(workspaceId, type), binding);
   persist(workspaceId);
   persistPending(workspaceId);
+  // v3.00.25 闭环配套：webhook 断开时同步清理 WorkspaceSettings.webhookUrl。
+  // 仅当该列的值与本渠道此前保存的 URL 一致时才清空，避免误删管理员在其他入口配置的 URL。
+  if (type === "webhook" && previous.webhookUrl) {
+    void prisma.workspaceSettings
+      .findUnique({
+        where: { workspaceId },
+        select: { webhookUrl: true },
+      })
+      .then((settings) => {
+        if (settings?.webhookUrl && settings.webhookUrl === previous.webhookUrl) {
+          return prisma.workspaceSettings.update({
+            where: { workspaceId },
+            data: { webhookUrl: null },
+          });
+        }
+        return null;
+      })
+      .catch((err: unknown) => {
+        logger.warn("[notification-channels] webhookUrl 清理失败", {
+          workspaceId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+  }
   return binding;
 }
 
@@ -484,11 +553,22 @@ async function loadFromDb(workspaceId: string): Promise<void> {
     const raw = settings?.notificationChannels;
     if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, ChannelBinding>;
+    const valid = new Set<NotificationChannelType>();
     for (const [type, b] of Object.entries(parsed)) {
       // 只恢复 connected 态；pending 是临时会话（TTL 5 分钟）不持久化
       if (b?.status === "connected" && (CHANNEL_TYPES as readonly string[]).includes(type)) {
         bindings.set(key(workspaceId, type as NotificationChannelType), b);
+        valid.add(type as NotificationChannelType);
       }
+    }
+    // 反向同步：DB 已断开（可能在另一实例操作）时清除本实例的 connected 残留。
+    // 60s 内的新连接视为「写穿透尚未落库」的竞态窗口，不被旧快照覆盖。
+    for (const t of CHANNEL_TYPES as readonly NotificationChannelType[]) {
+      const cur = bindings.get(key(workspaceId, t));
+      if (cur?.status !== "connected" || valid.has(t)) continue;
+      const connectedAt = cur.connectedAt ? Date.parse(cur.connectedAt) : NaN;
+      const isFresh = Number.isFinite(connectedAt) && Date.now() - connectedAt < 60_000;
+      if (!isFresh) bindings.delete(key(workspaceId, t));
     }
   } catch (err) {
     logger.warn("[notification-channels] DB 加载失败，回退内存态", {
@@ -509,11 +589,12 @@ async function loadFromDb(workspaceId: string): Promise<void> {
  * （用户曾授权成功的绑定不应因一次未完成的重新授权而丢失）。
  */
 export async function ensureLoaded(workspaceId: string): Promise<void> {
-  const cleaned = cleanupExpired(workspaceId);
-  if (loadedWorkspaces.has(workspaceId)) {
-    if (cleaned) await loadFromDb(workspaceId);
-    return;
-  }
+  cleanupExpired(workspaceId);
+  // 2026-11-06 修复（生产事故：定时任务 successCount=0，报「workspace 未配置
+  // feishuWebhookUrl/webhookUrl」）：此前 loadedWorkspaces 命中即直接返回，内存态
+  // 一旦在该工作区完成飞书扫码授权之前被加载过（或授权回调落到另一实例），本实例
+  // 会永久停留在 disconnected，后续推送全部被降级/丢弃。读路径改为每次回读 DB
+  // （单行索引查询），内存只作为 pending 会话的运行时缓存。
   loadedWorkspaces.add(workspaceId);
   await loadFromDb(workspaceId);
 }

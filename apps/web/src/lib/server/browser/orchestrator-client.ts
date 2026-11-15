@@ -23,6 +23,20 @@ import { logger } from "@/lib/logger"
 const ORCHESTRATOR_URL = (process.env.BROWSER_ORCHESTRATOR_URL ?? "http://browser-orchestrator:8090").replace(/\/+$/, "")
 const ORCHESTRATOR_TOKEN = process.env.BROWSER_ORCHESTRATOR_TOKEN ?? ""
 
+/**
+ * 瞬时网络错误重试（2026-11-05 生产事故加固）。
+ *
+ * 生产实锤：§13.3 构建流程会停非核心 sidecar 释放内存，browser-orchestrator
+ * 容器在部署窗口内停机数分钟（2026-11-05 21:18-21:35 实测停机 17 分钟），
+ * 停机期间容器 DNS 别名注销 → app 侧 fetch 抛 TypeError "fetch failed" →
+ * 用户点击【+】直接看到 503 硬失败。短重试只能吸收秒级抖动（容器重启瞬间、
+ * DNS 短暂抖动），分钟级停机窗口仍会失败——因此同时把底层 cause（如 ENOTFOUND）
+ * 透出到错误消息，并在 ENOTFOUND/ECONNREFUSED 场景附上「部署维护窗口」指引，
+ * 让用户与运维一眼定位，替代本次事故中毫无诊断价值的裸 "fetch failed"。
+ */
+const TRANSIENT_RETRY_MAX_ATTEMPTS = 3
+const TRANSIENT_RETRY_BACKOFF_MS = [400, 800] as const
+
 /** 并发上限已满（409 capacity_exceeded）→ 路由层返回 409，前端走 BUSY 提示链路 */
 export class OrchestratorCapacityError extends Error {
   readonly code = "CAPACITY_EXCEEDED"
@@ -82,8 +96,31 @@ interface DeleteProfileResponse extends OrchestratorResponse {
 }
 
 /**
+ * 提取网络层错误的底层原因码（undici 的 TypeError: fetch failed 会把
+ * ENOTFOUND / ECONNREFUSED 等藏在 err.cause 里，不透出则完全无法诊断）。
+ */
+function describeNetworkError(err: unknown): string {
+  const base = err instanceof Error ? err.message : String(err)
+  const cause = (err as { cause?: { code?: string; message?: string } })?.cause
+  const code = cause?.code ?? ""
+  const detail = code || (cause?.message ? cause.message.slice(0, 80) : "")
+  return detail ? `${base}（${detail}）` : base
+}
+
+/**
+ * 是否瞬时网络错误（可安全重试）：undici 对 DNS 解析失败 / 连接拒绝 / 连接重置
+ * 统一抛 TypeError "fetch failed"。AbortSignal 超时抛的是 DOMException
+ * （TimeoutError/AbortError），不属于瞬时错误——90s 级启动超时重试只会翻倍等待，
+ * 不重试（start 本身幂等，但超时往往意味着容器确实起不来）。
+ */
+function isTransientNetworkError(err: unknown): boolean {
+  return err instanceof TypeError
+}
+
+/**
  * 调用 orchestrator API（内部工具）。
  * 409 → CapacityError；start_timeout → StartTimeoutError；不可达 → UnavailableError。
+ * 瞬时网络错误（DNS/连接拒绝）自动重试 2 次（400ms/800ms 退避，总增量 <1.5s）。
  */
 async function callOrchestrator<T extends OrchestratorResponse>(
   method: "GET" | "POST" | "DELETE",
@@ -99,20 +136,41 @@ async function callOrchestrator<T extends OrchestratorResponse>(
       "BROWSER_ORCHESTRATOR_TOKEN 未配置（vnc-profile 模式必须配置，见 production.env.example）",
     )
   }
-  let res: Response
-  try {
-    res = await fetch(`${ORCHESTRATOR_URL}${path}`, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        "X-Orchestrator-Token": ORCHESTRATOR_TOKEN,
-      },
-      body: options.body ? JSON.stringify(options.body) : undefined,
-      signal: AbortSignal.timeout(options.timeoutMs ?? 90_000),
-    })
-  } catch (err) {
+  let res: Response | undefined
+  let lastNetworkErr: unknown
+  for (let attempt = 1; attempt <= TRANSIENT_RETRY_MAX_ATTEMPTS; attempt++) {
+    try {
+      res = await fetch(`${ORCHESTRATOR_URL}${path}`, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Orchestrator-Token": ORCHESTRATOR_TOKEN,
+        },
+        body: options.body ? JSON.stringify(options.body) : undefined,
+        signal: AbortSignal.timeout(options.timeoutMs ?? 90_000),
+      })
+      break
+    } catch (err) {
+      lastNetworkErr = err
+      if (attempt >= TRANSIENT_RETRY_MAX_ATTEMPTS || !isTransientNetworkError(err)) break
+      logger.warn("[orchestrator-client] 调用瞬时网络错误，退避重试", {
+        method,
+        path,
+        attempt,
+        cause: describeNetworkError(err),
+      })
+      await new Promise((r) => setTimeout(r, TRANSIENT_RETRY_BACKOFF_MS[attempt - 1]))
+    }
+  }
+  if (!res) {
+    const described = describeNetworkError(lastNetworkErr)
+    // ENOTFOUND/ECONNREFUSED：容器停机（典型为部署窗口停 sidecar）的标志性原因码
+    const guidance =
+      /ENOTFOUND|ECONNREFUSED|EAI_AGAIN/.test(described)
+        ? "（服务可能正在部署维护窗口内停机，请 1-2 分钟后重试）"
+        : ""
     throw new OrchestratorUnavailableError(
-      `browser-orchestrator 服务不可达（${ORCHESTRATOR_URL}）：${err instanceof Error ? err.message : String(err)}`,
+      `browser-orchestrator 服务不可达（${ORCHESTRATOR_URL}）：${described}${guidance}`,
     )
   }
 

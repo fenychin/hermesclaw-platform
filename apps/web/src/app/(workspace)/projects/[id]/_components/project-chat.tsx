@@ -9,6 +9,9 @@ import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
 import { AnimatePresence, motion } from "framer-motion";
 import { useChat } from "@/hooks/useChat";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient, fetchWithWorkspace } from "@/lib/api-client";
+import { ProjectDiscussionBar } from "./project-discussion-bar";
 import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
 import { toast } from "sonner";
@@ -19,7 +22,7 @@ import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-sto
 import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
 import { cn } from "@/lib/utils";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
-// 深度研究报告 → 生成演示 PPT：预设/指令构建 + guizang-ppt 技能 id 解析
+// 深度研究报告 → 生成演示 PPT：预设/指令构建（systemPrompt 含一次性成稿+预算纪律）
 import {
   createPptGenerateHandler,
   type PptGenerationRequest,
@@ -27,6 +30,7 @@ import {
 // 深度研究实时过程（SSE）消费
 import { useDeepResearchStream } from "@/hooks/use-deep-research-stream";
 import { buildDeepResearchReportMarkdown } from "@/lib/deep-research-report";
+import { useSession } from "next-auth/react";
 import {
   PanelLeftOpen,
   PanelLeftClose,
@@ -46,11 +50,14 @@ export function ProjectChat({
   setLeftCollapsed,
   rightCollapsed,
   setRightCollapsed,
+  readOnly,
 }: {
   leftCollapsed?: boolean;
   setLeftCollapsed?: (c: boolean) => void;
   rightCollapsed?: boolean;
   setRightCollapsed?: (c: boolean) => void;
+  /** W2a：当前加载的对话为同事的对话（只读浏览，禁止发言/改写） */
+  readOnly?: boolean;
 }) {
   return (
     <Suspense fallback={null}>
@@ -59,6 +66,7 @@ export function ProjectChat({
         setLeftCollapsed={setLeftCollapsed}
         rightCollapsed={rightCollapsed}
         setRightCollapsed={setRightCollapsed}
+        readOnly={readOnly}
       />
     </Suspense>
   );
@@ -69,11 +77,14 @@ function ProjectChatInner({
   setLeftCollapsed,
   rightCollapsed = false,
   setRightCollapsed,
+  readOnly = false,
 }: {
   leftCollapsed?: boolean;
   setLeftCollapsed?: (c: boolean) => void;
   rightCollapsed?: boolean;
   setRightCollapsed?: (c: boolean) => void;
+  /** W2a：当前加载的对话为同事的对话（只读浏览，禁止发言/改写） */
+  readOnly?: boolean;
 }) {
   const params = useParams();
   const projectId = params?.id as string;
@@ -81,12 +92,17 @@ function ProjectChatInner({
   // P1-8：instruction/files 不再在前端构造 projectContext，由后端 Context Broker 注入
   // 仅解构 skills/connections 用于 enhancedSystemPrompt 的技能清单与 user message 末尾 URL 追加
   const { skills, connections } = context;
+  // 2026-10-15 项目多用户协作：当前用户 ID（他人消息显示发送者名）
+  const { data: session } = useSession();
+  const currentUserId = (session?.user as { id?: string } | undefined)?.id ?? null;
 
   const {
     messages,
     isStreaming,
     streamingContent,
     streamingReasoning,
+    streamPhase,
+    streamStages,
     error,
     conversationId,
     sendMessage,
@@ -97,6 +113,47 @@ function ProjectChatInner({
     addAssistantMessage,
     addUserMessage,
   } = useChat();
+
+  // ── 2026-11-07：IM 消息实时刷新 ──
+  // 飞书/企微等渠道消息经 webhook 落库后，本页面不刷新也能看到：
+  // 每 3s 拉一次「最新一条消息 id」，变化即重新加载会话（流式生成期间与页面隐藏时跳过）。
+  const lastSeenMessageIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (last?.id) lastSeenMessageIdRef.current = last.id;
+  }, [messages]);
+
+  useEffect(() => {
+    if (!conversationId) return;
+    let cancelled = false;
+    const tick = async () => {
+      if (cancelled || isStreaming) return;
+      if (typeof document !== "undefined" && document.hidden) return;
+      try {
+        const res = await fetchWithWorkspace(
+          `/api/conversations/${conversationId}/messages?limit=1`,
+        );
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        const latest = json?.data?.messages?.[0] ?? json?.messages?.[0];
+        if (latest?.id && latest.id !== lastSeenMessageIdRef.current) {
+          lastSeenMessageIdRef.current = latest.id;
+          if (!cancelled) void loadConversation(conversationId);
+        }
+      } catch {
+        /* 轮询失败静默忽略，下个周期重试 */
+      }
+    };
+    const timer = setInterval(tick, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [conversationId, isStreaming, loadConversation]);
+
+  // 2026-10-29 职责重划（窗口去污染）：讨论过程/结果不再合并进本 1:1 聊天流——
+  // 讨论直播与纪要统一在「群聊」Tab 的讨论直播卡呈现（数据源为讨论会话，双窗口零互写）。
+  // 本 Tab 仅保留：发起入口 / 状态横幅 / 结束后行动清单转任务；最新决议仍注入聊天上下文（互通）。
 
   // 动态浏览器入口 hook（与 /new 主页面同构，独立调用 openLiveSession + openViewer）
   // owner="project"：浏览器会话归属项目空间页面，不占用主对话框（chat）的浏览器状态
@@ -110,7 +167,12 @@ function ProjectChatInner({
   // 让 handleSearchSend 在 searchMode.primary === "deep_research" 时能直接委托，
   // 避免 useCallback 之间的顺序依赖。
   const handleUpgradeToDeepResearchRef = useRef<
-    (query: string, taskId?: string | null, selectedConnectorIds?: string[]) => void
+    (
+      query: string,
+      taskId?: string | null,
+      selectedConnectorIds?: string[],
+      skillIds?: string[],
+    ) => void
   >(() => {});
 
   // 深度研究实时过程（SSE 消费）：取代旧的假阶段 spinner
@@ -127,6 +189,20 @@ function ProjectChatInner({
 
   // @ 快捷调用：输入框输入 @ 弹出智能体列表，选中后随 sendMessage 结构化路由（与 /new 主对话框一致）
   const [activeAgentId, setActiveAgentId] = useState<string | null>(null);
+
+  // W2b：项目 AGENT 成员名单（@提及解析依据；与成员条/讨论弹窗共用 queryKey 缓存）
+  const queryClient = useQueryClient();
+  const { data: agentMembersData } = useQuery({
+    queryKey: ["project-members", projectId],
+    queryFn: () => apiClient.getProjectMembers(projectId as string),
+    enabled: !!projectId,
+  });
+  const projectAgentMembers = (
+    ((agentMembersData as { items?: Array<{ memberType?: string; agent?: { id: string; name: string } | null }> } | undefined)?.items ?? []) as Array<{ memberType?: string; agent?: { id: string; name: string } | null }>
+  )
+    .filter((m) => m.memberType === "AGENT" && m.agent?.id && m.agent?.name)
+    .map((m) => m.agent!)
+    .filter((a): a is { id: string; name: string } => Boolean(a));
   const handlePickAgent = useCallback((agent: { id: string; name: string }) => {
     setActiveAgentId(agent.id);
     toast.success(`已调用智能体「${agent.name}」`, {
@@ -170,7 +246,12 @@ function ProjectChatInner({
   // 这些不依赖 projectContext 字段，仍通过 systemPrompt 参数传递。
   // 注意：systemPrompt 在后端会被 chatPromptKey 覆盖，仅作为 fallback 兜底。
 
-  const handleSend = useCallback((finalPrompt?: string, filesContextForSystem?: string, _selectedConnectorIds?: string[], _images?: unknown[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => {
+  const handleSend = useCallback(async (finalPrompt?: string, filesContextForSystem?: string, selectedConnectorIds?: string[], _images?: unknown[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => {
+    // W2a 只读对话：同事的对话仅可浏览，禁止发言/改写（后端 /conversations/[id]/messages 同步强制）
+    if (readOnly) {
+      toast.error("此对话为同事的对话，仅只读浏览；如需建议可在任务页留言");
+      return;
+    }
     const activePrompt = typeof finalPrompt === "string" ? finalPrompt : input.trim();
     if (!activePrompt || isStreaming) return;
     const apiModelId = getApiModelId();
@@ -229,7 +310,35 @@ function ProjectChatInner({
     const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
     // 技能挂载：与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
     const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
-    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, activeAgentId ?? undefined, undefined, mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
+
+    // W2b @提及路由（2026-10-29 用户拍板规则）：
+    //   无 @ = 普通 LLM 主脑回答；@1 个 = 该 Agent 以自身身份直答；
+    //   @2 个及以上 = 召集多智能体流式讨论（复用讨论引擎，聊天/群聊双窗口直播卡呈现）
+    const mentionedAgents = parseAgentMentions(finalUserPrompt, projectAgentMembers);
+    if (mentionedAgents.length >= 2) {
+      void addUserMessage(finalUserPrompt);
+      clearNewTopicInput();
+      try {
+        const res = await fetchWithWorkspace(`/api/projects/${projectId}/discussions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic: finalUserPrompt.slice(0, 500),
+            participantAgentIds: mentionedAgents.map((a) => a.id),
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json?.error || json?.message || "发起讨论失败");
+        toast.success(`已召集 ${mentionedAgents.length} 个智能体进入流式讨论（群聊页同步直播）`);
+        queryClient.invalidateQueries({ queryKey: ["project-discussion", projectId] });
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "发起讨论失败");
+      }
+      return;
+    }
+    const mentionAgentId = mentionedAgents.length === 1 ? mentionedAgents[0].id : (activeAgentId ?? undefined);
+
+    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, mentionAgentId, undefined, mergedSkillIds.length > 0 ? mergedSkillIds : undefined, selectedConnectorIds && selectedConnectorIds.length > 0 ? selectedConnectorIds : undefined);
     clearNewTopicInput();
   }, [
     input,
@@ -243,6 +352,10 @@ function ProjectChatInner({
     connections,
     deepMode,
     activeAgentId,
+    projectAgentMembers,
+    addUserMessage,
+    queryClient,
+    readOnly,
   ]);
 
   /**
@@ -254,12 +367,31 @@ function ProjectChatInner({
    * 通过 ref 委托给 handleUpgradeToDeepResearch，避免 useCallback 顺序依赖。
    */
   const handleSearchSend = useCallback(
-    async (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => {
+    async (
+      finalPrompt: string,
+      searchMode: SearchModeValue,
+      selectedConnectorIds?: string[],
+      pluginSkillIds?: string[],
+      selectedSkillIds?: string[],
+    ) => {
       if (!finalPrompt.trim() || isStreaming) return;
 
       // Phase E：双路径修复 —— 用户选"深度研究"时直接走 deep-research API
       if (searchMode.primary === "deep_research") {
-        handleUpgradeToDeepResearchRef.current(finalPrompt, undefined, selectedConnectorIds);
+        // 2026-11-03：挂载技能透传（+ 菜单勾选 + 项目绑定技能），此前深研路径完全丢弃技能
+        const mergedSkillIds = [
+          ...(pluginSkillIds ?? []),
+          ...(selectedSkillIds ?? []),
+          ...skills.map((s) => s.skillId),
+        ]
+          .map((s) => s.trim())
+          .filter(Boolean);
+        handleUpgradeToDeepResearchRef.current(
+          finalPrompt,
+          undefined,
+          selectedConnectorIds,
+          mergedSkillIds.length > 0 ? mergedSkillIds : undefined,
+        );
         clearNewTopicInput();
         return;
       }
@@ -370,13 +502,18 @@ function ProjectChatInner({
    * aggregator_done 到达后把完整报告 Markdown 推入对话。
    */
   const handleUpgradeToDeepResearch = useCallback(
-    (query: string, _taskId?: string | null, _selectedConnectorIds?: string[]) => {
+    (
+      query: string,
+      _taskId?: string | null,
+      _selectedConnectorIds?: string[],
+      skillIds?: string[],
+    ) => {
       if (!query.trim() || isStreaming) return;
       // 仅持久化用户输入；实时过程由 DeepResearchLiveCard 呈现，报告在 aggregator_done 时推入
       void addUserMessage(query);
       startResearchStream(query, getApiModelId(), (result) => {
         void addAssistantMessage(buildDeepResearchReportMarkdown(query, result));
-      });
+      }, skillIds);
     },
     [isStreaming, addUserMessage, addAssistantMessage, getApiModelId, startResearchStream],
   );
@@ -391,6 +528,12 @@ function ProjectChatInner({
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto relative bg-background">
+      {/* W2a 只读横幅：浏览同事的对话时显示（输入已在 handleSend 拦截 + 后端强制） */}
+      {readOnly && hasMessages && (
+        <div className="mx-4 md:mx-8 mt-3 rounded-lg border border-border/60 bg-accent/30 px-3 py-2 text-[11px] text-muted-foreground flex items-center gap-1.5 shrink-0">
+          🔒 正在浏览同事的对话（只读）；如需建议或疑问，请到「任务」页在对应任务下留言。
+        </div>
+      )}
       {/* 顶部操作控制栏（常驻） — 修复 v3.44.03-dev：移除 backdrop-blur
           避免 sticky 元素 + backdrop-filter 合成层 hit-test 错位 bug。
           修复 v3.44.05-dev：移除 border-b（用户反馈线框干扰视觉），
@@ -423,6 +566,9 @@ function ProjectChatInner({
         )}
       </div>
 
+      {/* 2026-10-15 多 Agent 群聊讨论：发起/状态横幅（发言经轮询合并进下方聊天流） */}
+      <ProjectDiscussionBar />
+
       {/* 对话历史 — 移除内部滚动，改为由外层容器滚动 */}
       {hasMessages && (
         <div className="flex-1 px-4 md:px-8 pt-6 pb-2">
@@ -432,6 +578,8 @@ function ProjectChatInner({
               isStreaming={isStreaming}
               streamingContent={streamingContent}
               streamingReasoning={streamingReasoning}
+              streamPhase={streamPhase}
+              streamStages={streamStages}
               currentTrace={currentTrace}
               conversationId={conversationId}
               onClearMessages={clearMessages}
@@ -439,6 +587,7 @@ function ProjectChatInner({
               deepResearchLive={deepResearchLive}
               onCancelDeepResearch={cancelResearchStream}
               onGeneratePpt={handleGeneratePpt}
+              currentUserId={currentUserId}
             />
           </div>
         </div>
@@ -523,4 +672,16 @@ function ProjectChatInner({
       </div>
     </div>
   );
+}
+
+/** W2b：解析消息中的 @提及（与群聊 mention 服务端解析同规则：@名字 精确匹配 / @id 直配） */
+function parseAgentMentions(
+  text: string,
+  agents: Array<{ id: string; name: string }>,
+): Array<{ id: string; name: string }> {
+  const tokens = text.match(/@([^\s@，。,.、；;！!?？]+)/g)?.map((t) => t.slice(1)) ?? []
+  if (tokens.length === 0) return []
+  return agents.filter((a) =>
+    tokens.some((t) => t.toLowerCase() === a.name.toLowerCase() || t === a.id),
+  )
 }

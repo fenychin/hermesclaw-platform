@@ -4,7 +4,7 @@
  */
 import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
 import { getKnowledgeStore } from "@/lib/server/knowledge/route-shared"
 
 export async function GET(request: Request) {
@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     return successResponse({ datasets: store.listGoldenDatasets() })
   } catch (error) {
     if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    if (error instanceof UnauthorizedError) return errorResponse(error.message, 401)
     logger.error("GET /api/knowledge/datasets 失败", { error: error instanceof Error ? error.message : "未知错误" })
     return errorResponse("服务器内部错误")
   }

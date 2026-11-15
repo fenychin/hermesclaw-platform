@@ -299,3 +299,55 @@ describe("StreamdownRenderer 修复契约（源码扫描）", () => {
     expect(src).toMatch(/rehype-katex/)
   })
 })
+
+// ============================================================
+// 来源标注链接配色（2026-11-11 紫色刺眼修复）
+// 深度研究报告正文/表格中密集出现的 [来源N](url) 链接，
+// 必须渲染为 muted-foreground 浅灰色，不得使用品牌紫 text-brand。
+// 根因：Markdown 链接 [来源2](url) 渲染后的锚文本是「来源2」（无方括号），
+// 旧正则 ^\[来源\d+\]$ 永远失配 → 全部落到 text-brand。
+// [长期红线] 来源标注链接保持浅灰可读色，禁止回退为品牌紫。
+// ============================================================
+describe("来源标注链接配色（浅灰，非品牌紫）", () => {
+  it("无括号锚文本「来源2」渲染为浅灰 muted-foreground", async () => {
+    const md = `扩散潮涌向应用层 [来源2](https://example.com/a) 与 [来源3](https://example.com/b)。`
+    const { container } = render(<MarkdownRenderer content={md} />)
+    await waitFor(() => {
+      const links = container.querySelectorAll("a")
+      expect(links.length).toBe(2)
+    }, WAIT_TIMEOUT)
+    const links = Array.from(container.querySelectorAll("a"))
+    for (const a of links) {
+      expect(a.className).toContain("text-muted-foreground")
+      expect(a.className).not.toContain("text-brand")
+    }
+  }, 20000)
+
+  it("带空格/括号变体（来源 12、[来源5]、来源[7]）同样命中浅灰", async () => {
+    const md = [
+      `带空格 [来源 12](https://example.com/s) 变体。`,
+      `直出括号 [[来源5]](https://example.com/p) 变体。`,
+      `内嵌括号 [来源[7]](https://example.com/q) 变体。`,
+    ].join("\n\n")
+    const { container } = render(<MarkdownRenderer content={md} />)
+    await waitFor(() => {
+      expect(container.querySelectorAll("a").length).toBe(3)
+    }, WAIT_TIMEOUT)
+    const links = Array.from(container.querySelectorAll("a"))
+    for (const a of links) {
+      expect(a.className).toContain("text-muted-foreground")
+      expect(a.className).not.toContain("text-brand")
+    }
+  }, 20000)
+
+  it("普通外链（非来源标注）保持品牌色不变", async () => {
+    const md = `参见 [官方文档](https://example.com/docs)。`
+    const { container } = render(<MarkdownRenderer content={md} />)
+    await waitFor(() => {
+      expect(container.querySelectorAll("a").length).toBe(1)
+    }, WAIT_TIMEOUT)
+    const a = container.querySelector("a")!
+    expect(a.className).toContain("text-brand")
+    expect(a.className).not.toContain("text-muted-foreground")
+  }, 20000)
+})

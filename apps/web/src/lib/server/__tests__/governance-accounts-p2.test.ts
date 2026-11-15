@@ -153,6 +153,8 @@ describe("suspendCampaignAccount（P2 账户暂停）", () => {
       revokedTokenCount: 1,
       disabledScheduleCount: 2,
       cancelledRunCount: 2,
+      // 92a4ae8e 停用保活豁免批次新增：disableUser 默认 true，mock userUpdateMany count=1
+      disabledUserCount: 1,
     })
 
     // 1. binding 条件更新（WHERE status='ACTIVE' 防并发）
@@ -440,7 +442,12 @@ describe("resumeCampaignAccount（P2 账户恢复）", () => {
     ).toEqual({ kind: "already-active", bindingId: "b-1" })
     expect(mocks.transaction).not.toHaveBeenCalled()
 
-    // 并发双恢复：事务内条件 updateMany count=0
+    // 并发双恢复：binding 已 REVOKED，事务内条件 updateMany count=0
+    mocks.bindingFindUnique.mockResolvedValue({
+      ...ACTIVE_BINDING,
+      status: "REVOKED",
+      token: { emailFingerprint: "fp:a@x.com", status: "REDEEMED" },
+    })
     mocks.bindingUpdateMany.mockResolvedValue({ count: 0 })
     expect(
       await resumeCampaignAccount({
@@ -450,6 +457,46 @@ describe("resumeCampaignAccount（P2 账户恢复）", () => {
       }),
     ).toEqual({ kind: "already-active", bindingId: "b-1" })
     expect(mocks.auditLogCreate).not.toHaveBeenCalled()
+  })
+
+  it("binding ACTIVE 但账户被禁用 → 只恢复账户与调度（2026-11-14 修复）", async () => {
+    mocks.bindingFindUnique.mockResolvedValue({
+      ...ACTIVE_BINDING,
+      token: { emailFingerprint: "fp:a@x.com", status: "REDEEMED" },
+    })
+    mocks.userFindUnique.mockResolvedValue({
+      id: "u-1",
+      email: "a@x.com",
+      status: "DISABLED",
+    })
+
+    const result = await resumeCampaignAccount({
+      bindingId: "b-1",
+      campaignId: "camp-1",
+      actor: "admin-1",
+      reason: "邀约已重开",
+    })
+
+    expect(result.kind).toBe("success")
+    // binding 本就 ACTIVE，不重复拨状态
+    expect(mocks.bindingUpdateMany).not.toHaveBeenCalled()
+    expect(mocks.userUpdateMany).toHaveBeenCalledWith({
+      where: { id: "u-1", status: "DISABLED" },
+      data: { status: "ACTIVE" },
+    })
+    expect(mocks.scheduleUpdateMany).toHaveBeenCalledWith({
+      where: { workspaceId: "ws-t-1", enabled: false },
+      data: { enabled: true },
+    })
+    expect(mocks.auditLogCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: AuditAction.TESTER_ACCOUNT_RESUME,
+        contextSnapshot: expect.objectContaining({
+          previousStatus: "ACTIVE",
+          accountOnlyRestore: true,
+        }),
+      }),
+    })
   })
 
   it("binding 不存在 / 不属于该 campaign → 短路返回，不进事务", async () => {

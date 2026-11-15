@@ -78,6 +78,20 @@ function isCommunity(p: { trust?: InstalledPluginItem["trust"] }): boolean {
   return p.trust?.trust === "community";
 }
 
+/** 连接器状态中文标签（菜单置灰行展示，与大脑页状态对齐） */
+function connectorStatusLabel(status: string): string {
+  switch (status) {
+    case "connected":
+      return "已连接";
+    case "connecting":
+      return "连接中";
+    case "error":
+      return "错误";
+    default:
+      return "未激活";
+  }
+}
+
 /** 浏览器画像（子菜单展示用，仅 active 项参与列表渲染） */
 interface BrowserProfileSubmenuItem {
   profileId: string;
@@ -218,23 +232,26 @@ export function AddMenuDropdown({
   const [browserProfilesLoading, setBrowserProfilesLoading] = useState(false);
   const [browserProfilesError, setBrowserProfilesError] = useState<string | null>(null);
 
-  // ---- 仅展示「已连接」连接器 + 搜索过滤 ----
-  // 关键：过滤掉 status !== "connected" 的（已断连 / 错误 / 正在连接 / 仅 available）
-  // 这一步把"全量连接器"收窄为"本轮对话真正可用"的子集
+  // ---- 连接器搜索过滤（2026-11-12：不再硬过滤 status） ----
+  // 此前只显示 status === "connected"：种子连接器默认 available，首启后大脑页
+  // 显示 13 张卡而菜单恒为空态，用户感知为「两个列表不是同一份数据」。现改为
+  // 与大脑页同一宇宙——全量展示，未连接的置灰并标注状态，勾选仍仅限 connected。
   const visibleConnectors = useMemo(() => {
     if (!connectors) return [];
     const q = searchQuery.trim().toLowerCase();
-    return connectors
-      .filter((c) => c.status === "connected")
-      .filter((c) => !q || c.name.toLowerCase().includes(q));
+    return connectors.filter((c) => !q || c.name.toLowerCase().includes(q));
   }, [connectors, searchQuery]);
 
-  // ---- 插件子菜单：仅展示「已安装且可挂载」插件 + 搜索过滤 ----
+  // ---- 插件子菜单：展示全部「已安装」插件 + 搜索过滤 ----
+  // 2026-11-12：官方办公应用（MCP）skillId=null（不落 Skill 表），此前被
+  // `p.installed && p.skillId` 硬过滤掉，装好的官方插件在菜单里永远不可见。
+  // 现保留展示，渲染层对无 skillId 的条目显示「对话自动可用」（MCP 工具随
+  // 对话链路自动装配，无需 SKILL.md 挂载）。
   const visiblePlugins = useMemo(() => {
     if (!plugins) return [];
     const q = pluginSearchQuery.trim().toLowerCase();
     return plugins
-      .filter((p) => p.installed && p.skillId) // 仅已安装且能定位 Skill 的插件可挂载
+      .filter((p) => p.installed)
       .filter((p) => !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
   }, [plugins, pluginSearchQuery]);
 
@@ -294,7 +311,11 @@ export function AddMenuDropdown({
     if (!pluginSubmenuOpen) return;
     if (plugins !== null) return; // 已加载则跳过（重新打开菜单时组件重挂载自然刷新）
     let cancelled = false;
-    fetch("/api/plugins/external")
+    // 2026-11-03 PPT 插件挂载修复：与技能列表一致改用 fetchWithWorkspace。
+    // 此前裸 fetch 不带 x-workspace-id，dev bypass 会话在服务端回退解析到
+    // 「DB 首个 workspace」（可能是空的诊断工作空间），插件列表恒为空态，
+    // 导致无法在对话框挂载 PPT 插件。
+    fetchWithWorkspace("/api/plugins/external")
       .then((res) => res.json().then((j) => ({ ok: res.ok, j })))
       .then(({ ok, j }) => {
         if (cancelled) return;
@@ -386,11 +407,15 @@ export function AddMenuDropdown({
   });
 
   // ---- 拉取连接器列表（子菜单首次展开时触发，避免冷启动时无谓请求） ----
+  // 2026-11-12 修复：改用 fetchWithWorkspace。此前裸 fetch 不带 x-workspace-id，
+  // 服务端回退 findFirst 按 userId 找「最近一条成员记录」——多工作空间用户会
+  // 解析到与当前 UI 工作空间不同的区，导致菜单连接器列表与【智慧大脑 → 连接器】
+  // 对不上（同 2026-11-03 插件菜单同款 bug，当时只修了插件漏了连接器）。
   useEffect(() => {
     if (!submenuOpen) return;
     if (connectors !== null) return; // 已加载则跳过
     let cancelled = false;
-    fetch("/api/connectors")
+    fetchWithWorkspace("/api/connectors")
       .then((res) => res.json().then((j) => ({ ok: res.ok, j })))
       .then(({ ok, j }) => {
         if (cancelled) return;
@@ -836,20 +861,20 @@ export function AddMenuDropdown({
             </div>
           )}
 
+          {/* 取消状态硬过滤后，此分支只可能因搜索词未命中触发 */}
           {connectors && connectors.length > 0 && visibleConnectors.length === 0 && (
             <div className="px-2.5 py-3 text-[12px] text-muted-foreground">
-              {searchQuery
-                ? `未找到与 "${searchQuery}" 匹配的已连接连接器`
-                : "暂无可用的已连接连接器（所有连接器未启用或未完成连接）"}
+              {`未找到与 "${searchQuery}" 匹配的连接器`}
             </div>
           )}
 
-          {/* 连接器列表（仅 status === "connected"） */}
+          {/* 连接器列表（全量状态：connected 可勾选，其余置灰展示状态标签） */}
           {visibleConnectors.length > 0 && (
             <div className="max-h-48 overflow-y-auto" data-testid="add-menu-connector-list">
               {visibleConnectors.map((c) => {
-                const checked = selectedConnectorIds.includes(c.id);
-                return (
+                const connected = c.status === "connected";
+                const checked = connected && selectedConnectorIds.includes(c.id);
+                return connected ? (
                   <button
                     key={c.id}
                     type="button"
@@ -866,6 +891,28 @@ export function AddMenuDropdown({
                     <span className="text-[15px] shrink-0 leading-none">{c.iconEmoji || "🔌"}</span>
                     <span className="flex-1 truncate">{c.name}</span>
                     <CheckMark checked={checked} />
+                  </button>
+                ) : (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={handleManageConnectors}
+                    title={`该连接器${connectorStatusLabel(c.status)}——点击前往智慧大脑完成激活`}
+                    className={cn(
+                      "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] text-left",
+                      "text-muted-foreground/60 hover:bg-accent/40",
+                    )}
+                    role="menuitem"
+                    aria-disabled
+                    data-testid={`add-menu-connector-${c.id}`}
+                  >
+                    <span className="text-[15px] shrink-0 leading-none opacity-50">
+                      {c.iconEmoji || "🔌"}
+                    </span>
+                    <span className="flex-1 truncate">{c.name}</span>
+                    <span className="inline-flex items-center shrink-0 rounded-full bg-muted/40 border border-border/40 px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground">
+                      {connectorStatusLabel(c.status)}
+                    </span>
                   </button>
                 );
               })}
@@ -1001,24 +1048,38 @@ export function AddMenuDropdown({
                 const renderRow = (p: InstalledPluginItem) => {
                   const checked = !!p.skillId && selectedPluginIds.includes(p.skillId);
                   const cm = isCommunity(p);
+                  // 官方 MCP 插件（skillId=null）：工具随对话自动装配，无需挂载勾选
+                  const autoAvailable = !p.skillId;
                   return (
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => p.skillId && handleTogglePluginItem(p.skillId)}
+                      onClick={() => {
+                        if (autoAvailable) {
+                          toast.info(`${p.name} 的工具在对话中自动可用`, {
+                            description: "官方 MCP 插件无需勾选挂载，直接对话即可调用其工具。",
+                          });
+                          return;
+                        }
+                        handleTogglePluginItem(p.skillId!);
+                      }}
                       className={cn(
                         "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors text-left",
                         "text-foreground/80 hover:bg-accent hover:text-foreground",
                         checked && "bg-accent/60 text-foreground",
                       )}
-                      role="menuitemcheckbox"
-                      aria-checked={checked}
+                      role={autoAvailable ? "menuitem" : "menuitemcheckbox"}
+                      aria-checked={autoAvailable ? undefined : checked}
                       title={p.trust?.hint ? `${p.description}\n${p.trust.hint}` : p.description}
                       data-testid={`add-menu-plugin-${p.id}`}
                     >
                       <span className="text-[15px] shrink-0 leading-none">{p.icon || "🧩"}</span>
                       <span className="flex-1 truncate">{p.name}</span>
-                      {cm ? (
+                      {autoAvailable ? (
+                        <span className="inline-flex items-center shrink-0 rounded-full bg-success/10 border border-success/20 px-1.5 py-0.5 text-[9px] font-semibold text-success">
+                          对话自动可用
+                        </span>
+                      ) : cm ? (
                         <span className="inline-flex items-center shrink-0 rounded-full bg-muted/50 border border-border/40 px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground">
                           未验证
                         </span>
@@ -1027,7 +1088,7 @@ export function AddMenuDropdown({
                           已验证
                         </span>
                       )}
-                      <CheckMark checked={checked} />
+                      {!autoAvailable && <CheckMark checked={checked} />}
                     </button>
                   );
                 };

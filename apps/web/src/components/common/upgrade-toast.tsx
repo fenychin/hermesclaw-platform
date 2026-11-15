@@ -95,18 +95,18 @@ export function UpgradeToast() {
           }}
           className={cn(
             "fixed bottom-6 right-6 z-50 w-72",
-            "rounded-card border border-brand-primary/30 bg-card p-5",
+            "rounded-card border border-brand/30 bg-card p-5",
             "shadow-lg",
           )}
         >
           {/* 左侧紫色竖线 */}
-          <div className="bg-brand-primary absolute inset-y-3 left-0 w-1 rounded-full" />
+          <div className="bg-brand absolute inset-y-3 left-0 w-1 rounded-full" />
 
           {/* 内容区 */}
           <div className="pl-2">
             {/* 顶部：图标 + 标题 + 关闭按钮 */}
             <div className="flex items-center gap-2">
-              <Zap className="text-brand-primary size-4 shrink-0" />
+              <Zap className="text-brand size-4 shrink-0" />
               <span className="text-foreground flex-1 text-sm font-semibold">
                 Harness 升级建议
               </span>
@@ -129,8 +129,8 @@ export function UpgradeToast() {
               type="button"
               onClick={handleApprove}
               className={cn(
-                "bg-brand-primary text-primary-foreground mt-3 w-full rounded-lg px-3 py-1.5",
-                "text-xs font-medium transition-colors hover:bg-brand-primary/80",
+                "bg-brand text-brand-foreground mt-3 w-full rounded-lg px-3 py-1.5",
+                "text-xs font-medium transition-colors hover:bg-brand-muted",
               )}
             >
               立即审批

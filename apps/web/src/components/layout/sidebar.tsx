@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { mainNav, bottomNav, type NavItem } from "@/config/navigation";
+import { isNavRouteHidden } from "@/lib/restricted-pages";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
+import { startNewChat } from "@/lib/start-new-chat";
 import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
@@ -28,6 +30,7 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "/workspace/automations": "nav.automations.label",
   "/brain/agents": "nav.agents.label",
   "/approvals": "nav.approvals.label",
+  "/diagnosis": "nav.diagnosis.label",
   "/settings": "nav.settings.label",
 };
 const NAV_DESC_KEYS: Record<string, string> = {
@@ -36,11 +39,17 @@ const NAV_DESC_KEYS: Record<string, string> = {
   "/workspace/automations": "nav.automations.desc",
   "/brain/agents": "nav.agents.desc",
   "/approvals": "nav.approvals.desc",
+  "/diagnosis": "nav.diagnosis.desc",
   "/settings": "nav.settings.desc",
 };
 
 /** 左侧固定侧边栏：品牌区 + 主导航 + 可展开最近 + 左下角固定设置 */
-export function Sidebar() {
+export function Sidebar({
+  hiddenNavRoutes = [],
+}: {
+  /** 受限页面（销售工具机制）：当前账户不可见的导航路由前缀（服务端 layout 注入；未注入 = 不隐藏） */
+  hiddenNavRoutes?: string[];
+}) {
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const mobileSidebarOpen = useUiStore((s) => s.mobileSidebarOpen);
@@ -56,10 +65,13 @@ export function Sidebar() {
   const isGlobalAdmin = session?.user?.role === "admin";
   const visibleMainNav = mainNav.filter((item) => {
     if (item.href === "/growth" && !isGlobalAdmin) return false;
+    if (isNavRouteHidden(item.href, hiddenNavRoutes)) return false;
     return !item.roles || item.roles.includes(role);
   });
   const visibleBottomNav = bottomNav.filter(
-    (item) => !item.roles || item.roles.includes(role),
+    (item) =>
+      !isNavRouteHidden(item.href, hiddenNavRoutes) &&
+      (!item.roles || item.roles.includes(role)),
   );
 
   /** 响应式检测：< 1024px 为移动端 */
@@ -90,6 +102,22 @@ export function Sidebar() {
 
   // ---- 提升 usePathname 到父组件，减少子组件 context 订阅 re-render ----
   const pathname = usePathname();
+  // 2026-11-05：新增话题改走客户端路由——window.location.assign 整页刷新会
+  // 摧毁模块级单例（深度研究 live-state / EventSource），导致后台运行的话题
+  // 「返回查看就消失」，且刷新竞态造成一次点击双开话题的观感。
+  const router = useRouter();
+
+  // ---- 【新对话】统一入口（2026-11-13 交互简化） ----
+  // 接管 Link 默认导航：默认导航在「已在对话页」时是同路径 no-op（零响应根因），
+  // 改为 startNewChat 重置工作区并按需导航（顺带清除 ?load= 残留参数）。
+  const handleNewChatClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      startNewChat(router, pathname);
+      if (isMobile) setMobileSidebarOpen(false);
+    },
+    [router, pathname, isMobile, setMobileSidebarOpen],
+  );
 
   // ✅ pathname 变化时一次性计算所有激活项，O(N) 而非每个 item 单独判断
   const activeSet = useMemo(() => {
@@ -224,6 +252,22 @@ export function Sidebar() {
                 key={item.href}
                 collapsed={sidebarCollapsed}
                 isActive={isActive(item.href)}
+              />
+            );
+          }
+          // 【新对话】（2026-11-13 交互简化）：任何情况下点击都新建一个全新对话框——
+          // 旧实现为「Link 同路径导航 no-op + 右侧【+】追加横向话题标签」，在
+          // 「最近」打开历史对话后再点【新对话】零响应，且标签机制与会话库
+          // （每条对话已落库、可从【最近】重开）重复。现统一走 startNewChat：
+          // 重置为单视图空白对话，正在生成的对话由服务端后台完成并落库。
+          if (item.href === "/workspace/chat") {
+            return (
+              <SidebarNavItem
+                key={item.href}
+                item={localizeItem(item)}
+                collapsed={sidebarCollapsed}
+                isActive={isActive(item.href)}
+                onClick={handleNewChatClick}
               />
             );
           }

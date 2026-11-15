@@ -12,7 +12,7 @@ export const POST = withDeprecation(withRBAC(async (request: Request, ctx: Works
     const parsed = YankSchema.safeParse(body); if (!parsed.success) return ApiResponse.error('参数校验失败: ' + parsed.error.message, 400)
     const confirmResult = await checkConfirmValue(parsed.data.confirm, '紧急下线属于高危变更，需要二次确认')
     if (!confirmResult.ok) return confirmResult.response
-    const registration = await yankCapability(id, version, parsed.data.reason, parsed.data.yankedBy || ctx.userId || 'system')
+    const registration = await yankCapability(id, version, parsed.data.reason, parsed.data.yankedBy || ctx.userId || 'system', undefined, ctx.workspaceId)
     return ApiResponse.ok(registration)
   } catch (error) { if (error instanceof CapabilityNotFoundError) return ApiResponse.error(error.message, 404); return ApiResponse.error(error instanceof Error ? error.message : '未知错误', 500) }
 }, 'ADMIN'))

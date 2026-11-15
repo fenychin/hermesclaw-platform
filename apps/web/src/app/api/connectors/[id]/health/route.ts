@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { prisma } from "@/lib/prisma"
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { getConnectorConfig } from "@/lib/server/connector-registry"
@@ -35,9 +36,37 @@ export const GET = withRBAC(async (
   let errorMessage: string | null = null
   let missingEnvVars: string[] = []
 
-  // 3. 检查必需环境变量是否已配置
-  missingEnvVars = (config.requiredEnvVars ?? []).filter(
-    (envKey: string) => !process.env[envKey]
+  // 3. 检查必需凭据是否已配置
+  // 2026-11-10：连接器页「保存并连接」写入的是 ConnectorSetup（加密），
+  // 旧实现只看 process.env → 页面填完凭据后健康检查仍报「缺少环境变量」。
+  const requiredEnvVars = config.requiredEnvVars ?? []
+  const setupCandidates =
+    requiredEnvVars.length > 0
+      ? await prisma.connectorSetup
+          .findUnique({
+            where: {
+              workspaceId_connectorId: {
+                workspaceId: ctx.workspaceId,
+                connectorId: config.id,
+              },
+            },
+            select: { encryptedCredentials: true },
+          })
+          .catch(() => null)
+      : null
+  const setupKeys = new Set<string>(
+    (() => {
+      try {
+        return Object.keys(
+          JSON.parse(setupCandidates?.encryptedCredentials ?? "{}"),
+        ) as string[]
+      } catch {
+        return []
+      }
+    })(),
+  )
+  missingEnvVars = requiredEnvVars.filter(
+    (envKey: string) => !process.env[envKey]?.trim() && !setupKeys.has(envKey),
   )
 
   if (missingEnvVars.length > 0) {

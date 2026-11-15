@@ -71,11 +71,14 @@ export async function registerCapability(
     throw new InvalidVersionError(input.version)
   }
 
-  // 2. 检查 capabilityId + version 是否已存在
+  // 2. 检查 capabilityId + version 是否已在**当前工作空间**注册
+  // 2026-11-15：唯一性改为 workspace 维度 —— 不同工作空间可各自安装同一能力
+  // （官方办公应用 MCP），此前全局判重会让后安装的工作空间静默跳过写库。
   const existing = await activePrisma.capabilityVersion.findFirst({
     where: {
       capabilityId: input.capabilityId,
-      version: input.version
+      version: input.version,
+      workspaceId: input.workspaceId,
     }
   })
   if (existing) {
@@ -215,17 +218,16 @@ export async function resolveCapability(
     activeVersions.sort((a, b) => compareSemver(b.version, a.version))
     record = activeVersions[0]
   } else {
-    // 2. 若指定 version，直接查询
-    record = await activePrisma.capabilityVersion.findUnique({
+    // 2. 若指定 version，按 workspace 维度精确查询（同一版本可在多工作空间共存）
+    record = await activePrisma.capabilityVersion.findFirst({
       where: {
-        capabilityId_version: {
-          capabilityId: descriptor.capabilityId,
-          version: descriptor.version
-        }
+        capabilityId: descriptor.capabilityId,
+        version: descriptor.version,
+        workspaceId: descriptor.workspaceId
       }
     })
 
-    if (!record || record.workspaceId !== descriptor.workspaceId) {
+    if (!record) {
       throw new CapabilityNotFoundError(descriptor.capabilityId, descriptor.version)
     }
   }
@@ -436,18 +438,20 @@ export async function deprecateCapability(
   version: string,
   reason: string,
   deprecatedBy: string,
-  deps?: RegistryDeps
+  deps?: RegistryDeps,
+  /** 2026-11-15：同一 capabilityId@version 可在多工作空间共存，需显式限定 */
+  workspaceId?: string
 ): Promise<CapabilityRegistration> {
   const activePrisma = deps?.prisma || prisma
   const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
 
-  const record = await activePrisma.capabilityVersion.findUnique({
+  const record = await activePrisma.capabilityVersion.findFirst({
     where: {
-      capabilityId_version: {
-        capabilityId,
-        version
-      }
-    }
+      capabilityId,
+      version,
+      ...(workspaceId ? { workspaceId } : {})
+    },
+    orderBy: { createdAt: "asc" }
   })
 
   if (!record) {
@@ -507,18 +511,20 @@ export async function yankCapability(
   version: string,
   reason: string,
   yankedBy: string,
-  deps?: RegistryDeps
+  deps?: RegistryDeps,
+  /** 2026-11-15：同一 capabilityId@version 可在多工作空间共存，需显式限定 */
+  workspaceId?: string
 ): Promise<CapabilityRegistration> {
   const activePrisma = deps?.prisma || prisma
   const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
 
-  const record = await activePrisma.capabilityVersion.findUnique({
+  const record = await activePrisma.capabilityVersion.findFirst({
     where: {
-      capabilityId_version: {
-        capabilityId,
-        version
-      }
-    }
+      capabilityId,
+      version,
+      ...(workspaceId ? { workspaceId } : {})
+    },
+    orderBy: { createdAt: "asc" }
   })
 
   if (!record) {
@@ -993,18 +999,20 @@ export async function reactivateCapability(
   capabilityId: string,
   version: string,
   activatedBy: string,
-  deps?: RegistryDeps
+  deps?: RegistryDeps,
+  /** 2026-11-15：同一 capabilityId@version 可在多工作空间共存，需显式限定 */
+  workspaceId?: string
 ): Promise<CapabilityRegistration> {
   const activePrisma = deps?.prisma || prisma
   const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
 
-  const record = await activePrisma.capabilityVersion.findUnique({
+  const record = await activePrisma.capabilityVersion.findFirst({
     where: {
-      capabilityId_version: {
-        capabilityId,
-        version
-      }
-    }
+      capabilityId,
+      version,
+      ...(workspaceId ? { workspaceId } : {})
+    },
+    orderBy: { createdAt: "asc" }
   })
 
   if (!record) {

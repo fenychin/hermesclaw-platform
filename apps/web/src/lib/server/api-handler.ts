@@ -11,7 +11,6 @@
  * 角色比较复用 workspace.ts 的 hasMinRole，审计写入复用 audit.ts 的 writeAuditLog，
  * 不在此重复实现（CLAUDE.md §9 防重复逻辑）。
  */
-import { prisma } from "@/lib/prisma"
 import {
   buildWorkspaceContext,
   hasMinRole,
@@ -21,6 +20,7 @@ import {
   type WorkspaceRole,
 } from "@/lib/workspace"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
+import { checkTesterBindingGuard } from "@/lib/server/tester-binding-guard"
 import { logger } from "@/lib/logger"
 import { AppException } from "@/lib/server/exceptions"
 import { auth } from "@/lib/auth"
@@ -235,6 +235,11 @@ export type RbacHandler<C> = (
   routeContext: C,
 ) => Promise<Response> | Response
 
+// ==============================
+// 2026-10-23 修复：TESTER workspace 请求级绑定守卫（最后防线）
+// 实现独立于 ./tester-binding-guard（可单测），此处仅接线。
+// ==============================
+
 /**
  * 包裹一个写操作 Route Handler，强制 RBAC 角色门禁。
  *
@@ -367,6 +372,10 @@ export function withRBAC<C = unknown>(
     // —— 防止攻击者绕过前端跳转直接调用 API
     const mcpError = checkMustChangePassword(request, ctx)
     if (mcpError) return mcpError
+
+    // 2026-10-23 修复：TESTER workspace 请求级绑定守卫（最后防线）
+    const bindingError = await checkTesterBindingGuard(request, ctx)
+    if (bindingError) return bindingError
 
     try {
       return await handler(request, ctx, routeContext)

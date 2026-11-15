@@ -30,7 +30,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/server/llm-provider", () => ({
   callLlmJson: vi.fn(),
   isProviderAvailable: vi.fn(() => true),
-  resolveModelRouteStrict: vi.fn(() => ({ provider: "deepseek", model: "deepseek-v4-flash" })),
+  resolveModelRouteStrict: vi.fn(() => ({ provider: "deepseek", model: "deepseek-flash" })),
 }))
 
 import { prisma } from "@/lib/prisma"
@@ -211,10 +211,10 @@ describe("startRenderHtmlJob / pollRenderHtmlJob", () => {
   })
 
   it("cacheKey 对相同输入稳定、对不同输入变化（轮询寻址的前提）", () => {
-    const a1 = renderHtmlCacheKey("ws-1", "syn", undefined, "deepseek-v4-flash")
-    const a2 = renderHtmlCacheKey("ws-1", "syn", undefined, "deepseek-v4-flash")
-    const b = renderHtmlCacheKey("ws-2", "syn", undefined, "deepseek-v4-flash")
-    const c = renderHtmlCacheKey("ws-1", "syn-other", undefined, "deepseek-v4-flash")
+    const a1 = renderHtmlCacheKey("ws-1", "syn", undefined, "deepseek-flash")
+    const a2 = renderHtmlCacheKey("ws-1", "syn", undefined, "deepseek-flash")
+    const b = renderHtmlCacheKey("ws-2", "syn", undefined, "deepseek-flash")
+    const c = renderHtmlCacheKey("ws-1", "syn-other", undefined, "deepseek-flash")
     expect(a1).toBe(a2)
     expect(a1).not.toBe(b)
     expect(a1).not.toBe(c)
@@ -224,9 +224,9 @@ describe("startRenderHtmlJob / pollRenderHtmlJob", () => {
     // 旧版公式（2026-09-02 之前）：无 pv 成分——prompt 改进后旧报告仍能命中缓存，
     // 是「四轮优化零改善」的第一根因。本断言保证该缺陷永不回潮。
     const legacyKey = createHash("sha256")
-      .update(JSON.stringify({ w: "ws-1", s: "syn", l: "", m: "deepseek-v4-flash" }))
+      .update(JSON.stringify({ w: "ws-1", s: "syn", l: "", m: "deepseek-flash" }))
       .digest("hex")
-    const current = renderHtmlCacheKey("ws-1", "syn", undefined, "deepseek-v4-flash")
+    const current = renderHtmlCacheKey("ws-1", "syn", undefined, "deepseek-flash")
     expect(current).toMatch(/^[a-f0-9]{64}$/)
     expect(current).not.toBe(legacyKey)
   })

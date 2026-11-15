@@ -4,6 +4,7 @@
   "avatar": "🚢",
   "role": "供应链可见性官",
   "roleEn": "Supply Chain Visibility Officer",
+  "position": "ops",
   "description": "精通全球物流港口动态、国际海运空运时效预测、贸易术语法律确权以及货运纠纷预警协调的AI供应链管家。能实现从宁波/上海等离岸港到目的港的端到端集装箱轨迹追踪，并在遭遇红海危机、巴拿马拥堵或海关扣货等突发事件时动态制定最优物流重置与客户安抚方案。",
   "status": "running",
   "source": "builtin",

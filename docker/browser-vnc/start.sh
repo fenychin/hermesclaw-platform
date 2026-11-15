@@ -93,6 +93,24 @@ if [ "${PER_PROFILE_MODE:-0}" = "1" ]; then
         "/root/.chromium-profile/Default/Last Tabs" 2>/dev/null || true
   rm -rf /root/.chromium-profile/Default/Sessions 2>/dev/null || true
   echo "[start.sh] 已清理标签页/session 恢复文件（保留 Cookie 等登录态）"
+
+  # ── Preferences 会话恢复设置中和（2026-11-06 connectOverCDP 挂死根因修复）────
+  #   现象（生产 05:05 两次点击全部失败）：connectOverCDP 的 WS 已连上浏览器级端点，
+  #   但附加既有 target 阶段挂满 15s——容器内有「正在运行的 YouTube service worker」
+  #   + 重 SPA 渲染器，Playwright autoAttach 等待所有可附加 target 回复，无响应者
+  #   即整体超时；而僵死探针只查 page 类型，对 service_worker 是盲区，重试同样失败。
+  #   恢复出来的历史标签页是这类 worker/渲染器的高发载体，故除删文件外再把
+  #   Preferences 的恢复开关永久中和：
+  #     restore_on_startup: 1（继续上次）→ 5（打开新标签页）
+  #     exit_type: Crashed → Normal（防「崩溃恢复」路径）
+  #   登录态（Cookie/localStorage/IndexedDB）不受影响——恢复的是"标签页"不是"登录"。
+  #   sed 直接改压缩 JSON 的两个键值，幂等；文件缺失/改写失败均不阻断启动。
+  PREFS=/root/.chromium-profile/Default/Preferences
+  if [ -f "$PREFS" ]; then
+    sed -i -E 's/"restore_on_startup":[0-9]+/"restore_on_startup":5/g; s/"exit_type":"[^"]*"/"exit_type":"Normal"/g' \
+      "$PREFS" 2>/dev/null || true
+    echo "[start.sh] 已中和 Preferences 会话恢复设置（restore_on_startup=5 / exit_type=Normal）"
+  fi
 else
   # 共享模式（旧行为）：2026-08-10 隐私隔离修复 —— 删除持久化 Cookie 文件。
   # VNC 容器内 Chromium 是全局共享实例 + 共享 user-data-dir，
@@ -103,6 +121,113 @@ else
         /root/.chromium-profile/Default/Cookies-journal 2>/dev/null || true
   echo "[start.sh] 已清理 Chromium Cookie 持久化文件"
   export X11VNC_AUTH_ARGS="-nopw"
+fi
+
+# ── per-profile 视口尺寸（2026-11-06 逐帧卡顿修复）────────────────────────────
+#   实测：滚动时 x11vnc 每帧整屏编码，像素量直接决定帧率上限（1280x800=1.02M px）。
+#   面板是纵向侧栏（实测宽 380~860px、高 ~1150px），沿用横向 1280x800 会被 noVNC
+#   缩小变形且白付 28% 像素。改为纵向 720x1024（0.74M px，-28%），并减少缩放模糊。
+#   仅 per-profile 生效（共享容器 docker-browser-vnc-1 的既有行为保持不变）。
+#   可用 BROWSER_SCREEN_WIDTH/HEIGHT 覆盖（排障/特殊场景）。
+if [ "${PER_PROFILE_MODE:-0}" = "1" ]; then
+  export SCREEN_WIDTH="${BROWSER_SCREEN_WIDTH:-720}"
+  export SCREEN_HEIGHT="${BROWSER_SCREEN_HEIGHT:-1024}"
+  echo "[start.sh] per-profile 视口 ${SCREEN_WIDTH}x${SCREEN_HEIGHT}（纵向，像素量较 1280x800 降 28%）"
+fi
+
+# ── 默认搜索引擎/新标签页/首页 = Google（2026-11-06 用户反馈修复）────────────
+#   现象：用户点浏览器"新页面"会被打开 start.duckduckgo.com。
+#   根因：Debian 版 Chromium（无 Google 服务绑定）的"第三方新标签页"
+#     (chrome://new-tab-page-third-party) 默认跳 DuckDuckGo；omnibox 默认搜索也是 DDG。
+#   处置：写入 Chromium 企业策略（管理员策略目录，客户端可覆盖全部忽略；容器内 root
+#     写入，每次启动刷新，容器 recreate 后仍生效）：
+#       NewTabPageLocation / HomepageLocation → https://www.google.com
+#       DefaultSearchProvider* → Google（omnibox 搜索不再落 DDG）
+#   本文件为 bind mount，落盘即生效；Chromium 启动时读取策略。
+POLICY_DIR=/etc/chromium/policies/managed
+mkdir -p "$POLICY_DIR" 2>/dev/null || true
+cat > "$POLICY_DIR/00-hermesclaw-google.json" <<'POLICYEOF'
+{
+  "HomepageLocation": "https://www.google.com",
+  "HomepageIsNewTabPage": false,
+  "NewTabPageLocation": "https://www.google.com",
+  "DefaultSearchProviderEnabled": true,
+  "DefaultSearchProviderName": "Google",
+  "DefaultSearchProviderKeyword": "google.com",
+  "DefaultSearchProviderSearchURL": "https://www.google.com/search?q={searchTerms}",
+  "DefaultSearchProviderSuggestURL": "https://www.google.com/complete/search?client=chrome&q={searchTerms}",
+  "DefaultSearchProviderIconURL": "https://www.google.com/favicon.ico",
+  "DefaultSearchProviderEncodings": ["UTF-8"]
+}
+POLICYEOF
+if [ -f "$POLICY_DIR/00-hermesclaw-google.json" ]; then
+  echo "[start.sh] 已写入 Chromium 策略：新标签页/首页/默认搜索 = Google"
+else
+  echo "[start.sh] 警告：Chromium 策略写入失败（新标签页将仍为 DuckDuckGo）"
+fi
+
+# ── Chromium 启动参数启动期修正（2026-11-06，免镜像重建）────────────────────
+#   1) --start-url 由容器起始页改为 Google 首页（用户明确要求"默认打开 Google 首页"）
+#   2) --password-store=basic：容器内无 gnome-keyring/dbus 会话时 Chromium 可能回退
+#      到不稳定的密钥存储，导致 Cookie/Local Storage 加密密钥在重启间变化（登录态
+#      丢失的经典成因）。锁定 basic 后密钥稳定，登录态跨重启可解密。
+#   3) 移除 --disable-sync：用户需要登录 Chrome 个人账户，禁用 sync 会让账户登录
+#      行为不可靠（登录态不落盘/被丢弃）。后台同步流量可接受。
+#   CHROMIUM_ARGS 来自容器 create 时的 env（orchestrator 注入），这里做幂等改写，
+#   export 后 supervisord 子进程继承（start.sh 以 exec supervisord 收尾）。
+if [ -n "${CHROMIUM_ARGS:-}" ]; then
+  CHROMIUM_ARGS="${CHROMIUM_ARGS//--start-url=file:\/\/\/app\/start-page.html/--start-url=https:\/\/www.google.com\/}"
+  case "$CHROMIUM_ARGS" in
+    *--password-store=*) : ;;
+    *) CHROMIUM_ARGS="$CHROMIUM_ARGS --password-store=basic" ;;
+  esac
+  CHROMIUM_ARGS="${CHROMIUM_ARGS//--disable-sync /}"
+  CHROMIUM_ARGS="${CHROMIUM_ARGS// --disable-sync/}"
+  export CHROMIUM_ARGS
+  echo "[start.sh] CHROMIUM_ARGS 修正：start-url=Google / password-store=basic / sync 可用"
+fi
+
+# ── x11vnc 交互延迟调优 + 滚动 CopyRect（2026-11-06，免镜像重建）──────────────
+#   实测（scripts/_diag17/18，生产取证）：
+#     - Chromium 滚动时 rAF=424fps（渲染非瓶颈），x11vnc 帧节奏可达 58fps/16ms；
+#     - 但**每帧是整屏 1 个 rect、4MB 全量重绘** → tight 编码 + 客户端全屏解码
+#       把有效帧率压到十几帧 = 用户看到的「逐帧卡顿 / 像慢动作」。
+#   处置：
+#     -wait 10 → 5、-deferupdate 30 → 10：每次交互少 ~25ms 合成延迟
+#     -scrollcopyrect always：**关键**。x11vnc 默认不识别页面滚动，滚动时整屏重绘；
+#       开启后用 CopyRect + 小脏区代替全屏，滚动帧体积降一个数量级（滚动卡顿根治）。
+#     -wireframe 保留（窗口拖拽用）。
+#   vnc-setup.sh 未做 bind mount → 在 start.sh 里就地改写（容器可写层，幂等）。
+if [ -f /app/vnc-setup.sh ]; then
+  sed -i 's/-wait 10 /-wait 5 /; s/-deferupdate 30 /-deferupdate 10 /' /app/vnc-setup.sh 2>/dev/null || true
+  if ! grep -q -- '-scrollcopyrect' /app/vnc-setup.sh; then
+    sed -i 's/ -wireframe/ -wireframe -scrollcopyrect always/' /app/vnc-setup.sh 2>/dev/null || true
+  fi
+  # 2026-11-06 逐帧卡顿最终药（生产 nginx 日志实证：真实会话均速仅 38~64KB/s，
+  #   而整屏一帧需 150~300KB → 不足 1fps）。-scaling 在服务端降采样后再编码：
+  #   720x1024 → 0.5 后约 360x512（0.18M px，较 1280x800 降 82%），
+#   （2026-11-06 二次收紧：实测 129 反代持续吞吐仅 311~399KB/s，41KB/帧只能到 ~8fps；
+#     降到 ~24KB/帧可到 ~13fps。根本解法是 129 带宽升级或直连 139，见报告）
+  #   页面仍按 720px 宽布局渲染（不触发移动版式），客户端等比放大（面板宽度
+  #   ~500px，放大 1.07x 几乎无感）。帧体积与编码耗时同步下降约 3 倍。
+  #   可用 BROWSER_VNC_SCALING 覆盖（设为 1 关闭降采样）。
+  SCALE="${BROWSER_VNC_SCALING:-0.5}"
+  # 正确参数名是 -scale（-scaling 不存在，传入会让 x11vnc 直接退出→supervisord 重启循环）
+  if [ "$SCALE" != "1" ] && [ -n "$SCALE" ]; then
+    sed -i -E "s/-scaling[ ]+[0-9.]+//g" /app/vnc-setup.sh 2>/dev/null || true
+    if grep -q -- '-scale ' /app/vnc-setup.sh; then
+      sed -i -E "s/-scale[ ]+[0-9.]+/-scale ${SCALE}/" /app/vnc-setup.sh 2>/dev/null || true
+    else
+      sed -i "s/ -wireframe/ -scale ${SCALE} -wireframe/" /app/vnc-setup.sh 2>/dev/null || true
+    fi
+  elif [ "$SCALE" = "1" ]; then
+    sed -i -E "s/-scaling[ ]+[0-9.]+//g; s/-scale[ ]+[0-9.]+//g" /app/vnc-setup.sh 2>/dev/null || true
+  fi
+  if grep -q -- '-scrollcopyrect always' /app/vnc-setup.sh && grep -q '\-deferupdate 10 ' /app/vnc-setup.sh; then
+    echo "[start.sh] x11vnc 调优已应用（wait 5 / deferupdate 10 / scrollcopyrect / scaling=${SCALE}）"
+  else
+    echo "[start.sh] 警告：x11vnc 调优未完全命中（vnc-setup.sh 参数格式变化？）"
+  fi
 fi
 
 # ── nginx CDP ws 别名自愈（2026-09-14，per-profile 建会话 404 修复）──────────
@@ -157,18 +282,28 @@ fi
 # 注意：supervisord 用 shlex 解析 command（非 shell），分号不会被当作命令分隔符，安全。
 if [ -n "$BROWSER_PROXY" ]; then
   BROWSER_PROXY_BYPASS="${BROWSER_PROXY_BYPASS:-app;app-blue;app-green;localhost;127.0.0.1;browser-vnc;browser-use-svc;research-service;vision-ocr-service;hermes;postgres;*.internal}"
-  # ── 代理探活降级（2026-09-15，动态浏览器整页卡死根因：xray 节点出境链路劣化）──
+  # ── 代理探活降级（2026-09-15；2026-11-06 探活目标语义修订）──
   #   代理死了还强挂 --proxy-server，Chromium 每个境外请求都挂在 5-8s 超时上，
   #   整页卡死（VNC 画面顿挫 + CDP connectOverCDP 超时自愈重启连环触发）。
-  #   处置：启动时经代理探活一次（默认 Google generate_204，4s 总超时）：
-  #   通过 → 按原样启用代理；失败 → 本次降级直连。降级后境内站不受影响，
-  #   被墙站直连被 GFW RST 快速失败（约 0.03s），远好于死代理的 5-8s 挂起。
-  #   可用 BROWSER_PROXY_PROBE_URL 覆盖探活目标（E2E 用 https://www.baidu.com 验证探活通过分支）。
-  #   探活 curl 加 -k 跳过证书校验：镜像内 CA bundle 损坏会报 curl (77) 导致活代理被误判降级
-  #   （139 E2E 实测）；探活语义是「链路通不通」非身份验证，且 Chromium 浏览用独立 cert
-  #   目录而非拼接 bundle 文件，正常上网不受影响。
+  #   处置：启动时经代理探活一次（4s 总超时）：通过 → 启用代理；失败 → 本次降级直连。
+  #   降级后境内站不受影响，被墙站直连被 GFW RST 快速失败（约 0.03s），
+  #   远好于死代理的 5-8s 挂起。
+  #
+  #   2026-11-06 修订（_diag13* 排障结论）：探活目标从境外 gstatic 改为**境内**端点
+  #   （connect.rom.miui.com/generate_204，小米国内 204 探活，无 TLS 规避 CA 问题）。
+  #   原因：旧语义「境外 204 通过才启用代理」把「VPN 节点死」误判成「代理不可用」——
+  #   生产 2026-11-03 起三节点全死，容器每次启动探活失败降级直连，境外站点全灭且
+  #   节点恢复后也要等容器重建才回到代理模式。新语义探活 = 「xray 进程存活 + 境内
+  #   direct 出站可用」（依赖 xray routing 对 geoip:cn 走 direct 的配置），与节点
+  #   死活解耦：节点死时境内浏览照常、境外快速失败；节点恢复后**无需重启容器**境外
+  #   自动恢复。仅当 xray 进程本身死亡（极少，systemd 自愈）才降级直连。
+  #   可用 BROWSER_PROXY_PROBE_URL 覆盖（E2E 可设回 https://www.gstatic.com/generate_204
+  #   验证境外分支）。
+  #   探活 curl 加 -k 跳过证书校验：镜像内 CA bundle 缺失会报 curl (77) 导致活代理被
+  #   误判降级（139 E2E 实测）；探活语义是「链路通不通」非身份验证，且 Chromium 浏览
+  #   用独立 cert 目录而非拼接 bundle 文件，正常上网不受影响。
   #   注意：探活只发生在容器启动时；代理中途死亡由重启容器/空闲回收兜底。
-  PROBE_URL="${BROWSER_PROXY_PROBE_URL:-https://www.gstatic.com/generate_204}"
+  PROBE_URL="${BROWSER_PROXY_PROBE_URL:-http://connect.rom.miui.com/generate_204}"
   if curl -m 4 -sS -k -x "$BROWSER_PROXY" -o /dev/null -w '%{http_code}' "$PROBE_URL" | grep -q '^2'; then
     export CHROMIUM_ARGS="$CHROMIUM_ARGS --proxy-server=$BROWSER_PROXY --proxy-bypass-list=$BROWSER_PROXY_BYPASS"
     echo "[start.sh] 已启用浏览器代理: $BROWSER_PROXY（探活通过: $PROBE_URL）"

@@ -9,10 +9,18 @@
  *
  * 授权规则（与 /scenarios 子路由修复同模式）：
  *   - 先按 campaignId + ctx.workspaceId 查询（本 workspace 命中即放行）
+ *   - 未命中且调用方为全局管理员（User.role === "admin"）时，目标 campaign
+ *     所在 workspace.kind === TESTER 即可放行（与 governance-scope 同口径，
+ *     禁止借道读取任意组织数据）
  *   - 未命中且 ctx.role ∈ {ADMIN, OWNER} 时，通过 WaitlistEntry.approvedCampaignId
  *     反向关联校验：管理员 workspace 下存在 status=APPROVED 的 WaitlistEntry 指向该
  *     campaign 即视为有管理权（跨 workspace 放行）
  *   - 否则视为无权限，返回 404（统一文案防枚举）
+ *
+ * 2026-11-14 修复：公开 CTA 申请的 WaitlistEntry 落在 ws-system（非管理员
+ * 当前 workspace），原「仅凭 approvedCampaignId 关联 + 调用方 workspace」
+ * 放行规则会让全局管理员无法延长/关闭/归档这类已审批活动（生产 iSOURCE
+ * 邀约即此形态）。
  */
 
 import { prisma } from "@/lib/prisma"
@@ -68,6 +76,26 @@ export async function resolveInviteCampaignAccess(
     return {
       ok: true,
       campaign: { ...campaign, campaignWorkspaceId: campaign.workspaceId },
+    }
+  }
+
+  // 全局管理员：邀约治理专域可达（目标 ws.kind 必须为 TESTER）
+  if (campaign && ctx.userId) {
+    const caller = await prisma.user.findUnique({
+      where: { id: ctx.userId },
+      select: { role: true },
+    })
+    if (caller?.role === "admin") {
+      const targetWs = await prisma.workspace.findUnique({
+        where: { id: campaign.workspaceId },
+        select: { kind: true },
+      })
+      if (targetWs?.kind === "TESTER") {
+        return {
+          ok: true,
+          campaign: { ...campaign, campaignWorkspaceId: campaign.workspaceId },
+        }
+      }
     }
   }
 

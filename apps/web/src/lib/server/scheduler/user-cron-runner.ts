@@ -182,10 +182,33 @@ export async function notifyTaskResult(params: {
 
   // 解析通道配置(null/undefined 默认 email)
   const { parseNotifyChannels, createWebhookAlarmDispatcher } = await import("@/lib/server/webhook-alarm-dispatcher");
-  const channels = parseNotifyChannels(notifyChannels);
-  if (channels.length === 0) {
+  const explicitChannels = parseNotifyChannels(notifyChannels);
+  if (explicitChannels.length === 0) {
     logger.info("[user-cron-runner] 用户显式禁用通知(notifyChannels=[])", { workspaceId, scheduleId });
     return;
+  }
+
+  // v3.00.27 闭环修复：自动化页「通知渠道」条的连接是工作区级投递意图（连接弹窗明确
+  // 承诺「已连接飞书，任务结果将推送到你的账号」「已接入 WhatsApp…通知将通过网关推送」），
+  // 但分发此前只看每个 schedule 自己的 notifyChannels（模板默认 ["email"]，且连接动作
+  // 不回写存量任务）——用户连接了 WhatsApp/飞书后，存量任务永远不分发到新渠道（用户投诉：
+  // WhatsApp 已接入但收不到自动化任务）。分发通道改为：显式通道 ∪ 工作区已连接渠道。
+  // schedule 显式设为 []（全不选）视为完全禁用通知，上方已提前返回，尊重不并入。
+  let channels = explicitChannels;
+  try {
+    const { ensureLoaded, listBindings } = await import("@/lib/server/notification-channels/store");
+    await ensureLoaded(workspaceId);
+    const connectedTypes = listBindings(workspaceId)
+      .filter((b) => b.status === "connected")
+      .map((b) => b.type);
+    channels = [...new Set([...explicitChannels, ...connectedTypes])];
+  } catch (err) {
+    // store 读取失败时保持显式通道，不阻塞通知主流程
+    logger.warn("[user-cron-runner] 通知渠道 store 读取失败，回退显式通道", {
+      workspaceId,
+      scheduleId,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 
   const statusLabel = status === "success" ? "执行成功" : "执行失败";
@@ -281,6 +304,91 @@ function extractSearchQueryFromDescription(description: string, title: string): 
 }
 
 /**
+ * 剥离创建弹窗追加的挂载标注行（【挂载连接器】/【挂载技能】），
+ * 还原用户的纯指令文本（前后端同款语义，避免标注行混入检索词）。
+ */
+function stripMountLines(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*【挂载(连接器|技能)】/.test(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * 从用户自由指令提炼搜索关键词（自动化「新准快」执行链第一步）。
+ * 复用 extractSearchQueryFromDescription 的动作词清洗，并截断到 120 字符内
+ * 适配多引擎搜索查询长度。
+ */
+function deriveSearchQueryFromInstruction(instruction: string): string {
+  const cleaned = extractSearchQueryFromDescription(instruction, "");
+  return cleaned.length > 120 ? cleaned.slice(0, 120).trim() : cleaned;
+}
+
+/**
+ * 聚合实时检索（多引擎 → Tavily → DuckDuckGo 三级降级）。
+ *
+ * v3.00.25 从模板执行路径中抽出共享：模板任务降级路径与自定义指令任务
+ * 共用同一检索管线，保证「新建自动化」与模板自动化的执行能力一致（真实性落地）。
+ *
+ * @returns searchContext（拼好检索结果头的上下文文本）与 searchMode（实际使用的引擎，供日志）
+ * @throws 所有引擎均失败时向上抛出，由调用方决定降级方式
+ */
+async function gatherSearchContext(
+  searchQuery: string,
+  scheduleId: string,
+): Promise<{ searchContext: string; searchMode: string }> {
+  try {
+    // 多引擎聚合（与会话框普通搜索一致，10 引擎）
+    const multiResult = await multiSearch(searchQuery, 10, false);
+    return {
+      searchMode: `multiSearch(${multiResult.enginesUsed.join("+")})`,
+      searchContext: formatMultiSearchResult(multiResult, searchQuery),
+    };
+  } catch (multiErr) {
+    // multiSearch 全部引擎失败 → 降级到 Tavily → DuckDuckGo
+    logger.warn("[schedule-executor] multiSearch 全部引擎失败，降级到 Tavily/DDG", {
+      scheduleId,
+      error: extractErrorMessage(multiErr),
+    });
+
+    if (isTavilyAvailable()) {
+      try {
+        const tavilyResult = await searchWeb({
+          query: searchQuery,
+          topic: "news",
+          days: 1,
+          maxResults: 8,
+          searchDepth: "basic",
+          includeAnswer: true,
+          timeoutMs: 15000,
+        });
+        const items = tavilyResult.results.map((r, i) =>
+          `${i + 1}. [${r.title}](${r.url})\n   ${r.content?.slice(0, 200) ?? ""}`
+        ).join("\n\n");
+        let tavilyContext = `## 搜索结果（${tavilyResult.results.length} 条，来源：Tavily）\n\n${items}`;
+        if (tavilyResult.answer) {
+          tavilyContext = `## AI 摘要\n${tavilyResult.answer}\n\n${tavilyContext}`;
+        }
+        return { searchMode: "Tavily", searchContext: tavilyContext };
+      } catch (tavilyErr) {
+        logger.warn("[schedule-executor] Tavily 也失败，最终降级到 DuckDuckGo", {
+          scheduleId,
+          error: extractErrorMessage(tavilyErr),
+        });
+      }
+    }
+
+    const ddgRaw = await searchDuckDuckGo(searchQuery);
+    return {
+      searchMode: "DuckDuckGo",
+      searchContext: `## 搜索结果（来源：DuckDuckGo）\n\n${ddgRaw}`,
+    };
+  }
+}
+
+/**
  * 定时任务业务执行核心（v3.00.23 重构：cron 定时与手动触发共用同一实现）。
  *
  * 此前 /api/schedules/[id]/trigger 路由内联了一份旧执行实现（multiSearch(3 引擎) +
@@ -290,8 +398,14 @@ function extractSearchQueryFromDescription(description: string, title: string): 
  *
  * 执行链（模板路径）：
  *   research-service 深度研究（与会话框【深度研究】同链路）
- *   → 降级 multiSearch(10 引擎) + DeepSeek 摘要（maxTokens 4000，防拦腰截断）
+ *   → 降级 multiSearch(10 引擎) + DeepSeek 合成（maxTokens 4000，防拦腰截断）
  *   → 降级 Tavily → DuckDuckGo
+ *   检索词优先级：brandKeywords > 用户自定义指令（与模板 instructionPrompt 不同时）
+ *   > inputTemplate.topic/searchQuery/keywords > 模板 description 提炼
+ *
+ * 执行链（自定义任务路径，v3.00.25 真实性落地）：
+ *   指令提炼检索词 → 同款共享检索管线 → DeepSeek 按用户完整指令合成成品内容
+ *   （替代旧「仅生成 200 字执行摘要」的空转路径）
  *
  * @returns workflowRunId（启动失败时为 null，降级为记录模式）与 executionOutput
  * @throws 意外错误向上抛出，由调用方的执行级 catch 兜底
@@ -345,7 +459,10 @@ export async function executeScheduleTaskBusinessLogic(
     });
   }
 
-  if (task.templateId) {
+  // v3.00.25：模板查不到（如已下线的开发类模板）时降级为自定义指令真实执行路径，
+  // 避免存量任务执行产出空输出
+  const tpl = task.templateId ? findTemplate(task.templateId) : null;
+  if (tpl) {
     // Phase R 决议落地（最高指令 — 复用上游能力）：
     // 自动化任务与会话框【深度研究】同链路 → 优先调用 Python research-service
     // (planner + execution agents + aggregator 三阶段,生成 2000-4000 字研究报告)
@@ -353,141 +470,125 @@ export async function executeScheduleTaskBusinessLogic(
     // 失败降级链路（保持原有兜底）:
     //   research-service 不可达 → multiSearch 10 引擎聚合 + LLM 摘要
     //   multiSearch 全失败 → Tavily → DuckDuckGo
-    const tpl = findTemplate(task.templateId);
-    if (tpl) {
-      try {
-        // 从 inputTemplate 提取搜索关键词
-        // v3.00.18.04-beta 优先级升级:task.brandKeywords > topic > searchQuery > keywords > description 提炼
-        //   解决失败案例根因 #1:tpl-brand-sentiment 模板未配置具体品牌名称
-        //   用户现在可以在 UserSchedule.brandKeywords 配置具体品牌(如 "Nike"/"华为")
-        const input = tpl.inputTemplate as Record<string, unknown>;
-        const searchQuery = (task.brandKeywords && task.brandKeywords.trim().length > 0
-              ? task.brandKeywords.trim()
-              : null)
-          ?? (input?.topic as string)
-          ?? (input?.searchQuery as string)
-          ?? (input?.keywords as string)
-          ?? extractSearchQueryFromDescription(tpl.description ?? "", tpl.title ?? "");
+    try {
+      // v3.00.25 真实性落地：用户在创建弹窗自定义的指令优先于模板默认检索词。
+      // 弹窗始终把指令文本写入 UserSchedule.description；当指令与模板
+      // instructionPrompt 不同（用户改过）时，以用户指令提炼检索词，保证「配置即执行」。
+      const instruction = stripMountLines(task.description ?? "");
+      const customizedInstruction =
+        instruction.length > 0 && instruction !== (tpl.instructionPrompt ?? "").trim();
+      // 检索词优先级:brandKeywords > 用户自定义指令提炼 > topic > searchQuery > keywords > 模板 description 提炼
+      //   （v3.00.18.04-beta 根因 #1:品牌舆情模板未配置品牌名 → brandKeywords 兜底）
+      const input = tpl.inputTemplate as Record<string, unknown>;
+      const searchQuery = (task.brandKeywords && task.brandKeywords.trim().length > 0
+            ? task.brandKeywords.trim()
+            : null)
+        ?? (customizedInstruction ? (deriveSearchQueryFromInstruction(instruction) || null) : null)
+        ?? (input?.topic as string)
+        ?? (input?.searchQuery as string)
+        ?? (input?.keywords as string)
+        ?? extractSearchQueryFromDescription(tpl.description ?? "", tpl.title ?? "");
 
-        // Step 1 (优先): 调用上游 Python research-service,与会话框深度研究同链路
-        const researchResult = await callResearchService(searchQuery);
-        if (researchResult && researchResult.synthesis) {
-          // 上游已生成完整 Markdown 报告,直接作为执行输出
-          const sourceList = (researchResult.source_urls ?? [])
-            .slice(0, 30)
-            .map((url, i) => `${i + 1}. ${url}`)
-            .join("\n");
-          executionOutput = [
-            `# ${tpl.title ?? task.name}\n`,
-            `> **执行模式**:深度研究(research-service)`,
-            `> **耗时**:${Math.round(researchResult.total_duration_ms / 1000)}s`,
-            `> **参考来源**:${researchResult.source_urls?.length ?? 0} 个\n`,
-            researchResult.synthesis,
-            sourceList ? `\n\n## 参考来源\n${sourceList}` : "",
-          ].join("\n");
-          logger.info("[schedule-executor] research-service 执行成功", {
-            scheduleId: task.id,
-            durationMs: researchResult.total_duration_ms,
-            sourceCount: researchResult.source_urls?.length ?? 0,
-            degraded: researchResult.degraded,
-          });
-        } else {
-          // Step 2 (降级): research-service 不可达,走 multiSearch + LLM 摘要
-          // 注意:这里把 maxEngines 从 3 提升到 10,与会话框普通搜索保持一致
-          // (修复审查报告根因 #3:自动化与会话框流程不同步)
-          logger.info("[schedule-executor] 降级到 multiSearch 路径", { scheduleId: task.id });
+      // Step 1 (优先): 调用上游 Python research-service,与会话框深度研究同链路
+      const researchResult = await callResearchService(searchQuery);
+      if (researchResult && researchResult.synthesis) {
+        // 上游已生成完整 Markdown 报告,直接作为执行输出
+        const sourceList = (researchResult.source_urls ?? [])
+          .slice(0, 30)
+          .map((url, i) => `${i + 1}. ${url}`)
+          .join("\n");
+        executionOutput = [
+          `# ${tpl.title ?? task.name}\n`,
+          `> **执行模式**:深度研究(research-service)`,
+          `> **耗时**:${Math.round(researchResult.total_duration_ms / 1000)}s`,
+          `> **参考来源**:${researchResult.source_urls?.length ?? 0} 个\n`,
+          researchResult.synthesis,
+          sourceList ? `\n\n## 参考来源\n${sourceList}` : "",
+        ].join("\n");
+        logger.info("[schedule-executor] research-service 执行成功", {
+          scheduleId: task.id,
+          durationMs: researchResult.total_duration_ms,
+          sourceCount: researchResult.source_urls?.length ?? 0,
+          degraded: researchResult.degraded,
+        });
+      } else {
+        // Step 2 (降级): research-service 不可达,走共享检索管线（多引擎 → Tavily → DDG）
+        logger.info("[schedule-executor] 降级到 multiSearch 路径", { scheduleId: task.id });
+        const { searchContext } = await gatherSearchContext(searchQuery, task.id);
 
-          let searchContext = "";
-          let searchMode = "";
-
-          try {
-            const multiResult = await multiSearch(searchQuery, 10, false);
-            searchMode = `multiSearch(${multiResult.enginesUsed.join("+")})`;
-            searchContext = formatMultiSearchResult(multiResult, searchQuery);
-          } catch (multiErr) {
-            // multiSearch 全部引擎失败 → 降级到 Tavily → DuckDuckGo
-            logger.warn("[schedule-executor] multiSearch 全部引擎失败，降级到 Tavily/DDG", {
-              scheduleId: task.id,
-              error: extractErrorMessage(multiErr),
-            });
-
-            if (isTavilyAvailable()) {
-              try {
-                const tavilyResult = await searchWeb({
-                  query: searchQuery,
-                  topic: "news",
-                  days: 1,
-                  maxResults: 8,
-                  searchDepth: "basic",
-                  includeAnswer: true,
-                  timeoutMs: 15000,
-                });
-                searchMode = "Tavily";
-                const items = tavilyResult.results.map((r, i) =>
-                  `${i + 1}. [${r.title}](${r.url})\n   ${r.content?.slice(0, 200) ?? ""}`
-                ).join("\n\n");
-                searchContext = `## 搜索结果（${tavilyResult.results.length} 条，来源：${searchMode}）\n\n${items}`;
-                if (tavilyResult.answer) {
-                  searchContext = `## AI 摘要\n${tavilyResult.answer}\n\n${searchContext}`;
-                }
-              } catch (tavilyErr) {
-                logger.warn("[schedule-executor] Tavily 也失败，最终降级到 DuckDuckGo", {
-                  scheduleId: task.id,
-                  error: extractErrorMessage(tavilyErr),
-                });
-                const ddgRaw = await searchDuckDuckGo(searchQuery);
-                searchMode = "DuckDuckGo";
-                searchContext = `## 搜索结果（来源：${searchMode}）\n\n${ddgRaw}`;
-              }
-            } else {
-              // Tavily 未配置 → 直接用 DuckDuckGo
-              const ddgRaw = await searchDuckDuckGo(searchQuery);
-              searchMode = "DuckDuckGo";
-              searchContext = `## 搜索结果（来源：${searchMode}）\n\n${ddgRaw}`;
-            }
-          }
-
-          // LLM 基于真实搜索结果生成摘要
-          const systemPrompt = `你是一个自动化任务执行引擎。基于提供的真实搜索结果，生成简洁的中文摘要（不超过 300 字）。
+        // LLM 基于真实搜索结果按用户指令合成简报
+        const systemPrompt = `你是一个自动化任务执行引擎。基于提供的真实搜索结果，按任务指令生成结构化中文简报。
 要求：
 - 只基于提供的搜索结果撰写，不编造不存在的信息
-- 每条新闻注明来源和链接
+- 按任务指令要求的结构与风格组织内容（指令未指明时采用「要点分组 + 每条一句话概括」）
+- 每条信息注明来源和链接
 - 如果搜索结果为空或不可用，明确标注"搜索不可用"并说明原因`;
-          const userPrompt = `执行定时任务「${task.name}」\n\n任务描述：${task.description ?? tpl.description}\n\n${searchContext}`;
-          // maxTokens 800→4000（2026-09-10）：800 会把分节简报在 token 边界拦腰截断
-          // （事故：简报停在「《88 小时，AI」）；放开后正常简报约 1-2k token。
-          executionOutput = await callDeepSeekText({
-            systemPrompt,
-            userPrompt,
-            maxTokens: 4000,
-          });
-        }
-        // 不截断输出，保留完整内容供弹窗查看
-      } catch (llmErr) {
-        logger.warn("[schedule-executor] LLM 调用失败，降级为模板描述", {
-          scheduleId: task.id,
-          error: extractErrorMessage(llmErr),
+        const userPrompt = `执行定时任务「${task.name}」\n\n任务指令：${instruction || tpl.description}\n\n${searchContext}`;
+        // maxTokens 4000（2026-09-10）：800 会把分节简报在 token 边界拦腰截断
+        // （事故：简报停在「《88 小时，AI」）；放开后正常简报约 1-2k token。
+        executionOutput = await callDeepSeekText({
+          systemPrompt,
+          userPrompt,
+          maxTokens: 4000,
         });
-        executionOutput = `任务已触发：${tpl.description}`;
       }
-    }
-  } else {
-    // 无 Workflow 也无模板：使用任务描述直接调用 LLM 生成执行结果（手动新建兜底路径）
-    try {
-      const systemPrompt = `你是一个自动化任务执行引擎。用户创建了一个定时任务，请基于任务名称和描述，生成一段简洁的执行结果摘要（不超过 200 字）。
-如果任务描述不够具体，请给出合理的执行建议。不要编造虚假数据。`;
-      const userPrompt = `执行定时任务「${task.name}」\n\n任务描述：${task.description ?? "（无描述）"}\n\n请生成本次执行的结果摘要。`;
-      executionOutput = await callDeepSeekText({
-        systemPrompt,
-        userPrompt,
-        maxTokens: 400,
-      });
+      // 不截断输出，保留完整内容供弹窗查看
     } catch (llmErr) {
-      logger.warn("[schedule-executor] 手动任务 LLM 调用失败", {
+      logger.warn("[schedule-executor] LLM 调用失败，降级为模板描述", {
         scheduleId: task.id,
         error: extractErrorMessage(llmErr),
       });
-      executionOutput = `定时任务「${task.name}」已触发。${task.description ? `任务描述：${task.description}` : "建议关联任务模板以获得更丰富的执行结果。"}`;
+      executionOutput = `任务已触发：${tpl.description}`;
+    }
+  } else {
+    // v3.00.25 真实性落地：自定义任务与模板任务同能力 ——
+    // 真实检索（多引擎聚合 → Tavily → DDG）+ 按用户完整指令合成成品内容，
+    // 替代旧「仅生成 200 字执行摘要」的空转路径（用户配置的指令必须真实执行）。
+    try {
+      const instruction = stripMountLines(task.description ?? "");
+      const searchQuery = (task.brandKeywords && task.brandKeywords.trim().length > 0
+            ? task.brandKeywords.trim()
+            : null)
+        ?? (deriveSearchQueryFromInstruction(instruction) || null)
+        ?? task.name;
+
+      let searchContext = "";
+      try {
+        const gathered = await gatherSearchContext(searchQuery, task.id);
+        searchContext = gathered.searchContext;
+        logger.info("[schedule-executor] 自定义任务实时检索完成", {
+          scheduleId: task.id,
+          searchMode: gathered.searchMode,
+          searchQuery,
+        });
+      } catch (searchErr) {
+        // 检索全链路不可用：降级为纯指令执行（LLM 明确标注未经联网核实），不阻塞任务
+        logger.warn("[schedule-executor] 自定义任务检索不可用，降级为纯指令执行", {
+          scheduleId: task.id,
+          searchQuery,
+          error: extractErrorMessage(searchErr),
+        });
+      }
+
+      const systemPrompt = `你是一个自动化任务执行引擎。用户预先设定了一条定时任务指令，本次是你的定时执行。
+请真实执行该指令：优先基于提供的实时检索资料输出成品结果；资料不足的部分用你的知识谨慎补齐，不得编造具体数据或链接。
+输出为面向用户的中文成品内容本身（不是执行计划，不是"我将要去做什么"）。`;
+      const userPrompt = `执行定时任务「${task.name}」\n\n任务指令：\n${instruction || task.name}\n\n${
+        searchContext
+          ? `以下是刚检索到的实时资料：\n\n${searchContext}`
+          : "（本次实时检索不可用，请基于你的知识谨慎完成，并在开头注明「本次内容未经联网核实」。）"
+      }`;
+      executionOutput = await callDeepSeekText({
+        systemPrompt,
+        userPrompt,
+        maxTokens: 4000,
+      });
+    } catch (llmErr) {
+      logger.warn("[schedule-executor] 自定义任务执行失败", {
+        scheduleId: task.id,
+        error: extractErrorMessage(llmErr),
+      });
+      executionOutput = `定时任务「${task.name}」本次执行失败：${extractErrorMessage(llmErr) ?? "未知错误"}`;
     }
   }
 
@@ -537,6 +638,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
         name: true,
         description: true,
         cronExpression: true,
+        nextRunAt: true,
         targetWorkflowTemplateId: true,
         templateId: true,
         // v3.00.18.04-beta: 新增字段,用于多通道通知与品牌关键词
@@ -620,11 +722,69 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
     );
     const taskQueue = [...dueTasks];
     const processDueTask = async (task: (typeof dueTasks)[number]): Promise<void> => {
+      // ── 原子认领（P1 修复 2026-10-31：防重叠 tick 双触发）──
+      // busybox crond 每分钟起新 tick，上一 tick 的长任务（单任务最长 330s）未完成时，
+      // 本 tick 会重扫到同一批 due 任务：无认领机制会导致 execution/审计/业务执行
+      // 全量重复（重复外发邮件/IM）。以「扫描时读到的 nextRunAt」为乐观锁做 CAS
+      // 认领，仅认领成功的 tick 有权执行；失败路径沿用原语义（nextRunAt 已推进，不重试）。
+      const cronParser = parseCronExpression(task.cronExpression);
+      if (!cronParser) {
+        // cron 表达式无效：无可执行副作用，无双发风险；不推进 nextRunAt（与原实现
+        // 一致，每 tick 记一次 skipped 便于运维发现坏表达式）
+        try {
+          await prisma.scheduleExecution.create({
+            data: {
+              scheduleId: task.id,
+              workspaceId: task.workspaceId,
+              status: "skipped",
+              triggerType: "cron",
+              finishedAt: new Date(),
+              errorMessage: `Invalid cron expression: ${task.cronExpression}`,
+            },
+          });
+          result.skipped++;
+
+          void writeAuditLog({
+            actor: "system",
+            action: AuditAction.SCHEDULE_EXECUTION_SKIPPED,
+            targetType: "userSchedule",
+            targetId: task.id,
+            detail: `定时任务 "${task.name}" 被跳过：cron 表达式无效`,
+            riskLevel: "low",
+            workspaceId: task.workspaceId,
+            contextSnapshot: {
+              cronExpression: task.cronExpression,
+            },
+          });
+        } catch (invalidCronErr) {
+          logger.warn("[user-cron-runner] 无效 cron 表达式 skipped 记录失败", {
+            scheduleId: task.id,
+            error: extractErrorMessage(invalidCronErr) ?? "未知错误",
+          });
+        }
+        return;
+      }
+
+      // CAS 认领：where 带上扫描值（Date 或 null 皆可精确匹配），值已变 = 已被其他 tick 认领
+      const plannedNextRunAt = cronParser.next(now);
+      const claim = await prisma.userSchedule.updateMany({
+        where: { id: task.id, nextRunAt: task.nextRunAt },
+        data: { nextRunAt: plannedNextRunAt, lastRunAt: now },
+      });
+      if (claim.count === 0) {
+        logger.info("[user-cron-runner] 任务已被其他 tick 认领，本 tick 跳过", {
+          scheduleId: task.id,
+          name: task.name,
+        });
+        return;
+      }
+
       // execution 声明在 try 外,使 catch 块也能访问(用于失败邮件通知的 executionId)
       let execution: { id: string } | null = null;
       try {
         // 创建执行记录
         // v3.00.18.04-beta: 初始化 lastHeartbeatAt,用于 tick 超时检测僵尸执行
+        // （lastRunAt / nextRunAt 已在上方 CAS 认领中一并推进，此处不再单独更新）
         execution = await prisma.scheduleExecution.create({
           data: {
             scheduleId: task.id,
@@ -650,48 +810,6 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
             executionId: execution.id,
             cronExpression: task.cronExpression,
           },
-        });
-
-        // 更新 schedule.lastRunAt
-        await prisma.userSchedule.update({
-          where: { id: task.id },
-          data: { lastRunAt: now },
-        });
-
-        // 计算下次执行时间
-        const cronParser = parseCronExpression(task.cronExpression);
-        if (!cronParser) {
-          // cron 表达式解析失败 → 标记 skipped
-          await prisma.scheduleExecution.update({
-            where: { id: execution.id },
-            data: {
-              status: "skipped",
-              finishedAt: new Date(),
-              errorMessage: `Invalid cron expression: ${task.cronExpression}`,
-            },
-          });
-          result.skipped++;
-
-          void writeAuditLog({
-            actor: "system",
-            action: AuditAction.SCHEDULE_EXECUTION_SKIPPED,
-            targetType: "userSchedule",
-            targetId: task.id,
-            detail: `定时任务 "${task.name}" 被跳过：cron 表达式无效`,
-            riskLevel: "low",
-            workspaceId: task.workspaceId,
-            contextSnapshot: {
-              executionId: execution.id,
-              cronExpression: task.cronExpression,
-            },
-          });
-          return; // T-R3 重构：原循环 continue，改为函数内 return
-        }
-
-        const nextRunAt = cronParser.next(now);
-        await prisma.userSchedule.update({
-          where: { id: task.id },
-          data: { nextRunAt },
         });
 
         // Phase 3：始终创建 WorkflowRun + 执行业务逻辑
@@ -725,7 +843,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
           workspaceId: task.workspaceId,
           contextSnapshot: {
             executionId: execution.id,
-            nextRunAt: nextRunAt.toISOString(),
+            nextRunAt: plannedNextRunAt.toISOString(),
           },
           ...(workflowRunId ? { workflowRunId } : {}),
         });

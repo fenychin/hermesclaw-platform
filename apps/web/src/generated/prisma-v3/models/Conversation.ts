@@ -30,6 +30,11 @@ export type ConversationMinAggregateOutputType = {
   userId: string | null
   title: string | null
   projectId: string | null
+  agentAutoReply: string | null
+  humanTakeoverMode: string | null
+  takeoverByUserId: string | null
+  takeoverAt: Date | null
+  takeoverPendingReason: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -40,6 +45,11 @@ export type ConversationMaxAggregateOutputType = {
   userId: string | null
   title: string | null
   projectId: string | null
+  agentAutoReply: string | null
+  humanTakeoverMode: string | null
+  takeoverByUserId: string | null
+  takeoverAt: Date | null
+  takeoverPendingReason: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -50,6 +60,11 @@ export type ConversationCountAggregateOutputType = {
   userId: number
   title: number
   projectId: number
+  agentAutoReply: number
+  humanTakeoverMode: number
+  takeoverByUserId: number
+  takeoverAt: number
+  takeoverPendingReason: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -62,6 +77,11 @@ export type ConversationMinAggregateInputType = {
   userId?: true
   title?: true
   projectId?: true
+  agentAutoReply?: true
+  humanTakeoverMode?: true
+  takeoverByUserId?: true
+  takeoverAt?: true
+  takeoverPendingReason?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -72,6 +92,11 @@ export type ConversationMaxAggregateInputType = {
   userId?: true
   title?: true
   projectId?: true
+  agentAutoReply?: true
+  humanTakeoverMode?: true
+  takeoverByUserId?: true
+  takeoverAt?: true
+  takeoverPendingReason?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -82,6 +107,11 @@ export type ConversationCountAggregateInputType = {
   userId?: true
   title?: true
   projectId?: true
+  agentAutoReply?: true
+  humanTakeoverMode?: true
+  takeoverByUserId?: true
+  takeoverAt?: true
+  takeoverPendingReason?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -165,6 +195,11 @@ export type ConversationGroupByOutputType = {
   userId: string | null
   title: string
   projectId: string | null
+  agentAutoReply: string
+  humanTakeoverMode: string
+  takeoverByUserId: string | null
+  takeoverAt: Date | null
+  takeoverPendingReason: string | null
   createdAt: Date
   updatedAt: Date
   _count: ConversationCountAggregateOutputType | null
@@ -196,6 +231,11 @@ export type ConversationWhereInput = {
   userId?: Prisma.StringNullableFilter<"Conversation"> | string | null
   title?: Prisma.StringFilter<"Conversation"> | string
   projectId?: Prisma.StringNullableFilter<"Conversation"> | string | null
+  agentAutoReply?: Prisma.StringFilter<"Conversation"> | string
+  humanTakeoverMode?: Prisma.StringFilter<"Conversation"> | string
+  takeoverByUserId?: Prisma.StringNullableFilter<"Conversation"> | string | null
+  takeoverAt?: Prisma.DateTimeNullableFilter<"Conversation"> | Date | string | null
+  takeoverPendingReason?: Prisma.StringNullableFilter<"Conversation"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Conversation"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Conversation"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -208,6 +248,11 @@ export type ConversationOrderByWithRelationInput = {
   userId?: Prisma.SortOrderInput | Prisma.SortOrder
   title?: Prisma.SortOrder
   projectId?: Prisma.SortOrderInput | Prisma.SortOrder
+  agentAutoReply?: Prisma.SortOrder
+  humanTakeoverMode?: Prisma.SortOrder
+  takeoverByUserId?: Prisma.SortOrderInput | Prisma.SortOrder
+  takeoverAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  takeoverPendingReason?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
@@ -223,6 +268,11 @@ export type ConversationWhereUniqueInput = Prisma.AtLeast<{
   userId?: Prisma.StringNullableFilter<"Conversation"> | string | null
   title?: Prisma.StringFilter<"Conversation"> | string
   projectId?: Prisma.StringNullableFilter<"Conversation"> | string | null
+  agentAutoReply?: Prisma.StringFilter<"Conversation"> | string
+  humanTakeoverMode?: Prisma.StringFilter<"Conversation"> | string
+  takeoverByUserId?: Prisma.StringNullableFilter<"Conversation"> | string | null
+  takeoverAt?: Prisma.DateTimeNullableFilter<"Conversation"> | Date | string | null
+  takeoverPendingReason?: Prisma.StringNullableFilter<"Conversation"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Conversation"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Conversation"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -235,6 +285,11 @@ export type ConversationOrderByWithAggregationInput = {
   userId?: Prisma.SortOrderInput | Prisma.SortOrder
   title?: Prisma.SortOrder
   projectId?: Prisma.SortOrderInput | Prisma.SortOrder
+  agentAutoReply?: Prisma.SortOrder
+  humanTakeoverMode?: Prisma.SortOrder
+  takeoverByUserId?: Prisma.SortOrderInput | Prisma.SortOrder
+  takeoverAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  takeoverPendingReason?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.ConversationCountOrderByAggregateInput
@@ -251,6 +306,11 @@ export type ConversationScalarWhereWithAggregatesInput = {
   userId?: Prisma.StringNullableWithAggregatesFilter<"Conversation"> | string | null
   title?: Prisma.StringWithAggregatesFilter<"Conversation"> | string
   projectId?: Prisma.StringNullableWithAggregatesFilter<"Conversation"> | string | null
+  agentAutoReply?: Prisma.StringWithAggregatesFilter<"Conversation"> | string
+  humanTakeoverMode?: Prisma.StringWithAggregatesFilter<"Conversation"> | string
+  takeoverByUserId?: Prisma.StringNullableWithAggregatesFilter<"Conversation"> | string | null
+  takeoverAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Conversation"> | Date | string | null
+  takeoverPendingReason?: Prisma.StringNullableWithAggregatesFilter<"Conversation"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Conversation"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Conversation"> | Date | string
 }
@@ -260,6 +320,11 @@ export type ConversationCreateInput = {
   userId?: string | null
   title: string
   projectId?: string | null
+  agentAutoReply?: string
+  humanTakeoverMode?: string
+  takeoverByUserId?: string | null
+  takeoverAt?: Date | string | null
+  takeoverPendingReason?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutConversationsInput
@@ -272,6 +337,11 @@ export type ConversationUncheckedCreateInput = {
   userId?: string | null
   title: string
   projectId?: string | null
+  agentAutoReply?: string
+  humanTakeoverMode?: string
+  takeoverByUserId?: string | null
+  takeoverAt?: Date | string | null
+  takeoverPendingReason?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   messages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutConversationInput
@@ -282,6 +352,11 @@ export type ConversationUpdateInput = {
   userId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentAutoReply?: Prisma.StringFieldUpdateOperationsInput | string
+  humanTakeoverMode?: Prisma.StringFieldUpdateOperationsInput | string
+  takeoverByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  takeoverAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  takeoverPendingReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutConversationsNestedInput
@@ -294,6 +369,11 @@ export type ConversationUncheckedUpdateInput = {
   userId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentAutoReply?: Prisma.StringFieldUpdateOperationsInput | string
+  humanTakeoverMode?: Prisma.StringFieldUpdateOperationsInput | string
+  takeoverByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  takeoverAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  takeoverPendingReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   messages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutConversationNestedInput
@@ -305,6 +385,11 @@ export type ConversationCreateManyInput = {
   userId?: string | null
   title: string
   projectId?: string | null
+  agentAutoReply?: string
+  humanTakeoverMode?: string
+  takeoverByUserId?: string | null
+  takeoverAt?: Date | string | null
+  takeoverPendingReason?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -314,6 +399,11 @@ export type ConversationUpdateManyMutationInput = {
   userId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentAutoReply?: Prisma.StringFieldUpdateOperationsInput | string
+  humanTakeoverMode?: Prisma.StringFieldUpdateOperationsInput | string
+  takeoverByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  takeoverAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  takeoverPendingReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -324,6 +414,11 @@ export type ConversationUncheckedUpdateManyInput = {
   userId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentAutoReply?: Prisma.StringFieldUpdateOperationsInput | string
+  humanTakeoverMode?: Prisma.StringFieldUpdateOperationsInput | string
+  takeoverByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  takeoverAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  takeoverPendingReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -344,6 +439,11 @@ export type ConversationCountOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   title?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
+  agentAutoReply?: Prisma.SortOrder
+  humanTakeoverMode?: Prisma.SortOrder
+  takeoverByUserId?: Prisma.SortOrder
+  takeoverAt?: Prisma.SortOrder
+  takeoverPendingReason?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -354,6 +454,11 @@ export type ConversationMaxOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   title?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
+  agentAutoReply?: Prisma.SortOrder
+  humanTakeoverMode?: Prisma.SortOrder
+  takeoverByUserId?: Prisma.SortOrder
+  takeoverAt?: Prisma.SortOrder
+  takeoverPendingReason?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -364,6 +469,11 @@ export type ConversationMinOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   title?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
+  agentAutoReply?: Prisma.SortOrder
+  humanTakeoverMode?: Prisma.SortOrder
+  takeoverByUserId?: Prisma.SortOrder
+  takeoverAt?: Prisma.SortOrder
+  takeoverPendingReason?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -434,6 +544,11 @@ export type ConversationCreateWithoutWorkspaceInput = {
   userId?: string | null
   title: string
   projectId?: string | null
+  agentAutoReply?: string
+  humanTakeoverMode?: string
+  takeoverByUserId?: string | null
+  takeoverAt?: Date | string | null
+  takeoverPendingReason?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   messages?: Prisma.ConversationMessageCreateNestedManyWithoutConversationInput
@@ -444,6 +559,11 @@ export type ConversationUncheckedCreateWithoutWorkspaceInput = {
   userId?: string | null
   title: string
   projectId?: string | null
+  agentAutoReply?: string
+  humanTakeoverMode?: string
+  takeoverByUserId?: string | null
+  takeoverAt?: Date | string | null
+  takeoverPendingReason?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   messages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutConversationInput
@@ -484,6 +604,11 @@ export type ConversationScalarWhereInput = {
   userId?: Prisma.StringNullableFilter<"Conversation"> | string | null
   title?: Prisma.StringFilter<"Conversation"> | string
   projectId?: Prisma.StringNullableFilter<"Conversation"> | string | null
+  agentAutoReply?: Prisma.StringFilter<"Conversation"> | string
+  humanTakeoverMode?: Prisma.StringFilter<"Conversation"> | string
+  takeoverByUserId?: Prisma.StringNullableFilter<"Conversation"> | string | null
+  takeoverAt?: Prisma.DateTimeNullableFilter<"Conversation"> | Date | string | null
+  takeoverPendingReason?: Prisma.StringNullableFilter<"Conversation"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Conversation"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Conversation"> | Date | string
 }
@@ -493,6 +618,11 @@ export type ConversationCreateWithoutMessagesInput = {
   userId?: string | null
   title: string
   projectId?: string | null
+  agentAutoReply?: string
+  humanTakeoverMode?: string
+  takeoverByUserId?: string | null
+  takeoverAt?: Date | string | null
+  takeoverPendingReason?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutConversationsInput
@@ -504,6 +634,11 @@ export type ConversationUncheckedCreateWithoutMessagesInput = {
   userId?: string | null
   title: string
   projectId?: string | null
+  agentAutoReply?: string
+  humanTakeoverMode?: string
+  takeoverByUserId?: string | null
+  takeoverAt?: Date | string | null
+  takeoverPendingReason?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -529,6 +664,11 @@ export type ConversationUpdateWithoutMessagesInput = {
   userId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentAutoReply?: Prisma.StringFieldUpdateOperationsInput | string
+  humanTakeoverMode?: Prisma.StringFieldUpdateOperationsInput | string
+  takeoverByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  takeoverAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  takeoverPendingReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutConversationsNestedInput
@@ -540,6 +680,11 @@ export type ConversationUncheckedUpdateWithoutMessagesInput = {
   userId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentAutoReply?: Prisma.StringFieldUpdateOperationsInput | string
+  humanTakeoverMode?: Prisma.StringFieldUpdateOperationsInput | string
+  takeoverByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  takeoverAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  takeoverPendingReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -549,6 +694,11 @@ export type ConversationCreateManyWorkspaceInput = {
   userId?: string | null
   title: string
   projectId?: string | null
+  agentAutoReply?: string
+  humanTakeoverMode?: string
+  takeoverByUserId?: string | null
+  takeoverAt?: Date | string | null
+  takeoverPendingReason?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -558,6 +708,11 @@ export type ConversationUpdateWithoutWorkspaceInput = {
   userId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentAutoReply?: Prisma.StringFieldUpdateOperationsInput | string
+  humanTakeoverMode?: Prisma.StringFieldUpdateOperationsInput | string
+  takeoverByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  takeoverAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  takeoverPendingReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   messages?: Prisma.ConversationMessageUpdateManyWithoutConversationNestedInput
@@ -568,6 +723,11 @@ export type ConversationUncheckedUpdateWithoutWorkspaceInput = {
   userId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentAutoReply?: Prisma.StringFieldUpdateOperationsInput | string
+  humanTakeoverMode?: Prisma.StringFieldUpdateOperationsInput | string
+  takeoverByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  takeoverAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  takeoverPendingReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   messages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutConversationNestedInput
@@ -578,6 +738,11 @@ export type ConversationUncheckedUpdateManyWithoutWorkspaceInput = {
   userId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agentAutoReply?: Prisma.StringFieldUpdateOperationsInput | string
+  humanTakeoverMode?: Prisma.StringFieldUpdateOperationsInput | string
+  takeoverByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  takeoverAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  takeoverPendingReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -619,6 +784,11 @@ export type ConversationSelect<ExtArgs extends runtime.Types.Extensions.Internal
   userId?: boolean
   title?: boolean
   projectId?: boolean
+  agentAutoReply?: boolean
+  humanTakeoverMode?: boolean
+  takeoverByUserId?: boolean
+  takeoverAt?: boolean
+  takeoverPendingReason?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -632,6 +802,11 @@ export type ConversationSelectCreateManyAndReturn<ExtArgs extends runtime.Types.
   userId?: boolean
   title?: boolean
   projectId?: boolean
+  agentAutoReply?: boolean
+  humanTakeoverMode?: boolean
+  takeoverByUserId?: boolean
+  takeoverAt?: boolean
+  takeoverPendingReason?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -643,6 +818,11 @@ export type ConversationSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.
   userId?: boolean
   title?: boolean
   projectId?: boolean
+  agentAutoReply?: boolean
+  humanTakeoverMode?: boolean
+  takeoverByUserId?: boolean
+  takeoverAt?: boolean
+  takeoverPendingReason?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -654,11 +834,16 @@ export type ConversationSelectScalar = {
   userId?: boolean
   title?: boolean
   projectId?: boolean
+  agentAutoReply?: boolean
+  humanTakeoverMode?: boolean
+  takeoverByUserId?: boolean
+  takeoverAt?: boolean
+  takeoverPendingReason?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ConversationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "userId" | "title" | "projectId" | "createdAt" | "updatedAt", ExtArgs["result"]["conversation"]>
+export type ConversationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "userId" | "title" | "projectId" | "agentAutoReply" | "humanTakeoverMode" | "takeoverByUserId" | "takeoverAt" | "takeoverPendingReason" | "createdAt" | "updatedAt", ExtArgs["result"]["conversation"]>
 export type ConversationInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   messages?: boolean | Prisma.Conversation$messagesArgs<ExtArgs>
@@ -683,6 +868,11 @@ export type $ConversationPayload<ExtArgs extends runtime.Types.Extensions.Intern
     userId: string | null
     title: string
     projectId: string | null
+    agentAutoReply: string
+    humanTakeoverMode: string
+    takeoverByUserId: string | null
+    takeoverAt: Date | null
+    takeoverPendingReason: string | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["conversation"]>
@@ -1115,6 +1305,11 @@ export interface ConversationFieldRefs {
   readonly userId: Prisma.FieldRef<"Conversation", 'String'>
   readonly title: Prisma.FieldRef<"Conversation", 'String'>
   readonly projectId: Prisma.FieldRef<"Conversation", 'String'>
+  readonly agentAutoReply: Prisma.FieldRef<"Conversation", 'String'>
+  readonly humanTakeoverMode: Prisma.FieldRef<"Conversation", 'String'>
+  readonly takeoverByUserId: Prisma.FieldRef<"Conversation", 'String'>
+  readonly takeoverAt: Prisma.FieldRef<"Conversation", 'DateTime'>
+  readonly takeoverPendingReason: Prisma.FieldRef<"Conversation", 'String'>
   readonly createdAt: Prisma.FieldRef<"Conversation", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Conversation", 'DateTime'>
 }

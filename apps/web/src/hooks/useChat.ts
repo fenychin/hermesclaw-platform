@@ -3,8 +3,10 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { apiClient } from "@/lib/api-client";
 import { parseSSEStream } from "@/lib/sse-parser";
+import { pruneHistoryForLlmContext } from "@/lib/chat-history";
 import { truncateTitle } from "@/lib/utils";
 import { toast } from "sonner";
+import type { ConfigDoctorCardData } from "@/types/config-doctor";
 // Phase 5.8：LLM 工具调用状态反馈 — 监听 browser_tool_start/end SSE 帧更新呼吸边框状态
 import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
 import {
@@ -99,12 +101,37 @@ export interface Trace {
   steps?: TraceStep[];
 }
 
+/**
+ * 流式执行阶段（2026-11-08 对话透明化）
+ *
+ * 由内核 SSE {type:"stage"} 帧驱动：模型路由 → 分析 → 工具节点 → 成文。
+ * 与 trace 的关系：stage 是「面向用户的一句话进度」，trace 是结构化步骤；
+ * 二者并行下发，UI 用 stage 渲染实时时间线，用 trace 渲染可展开的节点详情。
+ */
+export interface StreamStage {
+  /** 稳定 ID（工具节点使用 stepId，其余使用 stage 名） */
+  id: string;
+  stage: string;
+  label: string;
+  detail?: string;
+  status: "running" | "passed" | "error";
+  /** 本地接收时间（用于计时，不依赖服务端时钟） */
+  at: number;
+  durationMs?: number;
+}
+
 export interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
   trace?: unknown; // To store the reasoning trace object directly for display
+  /**
+   * 本轮思考过程（reasoning_content 累积）。
+   * 流式结束后不再丢弃——完成消息与历史回放都能通过 ThinkingBlock 查看，
+   * 保证「推理透明化」不随流结束而消失。
+   */
+  reasoning?: string;
   /** 内容类型标记：由后端 SSE { type: "contentType" } 事件显式打标，前端只读取不做猜测 */
   contentType?: MessageContentType;
   /**
@@ -116,6 +143,13 @@ export interface Message {
   workflowRunId?: string | null;
   /** 关联 traceId：用于「查看 AI 推理过程」面板从 /api/reasoning-traces/[id] 拉取完整 trace。 */
   traceId?: string | null;
+  // 2026-10-15 项目多用户协作：发送者归属（项目共享会话多发送者渲染）
+  /** user 消息的发送者用户 ID（历史加载时来自 DB；本机新消息为当前用户） */
+  senderUserId?: string | null;
+  /** assistant 消息的智能体归属（@智能体 回复 / 讨论发言） */
+  senderAgentId?: string | null;
+  /** 发送者显示名（用户名或智能体名，渲染用冗余快照） */
+  senderName?: string | null;
 }
 
 /**
@@ -141,7 +175,27 @@ export interface Message {
  *  - flushPending     手动触发回放（挂载/网络恢复/保存成功后自动，通常无需手动）
  *  - reconnectStatus  P1-16 SSE 重连状态："idle" | "reconnecting" | "fallback-polling"
  */
-export function useChat() {
+export function useChat(options?: {
+  /** 2026-11-03 后台任务持久化：服务端响应头返回 X-Bg-Run-Id 时回调（话题页据此注册跨路由恢复） */
+  onBackgroundRunId?: (runId: string) => void;
+  /**
+   * loadConversation 成功落定后回调（会话 ID + 消息列表）。
+   * 对话页据此把加载的历史对话归属到当前话题（回填 topic.conversationId +
+   * 以首条用户消息命名，话题元数据，2026-11-13 单视图语义）。
+   */
+  onConversationLoaded?: (
+    conversationId: string,
+    messages: Array<{ role: string; content: string }>,
+  ) => void;
+}) {
+  // options 回调 ref 镜像：loadConversation 为稳定 useCallback（dep 仅 clearStreamingState），
+  // 不得引用 options 对象本身（每渲染重建会把 loadConversation 一并 churn，
+  // 上游 ?load= effect 依赖 loadConversation 会造成重复加载），故经 ref 读最新回调。
+  const onConversationLoadedRef = useRef(options?.onConversationLoaded);
+  useEffect(() => {
+    onConversationLoadedRef.current = options?.onConversationLoaded;
+  });
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
@@ -151,6 +205,18 @@ export function useChat() {
    * —— 传递给 MarkdownRenderer.reasoning prop，用 ThinkingBlock 折叠展示
    */
   const [streamingReasoning, setStreamingReasoning] = useState("");
+  /**
+   * 装配阶段进度（2026-11-05）：终稿装配（模板拼接 / 视觉自检 / 回炉修复）的当前阶段。
+   * 由 SSE {type:"progress"} 帧驱动——正文流停止增长后的 1-5 分钟装配窗口内，
+   * UI 需要它区分「装配中」与「卡死」。null = 无装配阶段（普通对话或未开始）。
+   */
+  const [streamPhase, setStreamPhase] = useState<{ label: string; detail?: string; at: number } | null>(null);
+  /**
+   * 实时执行阶段时间线（2026-11-08）：内核 stage 帧驱动。
+   * 用户在等待首个正文 token 时即可看到「分析问题 → 加载技能 → 生成答复」，
+   * 而不是只有一个无内容的转圈。
+   */
+  const [streamStages, setStreamStages] = useState<StreamStage[]>([]);
   const [currentTrace, setCurrentTrace] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -161,12 +227,29 @@ export function useChat() {
    * 每次 sendMessage 开始时重置为 null。
    */
   const [deniedResources, setDeniedResources] = useState<Array<{ resourceClass: string; reasonCode: string }> | null>(null);
+  /**
+   * PR-1.5：配置体检卡片数据（`type: "configDoctorReport"` SSE 帧）。
+   *
+   * 内核在 config_doctor 工具成功返回后推送；服务端已按角色裁剪
+   * `detailLevel`（ADMIN/OWNER=full，其他=summary）。每次新一轮对话重置。
+   */
+  const [configDoctorReport, setConfigDoctorReport] = useState<ConfigDoctorCardData | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  // ── 2026-11-03 后台任务持久化 ────────────────────────────────
+  // 当前对话的服务端后台运行 ID（响应头 X-Bg-Run-Id）：
+  // - 「停止」按钮通过 /api/chat/stop { runId } 显式停止上游生成；
+  // - 客户端切路由后，话题页凭该 ID 轮询 /api/chat/background 恢复进度。
+  const bgRunIdRef = useRef<string | null>(null);
+  // 区分「用户点停止」与「路由切换导致的 fetch abort」：
+  // 前者前端落库部分内容；后者跳过前端落库，由服务端完成后落库完整内容。
+  const intentionalStopRef = useRef(false);
   /** 当前持久化对话 ID（ref 供回调闭包，state 供组件消费） */
   const conversationIdRef = useRef<string | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
   /** 当前项目 ID（ref 供回调闭包，防持久化新建会话时上下文丢失） */
   const projectIdRef = useRef<string | null>(null);
+  /** 本轮回复的智能体归属（sendMessage 时捕获，持久化 assistant 消息时写入 senderAgentId） */
+  const lastAgentIdRef = useRef<string | null>(null);
   /** 持久化并发锁：防止多个 persistConversation 并发执行导致重复创建会话/消息错位 */
   const persistingRef = useRef<Promise<void> | null>(null);
 
@@ -228,6 +311,8 @@ export function useChat() {
     streamingReasoningRef.current = "";
     setStreamingContent("");
     setStreamingReasoning("");
+    setStreamPhase(null);
+    setStreamStages([]);
   }, []);
 
   // PERF: 同理，用 ref 持有 isStreaming 避免 sendMessage 在流式开始/结束时重建
@@ -354,6 +439,7 @@ export function useChat() {
                 safeAssistant,
                 traceObj,
                 assoc,
+                lastAgentIdRef.current || undefined,
               );
             } catch (assistantErr) {
               // trace 数据不满足约束时，剥离 trace 降级保存纯文本，避免用户数据丢失
@@ -364,6 +450,7 @@ export function useChat() {
                 safeAssistant,
                 undefined,
                 assoc,
+                lastAgentIdRef.current || undefined,
               );
             }
           }
@@ -411,10 +498,12 @@ export function useChat() {
      *   - 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
      *   - ChatMessageSchema.projectContext 已标 @deprecated（向后兼容旧客户端）
      */
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research" | "deep_mode", traceId?: string, liveBrowserSessionId?: string, agentId?: string, images?: string[], pluginSkillIds?: string[]) => {
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research" | "deep_mode", traceId?: string, liveBrowserSessionId?: string, agentId?: string, images?: string[], pluginSkillIds?: string[], selectedConnectorIds?: string[]) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
+      // 2026-10-15 项目多用户协作：捕获本轮智能体归属（assistant 消息持久化时写入 senderAgentId）
+      lastAgentIdRef.current = agentId || null;
 
       const userMessage: Message = {
         id: genMessageId(),
@@ -426,9 +515,24 @@ export function useChat() {
       setMessages((prev) => [...prev, userMessage]);
       setIsStreaming(true);
       clearStreamingState();
+      // 本地占位阶段（2026-11-08）：请求发出到服务端首个 stage 帧之间，
+      // 用户至少能看到「正在准备上下文」这条真实状态，而不是空转圈。
+      // 服务端阶段到达后由 stage 处理器移除该占位（id 前缀 stage:local-）。
+      setStreamStages([
+        {
+          id: "stage:local-prepare",
+          stage: "prepare",
+          label: "正在准备上下文",
+          status: "running",
+          at: Date.now(),
+        },
+      ]);
       setError(null);
       // P1-7：每次新对话开始时重置 deniedResources
       setDeniedResources(null);
+      // PR-1.5：配置体检卡片仅属于上一轮，新一轮开始时清空
+      setConfigDoctorReport(null);
+      setStreamPhase(null);
 
       // P1-16: 重置重连状态（每次新对话开始时清零）
       reconnectCountRef.current = 0;
@@ -436,6 +540,9 @@ export function useChat() {
       setReconnectStatus("idle");
 
       abortControllerRef.current = new AbortController();
+      // 2026-11-03 后台持久化：新一轮对话重置后台运行 ID 与停止标记
+      bgRunIdRef.current = null;
+      intentionalStopRef.current = false;
 
       let fullContent = "";
       // reasoning 累积器：独立于 fullContent，避免污染正文流
@@ -451,16 +558,21 @@ export function useChat() {
       // P0 修复（2026-07-24）：assistant 消息 content 可能为空（工具调用场景下只返回 tool_calls 无文本），
       //   给空 content 填充占位符 "."，避免后端 ChatMessageSchema min(1) 校验失败导致后续对话全部 400。
       // Phase 3：content 支持多模态数组（最后一条 user 消息可能升级为 parts 数组）
+      // 2026-11-05：历史卫生裁剪（pruneHistoryForLlmContext）——PPT 生成轮落库的完整
+      //   HTML 交付物（105-120K 字符）作为历史整段回传会撑爆 /api/chat 校验（实测
+      //   messages.3.content 超限 400），且每轮白烧 ~40k tokens 输入；历史只保留头部
+      //   窗口供上下文参照，完整交付物已落库不丢数据。本轮用户消息不裁。
+      const requestSource: Array<{ role: "user" | "assistant"; content: string }> = [
+        ...messagesRef.current,
+        { role: "user", content: finalContent },
+      ] as Array<{ role: "user" | "assistant"; content: string }>;
       const requestMessages: Array<{
         role: "user" | "assistant";
         content: string | Array<
           | { type: "text"; text: string }
           | { type: "image_url"; image_url: { url: string } }
         >;
-      }> = ([
-        ...messagesRef.current,
-        { role: "user", content: finalContent },
-      ] as Array<{ role: "user" | "assistant"; content: string }>).map((m) => ({
+      }> = pruneHistoryForLlmContext(requestSource).map((m) => ({
         role: m.role,
         content: m.content && m.content.length > 0 ? m.content : ".",
       }));
@@ -494,7 +606,12 @@ export function useChat() {
       > => {
         const response = await fetch("/api/chat", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            // 2026-11-03 重连去重：SSE 断流重发会让服务端注册新的后台运行，
+            // 上一条仍在生成 → 传上次的 runId 让服务端先停掉旧运行，避免双份计费。
+            ...(bgRunIdRef.current ? { "X-Prev-Bg-Run-Id": bgRunIdRef.current } : {}),
+          },
           body: JSON.stringify({
             messages: requestMessages,
             systemPrompt,
@@ -514,6 +631,8 @@ export function useChat() {
             agentId,
             // 插件挂载（P1 显式通道）：+ 菜单勾选的插件 skillId，后端注入完整 SKILL.md
             pluginSkillIds,
+            // 连接器挂载（2026-10-30 能力调用闭环）：后端据此在能力目录标记优先并注入调用协议
+            selectedConnectorIds,
           }),
           signal: abortControllerRef.current!.signal,
         });
@@ -547,6 +666,14 @@ export function useChat() {
           const err = new Error(serverMsg + nextStepHint);
           (err as { httpStatus?: number }).httpStatus = response.status;
           throw err;
+        }
+
+        // ── 2026-11-03 后台任务持久化：捕获服务端后台运行 ID ──
+        // 服务端为每次对话注册后台运行（客户端断开后继续生成直到完成）。
+        const bgRunId = response.headers.get("X-Bg-Run-Id");
+        if (bgRunId) {
+          bgRunIdRef.current = bgRunId;
+          options?.onBackgroundRunId?.(bgRunId);
         }
 
         // ── 关键修复：识别 deliverable JSON 响应 ──────────────────────
@@ -583,6 +710,9 @@ export function useChat() {
         // 但 body 实际是 JSON。若首字节为 `{`，直接读取整体并按 JSON 解析。
         // 修复 v3.00.14：peekReader 读取后必须 releaseLock，否则后续
         //   response.body.getReader() 会报 ReadableStream locked 错误。
+        // 2026-11-08：peek 出来的首块不能丢——它包含初始 trace 与 route/thinking
+        //   stage 帧；旧实现 releaseLock 后直接丢弃，导致时间线从工具阶段才开始。
+        let peekedChunk: Uint8Array | null = null;
         if (
           responseContentType.includes("text/event-stream") &&
           response.body
@@ -591,6 +721,7 @@ export function useChat() {
           try {
             peekReader = response.body.getReader();
             const { value: firstChunk } = await peekReader.read();
+            peekedChunk = firstChunk ?? null;
             const firstByte = firstChunk && firstChunk.length > 0 ? firstChunk[0] : 0;
             if (firstByte === 123 /* { */) {
               const chunks: Uint8Array[] = firstChunk ? [firstChunk] : [];
@@ -655,14 +786,25 @@ export function useChat() {
               scheduleStreamingFlush();
               const currentTraceObj = traceObj as Trace;
               if (currentTraceObj?.steps && currentTraceObj.steps.length > 0) {
-                // 结构共享替代 JSON 深拷贝：reasoning 只追加到最后一步，
+                // 结构共享替代 JSON 深拷贝：reasoning 只追加到「模型推理」步骤，
                 // 其余 steps/字段直接复用原引用（不可变更新，每帧 O(1) 而非 O(n)）。
-                // 新对象引用足以触发 React 渲染。
-                const lastStep = currentTraceObj.steps[currentTraceObj.steps.length - 1];
-                const newLastStep = { ...lastStep, reasoning: (lastStep.reasoning || "") + parsed.reasoning };
+                // 不能简单取最后一步：工具节点会在流式过程中追加到 steps 末尾，
+                // 若追加到工具节点，思考过程会被错误归因（2026-11-08 透明化修复）。
+                const steps = currentTraceObj.steps;
+                const targetIndex = (() => {
+                  for (let i = steps.length - 1; i >= 0; i -= 1) {
+                    if (steps[i].type === "llm.generate") return i;
+                  }
+                  return steps.length - 1;
+                })();
+                const targetStep = steps[targetIndex];
+                const newTargetStep = {
+                  ...targetStep,
+                  reasoning: (targetStep.reasoning || "") + parsed.reasoning,
+                };
                 const newTrace: Trace = {
                   ...currentTraceObj,
-                  steps: [...currentTraceObj.steps.slice(0, -1), newLastStep],
+                  steps: steps.map((s, i) => (i === targetIndex ? newTargetStep : s)),
                 };
                 traceObj = newTrace;
                 // 节流 setCurrentTrace：用 RAF 合并同一帧内的多次更新，避免密集 reasoning 事件
@@ -677,14 +819,24 @@ export function useChat() {
               const newTrace = parsed.trace as Trace;
               const currentTraceObj = traceObj as Trace | undefined;
               if (currentTraceObj?.steps && newTrace.steps) {
+                // 按 id 精确匹配（2026-11-08）：工具节点会与主推理步骤同 type，
+                // 旧逻辑 `id || type` 会把 reasoning 错挂到工具步骤上。
                 newTrace.steps.forEach((newStep) => {
-                  const oldStep = currentTraceObj.steps!.find(
-                    (s) => s.id === newStep.id || s.type === newStep.type,
-                  );
-                  if (oldStep && oldStep.reasoning && !newStep.reasoning) {
+                  if (!newStep.id) return;
+                  const oldStep = currentTraceObj.steps!.find((s) => s.id === newStep.id);
+                  if (oldStep?.reasoning && !newStep.reasoning) {
                     newStep.reasoning = oldStep.reasoning;
                   }
                 });
+                // 服务端终稿 trace 的 llm.generate 步骤不含 reasoning（仅前端累积），
+                // 按 type 兜底把思考过程带过去，避免流结束时思考过程丢失。
+                const prevLlm = currentTraceObj.steps.find(
+                  (s) => s.type === "llm.generate" && s.reasoning,
+                );
+                const nextLlm = newTrace.steps.find((s) => s.type === "llm.generate");
+                if (prevLlm?.reasoning && nextLlm && !nextLlm.reasoning) {
+                  nextLlm.reasoning = prevLlm.reasoning;
+                }
               }
               traceObj = newTrace;
               // 节流：trace 事件通常较低频，但仍走节流路径保持一致性
@@ -699,6 +851,79 @@ export function useChat() {
             } else if (parsed.type === "contentType" && parsed.contentType) {
               // 后端显式打标：流结束后判定为交付报告等特殊内容类型
               contentTypeRef.current = parsed.contentType as MessageContentType;
+            } else if (parsed.type === "progress" && typeof (parsed as { label?: unknown }).label === "string") {
+              // 装配阶段进度帧（2026-11-05）：终稿装配（模板拼接 / 视觉自检 / 回炉修复）
+              // 各阶段可见化——正文流停止增长后用户需要区分「装配中」与「卡死」。
+              // 直接 setState（阶段帧低频，无需节流）。
+              const p = parsed as { label: string; detail?: string };
+              setStreamPhase({ label: p.label, detail: typeof p.detail === "string" ? p.detail : undefined, at: Date.now() });
+            } else if (
+              parsed.type === "stage" &&
+              typeof (parsed as { label?: unknown }).label === "string"
+            ) {
+              // 执行阶段帧（2026-11-08 对话透明化）：内核逐节点下发
+              // 「确定策略 → 分析问题 → 工具节点 → 生成答复」，前端渲染实时时间线。
+              // 阶段帧低频（每轮 <10 帧），无需节流。
+              const p = parsed as {
+                stage?: string;
+                label: string;
+                detail?: unknown;
+                status?: unknown;
+                stepId?: unknown;
+                at?: unknown;
+                durationMs?: unknown;
+              };
+              const status: StreamStage["status"] =
+                p.status === "passed" || p.status === "error" ? p.status : "running";
+              const id =
+                typeof p.stepId === "string" && p.stepId
+                  ? p.stepId
+                  : `stage:${typeof p.stage === "string" ? p.stage : p.label}`;
+              const incoming: StreamStage = {
+                id,
+                stage: typeof p.stage === "string" ? p.stage : "stage",
+                label: p.label,
+                detail: typeof p.detail === "string" ? p.detail : undefined,
+                status,
+                at: Date.now(),
+                durationMs:
+                  typeof p.durationMs === "number" && Number.isFinite(p.durationMs)
+                    ? p.durationMs
+                    : undefined,
+              };
+              setStreamStages((prev) => {
+                // 服务端首个阶段到达：把本地占位收口为「上下文已准备 · Xs」，
+                // 让用户看到预处理耗时，而不是凭空消失。
+                const base =
+                  id.startsWith("stage:local-")
+                    ? prev
+                    : prev.map((s) =>
+                        s.id.startsWith("stage:local-") && s.status === "running"
+                          ? {
+                              ...s,
+                              label: "上下文已准备",
+                              status: "passed" as const,
+                              durationMs: Date.now() - s.at,
+                            }
+                          : s,
+                      );
+                const idx = base.findIndex((s) => s.id === id);
+                if (idx >= 0) {
+                  const next = [...base];
+                  // 保留首次到达时间：同一步骤从 running → passed 时用于计时
+                  next[idx] = { ...next[idx], ...incoming, at: next[idx].at };
+                  return next;
+                }
+                return [...base, incoming].slice(-40);
+              });
+            } else if (parsed.type === "content" && typeof parsed.text === "string") {
+              // 终稿内容替换帧（2026-11-04）：服务端对流式累积全文做加工后下发终稿
+              // （如 PPT slides-only 输出拼接 guizang 模板成完整 HTML）。
+              // 覆盖累积文本，使气泡预览 / 下载 / 落库（persistConversation 取 fullContent）
+              // 与交付物沉淀全部以替换后的终稿为准。
+              fullContent = parsed.text;
+              streamingTextRef.current = fullContent;
+              scheduleStreamingFlush();
             } else if (parsed.type === "contextDenied" && (parsed as { denied?: unknown }).denied) {
               // P1-7 修复：处理 Context Broker 资源拒绝事件
               // chat-handler.ts 在 capsule.denied.length > 0 时推送此帧
@@ -708,6 +933,13 @@ export function useChat() {
               // 同时写入控制台便于调试（生产环境日志已由后端 audit log 覆盖）
               if (typeof console !== "undefined") {
                 console.warn("[useChat] 部分项目资源因安全策略未进入模型上下文", denied);
+              }
+            } else if (parsed.type === "configDoctorReport" && (parsed as { report?: unknown }).report) {
+              // PR-1.5：配置体检卡片。服务端已按角色裁剪技术明细（detailLevel），
+              // 前端只做渲染，不再二次判断权限。
+              const report = (parsed as { report: ConfigDoctorCardData }).report;
+              if (Array.isArray(report.findings)) {
+                setConfigDoctorReport(report);
               }
             } else if (parsed.type === "browser_tool_start") {
               // Phase 5.8：LLM 工具调用开始 → 触发呼吸边框
@@ -724,7 +956,7 @@ export function useChat() {
               abortControllerRef.current?.abort();
             }
           },
-        });
+        }, peekedChunk);
         return { kind: "stream" }; // 流正常结束
       };
 
@@ -902,6 +1134,7 @@ export function useChat() {
           rafScheduledRef.current = false;
           traceRef.current = null;
           setCurrentTrace(null);
+          setStreamPhase(null);
         }
 
         try {
@@ -1113,6 +1346,9 @@ export function useChat() {
           content: fullContent,
           timestamp: new Date(),
           trace: traceObj,
+          // 思考过程随消息保留（2026-11-08）：流结束后用户仍能展开查看，
+          // 历史消息则从持久化 trace 的 reasoning 字段回放。
+          reasoning: reasoningAccumulator || undefined,
           contentType: contentTypeRef.current,
           // P0-M11: 将任务/工作流/trace 关联透传到消息级，让回放时面板可拉到真实数据
           taskId: taskId ?? null,
@@ -1134,13 +1370,18 @@ export function useChat() {
         abortControllerRef.current = null;
       } else if (abortedByUser) {
         // 用户主动停止（AbortError）：持久化已接收的部分 AI 回复，避免丢失
-        if (fullContent) {
+        // 2026-11-03 后台持久化：仅「用户点停止」（intentionalStopRef）时前端落库；
+        // 路由切换导致的 abort（非主动停止）跳过前端落库——服务端后台运行会
+        // 继续生成直到完成，并由服务端落库完整内容，避免半截内容双写冲突。
+        const shouldPersistPartial = intentionalStopRef.current;
+        if (fullContent && shouldPersistPartial) {
           const partialMessage: Message = {
             id: genMessageId(),
             role: "assistant",
             content: fullContent,
             timestamp: new Date(),
             trace: traceObj,
+            reasoning: reasoningAccumulator || undefined,
             contentType: contentTypeRef.current,
             taskId: taskId ?? null,
             workflowRunId: workflowRunId ?? null,
@@ -1192,6 +1433,19 @@ export function useChat() {
   );
 
   const stopStreaming = useCallback(() => {
+    // 2026-11-03 后台持久化：标记为用户主动停止（前端落库部分内容），
+    // 并通过 /api/chat/stop 显式停止服务端后台生成（fetch abort 在解耦模式下
+    // 只切断响应通道，不再中止上游 LLM/工具循环）。
+    intentionalStopRef.current = true;
+    const bgRunId = bgRunIdRef.current;
+    if (bgRunId) {
+      bgRunIdRef.current = null;
+      void fetch("/api/chat/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ runId: bgRunId }),
+      }).catch(() => {});
+    }
     // P1-16: 清理重连退避定时器，主动放行 waitForReconnect 的 await
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current);
@@ -1221,6 +1475,8 @@ export function useChat() {
     setMessages([]);
     messagesRef.current = [];
     isStreamingRef.current = false;
+    // PR-1.5：清空对话时一并收起体检卡片
+    setConfigDoctorReport(null);
     // 清空 trace 节流状态，取消挂起的 RAF
     rafScheduledRef.current = false;
     traceRef.current = null;
@@ -1259,8 +1515,7 @@ export function useChat() {
    * - 若对该错误继续 2 次快速重试，会同时触发多次冷编译请求叠加，把雪崩放大
    * - 因此：isNonJson 错误视为"编译中"，立即放弃重试，单次失败就降级；其他错误保留 2 次重试
    */
-  const loadConversation = useCallback(async (conversationId: string, currentProjectId?: string) => {
-    setError(null);
+  const loadConversation = useCallback(async (conversationId: string, currentProjectId?: string) => {    setError(null);
     const MAX_RETRIES = 2;
     let lastErr: unknown;
     let isColdCompile = false;
@@ -1281,11 +1536,18 @@ export function useChat() {
           taskId: m.taskId ?? null,
           workflowRunId: m.workflowRunId ?? null,
           traceId: m.traceId ?? null,
+          // 2026-10-15 项目多用户协作：多发送者归属回放
+          senderUserId: (m as { senderUserId?: string | null }).senderUserId ?? null,
+          senderAgentId: (m as { senderAgentId?: string | null }).senderAgentId ?? null,
+          senderName: (m as { senderName?: string | null }).senderName ?? null,
         }));
         setMessages(loaded);
         clearStreamingState();
         conversationIdRef.current = conv.id;
         setConversationId(conv.id);
+        // 2026-11-05【+】失效修复：通知调用方会话已挂载（多话题工作区据此回填
+        // topic.conversationId + 命名标签，防重护栏不再误判为空话题）
+        onConversationLoadedRef.current?.(conv.id, conv.messages);
 
         // 如果传入了项目空间 ID，且当前对话尚未关联该项目，则执行“自动转存”并刷新
         if (currentProjectId && conv.projectId !== currentProjectId) {
@@ -1329,6 +1591,26 @@ export function useChat() {
    * Long-running actions (deep research) own their temporary progress UI and
    * append the final result only when a terminal state is known.
    */
+  /**
+   * 2026-10-16 聊天蜂群：确保当前会话存在（无则按标题创建并接管 refs/state），返回会话 ID。
+   * 供蜂群等「先落用户消息、再把后台产物写入同一会话」的流程使用；additive，不影响既有路径。
+   */
+  const ensureConversation = useCallback(
+    async (title: string) => {
+      if (conversationIdRef.current) return conversationIdRef.current;
+      const result = await apiClient.createConversation(
+        truncateTitle(title),
+        undefined,
+        undefined,
+        projectIdRef.current || undefined,
+      );
+      conversationIdRef.current = result.conversation.id;
+      setConversationId(result.conversation.id);
+      return result.conversation.id;
+    },
+    [],
+  );
+
   const addUserMessage = useCallback(
     async (content: string) => {
       const safeContent = content.trim();
@@ -1455,6 +1737,80 @@ export function useChat() {
     [persistConversation, flush],
   );
 
+  /**
+   * 2026-10-15 项目多用户协作：合并外部消息（讨论发言 / 其他成员消息，轮询或推送获得）
+   * —— 按 id 去重，仅追加本地不存在的新消息，不干扰流式状态。
+   */
+  const appendExternalMessages = useCallback(
+    (incoming: Array<{ id: string; role: "user" | "assistant"; content: string; createdAt: string; senderUserId?: string | null; senderAgentId?: string | null; senderName?: string | null }>) => {
+      if (!incoming.length) return;
+      setMessages((prev) => {
+        const known = new Set(prev.map((m) => m.id));
+        const fresh = incoming
+          .filter((m) => !known.has(m.id))
+          .map((m) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            timestamp: new Date(m.createdAt),
+            senderUserId: m.senderUserId ?? null,
+            senderAgentId: m.senderAgentId ?? null,
+            senderName: m.senderName ?? null,
+          }));
+        return fresh.length ? [...prev, ...fresh] : prev;
+      });
+    },
+    [],
+  );
+
+  /**
+   * 2026-10-15 项目讨论流式展示：新发言以打字机效果逐字展开（前端流式动画，
+   * 内容仍为服务端完整文本；复盘时从会话历史加载完整消息不受影响）。
+   * 确保 message 存在（空内容入场）后按步长渐进填充，长消息总时长约 4.5s 封顶。
+   */
+  const revealTimersRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+  const revealMessage = useCallback(
+    (msg: { id: string; role: "user" | "assistant"; content: string; createdAt: string; senderUserId?: string | null; senderAgentId?: string | null; senderName?: string | null }) => {
+      if (!msg.id) return;
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, {
+        id: msg.id,
+        role: msg.role,
+        content: "",
+        timestamp: new Date(msg.createdAt),
+        senderUserId: msg.senderUserId ?? null,
+        senderAgentId: msg.senderAgentId ?? null,
+        senderName: msg.senderName ?? null,
+      }]));
+      const timers = revealTimersRef.current;
+      const prevTimer = timers.get(msg.id);
+      if (prevTimer) clearInterval(prevTimer);
+      const total = msg.content.length;
+      if (total === 0) return;
+      let pos = 0;
+      const step = Math.max(1, Math.ceil(total / 150)); // ~150 tick 封顶，30ms/tick ≈ 4.5s
+      const timer = setInterval(() => {
+        pos = Math.min(total, pos + step);
+        const slice = msg.content.slice(0, pos);
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, content: slice } : m)));
+        if (pos >= total) {
+          clearInterval(timer);
+          timers.delete(msg.id);
+        }
+      }, 30);
+      timers.set(msg.id, timer);
+    },
+    [],
+  );
+
+  // 卸载时清理打字机定时器
+  useEffect(() => {
+    const timers = revealTimersRef.current;
+    return () => {
+      for (const t of timers.values()) clearInterval(t);
+      timers.clear();
+    };
+  }, []);
+
   return {
     messages,
     setMessages,
@@ -1462,6 +1818,14 @@ export function useChat() {
     streamingContent,
     /** 流式推理过程（reasoning_content），供 ThinkingBlock 折叠展示 */
     streamingReasoning,
+    /**
+     * 装配阶段进度（2026-11-05）：终稿装配（模板拼接/视觉自检/回炉修复）当前阶段，
+     * 由 SSE {type:"progress"} 帧驱动。UI 应在流式气泡中渲染动态状态行
+     * （label + detail + 耗时），让用户区分「装配中」与「卡死」。null = 无装配阶段。
+     */
+    streamPhase,
+    /** 实时执行阶段时间线（stage 帧驱动），供流式气泡渲染「分析/工具/成文」进度 */
+    streamStages,
     error,
     sendMessage,
     stopStreaming,
@@ -1469,6 +1833,10 @@ export function useChat() {
     loadConversation,
     addUserMessage,
     addAssistantMessage,
+    appendExternalMessages,
+    revealMessage,
+    /** 2026-10-16 聊天蜂群：确保会话存在并返回其 ID（无则创建） */
+    ensureConversation,
     /** 当前持久化对话 ID（用于跨页面关联，如创建项目时链接对话） */
     conversationId,
     /** 本地待回放对话积压数（>0 表示有未同步的历史记录） */
@@ -1491,5 +1859,13 @@ export function useChat() {
      * UI 应在非 null 时渲染 banner 提示，引导用户联系 Workspace OWNER
      */
     deniedResources,
+    /**
+     * PR-1.5：配置体检卡片数据
+     * - null: 本轮未做体检
+     * - ConfigDoctorCardData: 六域 finding 投影（已按角色裁剪 detailLevel）
+     */
+    configDoctorReport,
+    /** 用户手动关闭体检卡片 */
+    dismissConfigDoctorReport: () => setConfigDoctorReport(null),
   };
 }

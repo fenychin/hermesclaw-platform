@@ -32,7 +32,7 @@
  * @module apps/web
  */
 
-import { registerCapability, resolveCapability } from "@/lib/server/capability-registry"
+import { registerCapability, reactivateCapability, resolveCapability } from "@/lib/server/capability-registry"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { CapabilityDescriptor } from "@orrix/agent-os/event-contracts"
@@ -150,6 +150,22 @@ export async function bridgeMcpToCapability(
   } catch (err) {
     // 幂等：已注册则跳过
     if (err instanceof Error && err.name === "CapabilityAlreadyRegisteredError") {
+      // 2026-11-15：卸载后重装时同版本行可能仍为 deprecated —— 恢复 active，
+      // 否则对话框「+ 插件」菜单（只列 active）与 agent 能力解析查不到。
+      await reactivateCapability(
+        capabilityId,
+        version,
+        publishedBy,
+        undefined,
+        workspaceId,
+      ).catch((reactivateErr) => {
+        logger.warn("[mcp-bridge] 幂等分支恢复 active 失败（不阻断安装）", {
+          serverName,
+          capabilityId,
+          workspaceId,
+          error: reactivateErr instanceof Error ? reactivateErr.message : String(reactivateErr),
+        })
+      })
       return { bridged: false, capabilityId, reason: "已注册（幂等跳过）" }
     }
 

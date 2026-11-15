@@ -272,6 +272,9 @@ export type WorkspaceWhereInput = {
   answerSnapshots?: Prisma.AnswerSnapshotListRelationFilter
   researchRenderCache?: Prisma.ResearchRenderCacheListRelationFilter
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotListRelationFilter
+  projectMembers?: Prisma.ProjectMemberListRelationFilter
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionListRelationFilter
+  chatSwarmRuns?: Prisma.ChatSwarmRunListRelationFilter
 }
 
 export type WorkspaceOrderByWithRelationInput = {
@@ -339,6 +342,9 @@ export type WorkspaceOrderByWithRelationInput = {
   answerSnapshots?: Prisma.AnswerSnapshotOrderByRelationAggregateInput
   researchRenderCache?: Prisma.ResearchRenderCacheOrderByRelationAggregateInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotOrderByRelationAggregateInput
+  projectMembers?: Prisma.ProjectMemberOrderByRelationAggregateInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionOrderByRelationAggregateInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunOrderByRelationAggregateInput
 }
 
 export type WorkspaceWhereUniqueInput = Prisma.AtLeast<{
@@ -409,6 +415,9 @@ export type WorkspaceWhereUniqueInput = Prisma.AtLeast<{
   answerSnapshots?: Prisma.AnswerSnapshotListRelationFilter
   researchRenderCache?: Prisma.ResearchRenderCacheListRelationFilter
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotListRelationFilter
+  projectMembers?: Prisma.ProjectMemberListRelationFilter
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionListRelationFilter
+  chatSwarmRuns?: Prisma.ChatSwarmRunListRelationFilter
 }, "id">
 
 export type WorkspaceOrderByWithAggregationInput = {
@@ -508,6 +517,9 @@ export type WorkspaceCreateInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateInput = {
@@ -575,6 +587,9 @@ export type WorkspaceUncheckedCreateInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUpdateInput = {
@@ -642,6 +657,9 @@ export type WorkspaceUpdateInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateInput = {
@@ -709,6 +727,9 @@ export type WorkspaceUncheckedUpdateInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateManyInput = {
@@ -890,6 +911,48 @@ export type WorkspaceUpdateOneRequiredWithoutFileRecordsNestedInput = {
   upsert?: Prisma.WorkspaceUpsertWithoutFileRecordsInput
   connect?: Prisma.WorkspaceWhereUniqueInput
   update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutFileRecordsInput, Prisma.WorkspaceUpdateWithoutFileRecordsInput>, Prisma.WorkspaceUncheckedUpdateWithoutFileRecordsInput>
+}
+
+export type WorkspaceCreateNestedOneWithoutProjectMembersInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutProjectMembersInput, Prisma.WorkspaceUncheckedCreateWithoutProjectMembersInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutProjectMembersInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+}
+
+export type WorkspaceUpdateOneRequiredWithoutProjectMembersNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutProjectMembersInput, Prisma.WorkspaceUncheckedCreateWithoutProjectMembersInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutProjectMembersInput
+  upsert?: Prisma.WorkspaceUpsertWithoutProjectMembersInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutProjectMembersInput, Prisma.WorkspaceUpdateWithoutProjectMembersInput>, Prisma.WorkspaceUncheckedUpdateWithoutProjectMembersInput>
+}
+
+export type WorkspaceCreateNestedOneWithoutProjectDiscussionSessionsInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutProjectDiscussionSessionsInput, Prisma.WorkspaceUncheckedCreateWithoutProjectDiscussionSessionsInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutProjectDiscussionSessionsInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+}
+
+export type WorkspaceUpdateOneRequiredWithoutProjectDiscussionSessionsNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutProjectDiscussionSessionsInput, Prisma.WorkspaceUncheckedCreateWithoutProjectDiscussionSessionsInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutProjectDiscussionSessionsInput
+  upsert?: Prisma.WorkspaceUpsertWithoutProjectDiscussionSessionsInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutProjectDiscussionSessionsInput, Prisma.WorkspaceUpdateWithoutProjectDiscussionSessionsInput>, Prisma.WorkspaceUncheckedUpdateWithoutProjectDiscussionSessionsInput>
+}
+
+export type WorkspaceCreateNestedOneWithoutChatSwarmRunsInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutChatSwarmRunsInput, Prisma.WorkspaceUncheckedCreateWithoutChatSwarmRunsInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutChatSwarmRunsInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+}
+
+export type WorkspaceUpdateOneRequiredWithoutChatSwarmRunsNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutChatSwarmRunsInput, Prisma.WorkspaceUncheckedCreateWithoutChatSwarmRunsInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutChatSwarmRunsInput
+  upsert?: Prisma.WorkspaceUpsertWithoutChatSwarmRunsInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutChatSwarmRunsInput, Prisma.WorkspaceUpdateWithoutChatSwarmRunsInput>, Prisma.WorkspaceUncheckedUpdateWithoutChatSwarmRunsInput>
 }
 
 export type WorkspaceCreateNestedOneWithoutMemoriesInput = {
@@ -1628,6 +1691,9 @@ export type WorkspaceCreateWithoutSettingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutSettingsInput = {
@@ -1694,6 +1760,9 @@ export type WorkspaceUncheckedCreateWithoutSettingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutSettingsInput = {
@@ -1776,6 +1845,9 @@ export type WorkspaceUpdateWithoutSettingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutSettingsInput = {
@@ -1842,6 +1914,9 @@ export type WorkspaceUncheckedUpdateWithoutSettingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutMembersInput = {
@@ -1908,6 +1983,9 @@ export type WorkspaceCreateWithoutMembersInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutMembersInput = {
@@ -1974,6 +2052,9 @@ export type WorkspaceUncheckedCreateWithoutMembersInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutMembersInput = {
@@ -2056,6 +2137,9 @@ export type WorkspaceUpdateWithoutMembersInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutMembersInput = {
@@ -2122,6 +2206,9 @@ export type WorkspaceUncheckedUpdateWithoutMembersInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutAgentsInput = {
@@ -2188,6 +2275,9 @@ export type WorkspaceCreateWithoutAgentsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutAgentsInput = {
@@ -2254,6 +2344,9 @@ export type WorkspaceUncheckedCreateWithoutAgentsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutAgentsInput = {
@@ -2336,6 +2429,9 @@ export type WorkspaceUpdateWithoutAgentsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutAgentsInput = {
@@ -2402,6 +2498,9 @@ export type WorkspaceUncheckedUpdateWithoutAgentsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutAgentLogsInput = {
@@ -2468,6 +2567,9 @@ export type WorkspaceCreateWithoutAgentLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutAgentLogsInput = {
@@ -2534,6 +2636,9 @@ export type WorkspaceUncheckedCreateWithoutAgentLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutAgentLogsInput = {
@@ -2616,6 +2721,9 @@ export type WorkspaceUpdateWithoutAgentLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutAgentLogsInput = {
@@ -2682,6 +2790,9 @@ export type WorkspaceUncheckedUpdateWithoutAgentLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutProjectsInput = {
@@ -2748,6 +2859,9 @@ export type WorkspaceCreateWithoutProjectsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutProjectsInput = {
@@ -2814,6 +2928,9 @@ export type WorkspaceUncheckedCreateWithoutProjectsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutProjectsInput = {
@@ -2896,6 +3013,9 @@ export type WorkspaceUpdateWithoutProjectsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutProjectsInput = {
@@ -2962,6 +3082,9 @@ export type WorkspaceUncheckedUpdateWithoutProjectsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutFileRecordsInput = {
@@ -3028,6 +3151,9 @@ export type WorkspaceCreateWithoutFileRecordsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutFileRecordsInput = {
@@ -3094,6 +3220,9 @@ export type WorkspaceUncheckedCreateWithoutFileRecordsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutFileRecordsInput = {
@@ -3176,6 +3305,9 @@ export type WorkspaceUpdateWithoutFileRecordsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutFileRecordsInput = {
@@ -3242,6 +3374,885 @@ export type WorkspaceUncheckedUpdateWithoutFileRecordsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceCreateWithoutProjectMembersInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
+  answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
+  researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceUncheckedCreateWithoutProjectMembersInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryUncheckedCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationUncheckedCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
+  answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceCreateOrConnectWithoutProjectMembersInput = {
+  where: Prisma.WorkspaceWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutProjectMembersInput, Prisma.WorkspaceUncheckedCreateWithoutProjectMembersInput>
+}
+
+export type WorkspaceUpsertWithoutProjectMembersInput = {
+  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutProjectMembersInput, Prisma.WorkspaceUncheckedUpdateWithoutProjectMembersInput>
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutProjectMembersInput, Prisma.WorkspaceUncheckedCreateWithoutProjectMembersInput>
+  where?: Prisma.WorkspaceWhereInput
+}
+
+export type WorkspaceUpdateToOneWithWhereWithoutProjectMembersInput = {
+  where?: Prisma.WorkspaceWhereInput
+  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutProjectMembersInput, Prisma.WorkspaceUncheckedUpdateWithoutProjectMembersInput>
+}
+
+export type WorkspaceUpdateWithoutProjectMembersInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
+  answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
+  researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceUncheckedUpdateWithoutProjectMembersInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
+  answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceCreateWithoutProjectDiscussionSessionsInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
+  answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
+  researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceUncheckedCreateWithoutProjectDiscussionSessionsInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryUncheckedCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationUncheckedCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
+  answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceCreateOrConnectWithoutProjectDiscussionSessionsInput = {
+  where: Prisma.WorkspaceWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutProjectDiscussionSessionsInput, Prisma.WorkspaceUncheckedCreateWithoutProjectDiscussionSessionsInput>
+}
+
+export type WorkspaceUpsertWithoutProjectDiscussionSessionsInput = {
+  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutProjectDiscussionSessionsInput, Prisma.WorkspaceUncheckedUpdateWithoutProjectDiscussionSessionsInput>
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutProjectDiscussionSessionsInput, Prisma.WorkspaceUncheckedCreateWithoutProjectDiscussionSessionsInput>
+  where?: Prisma.WorkspaceWhereInput
+}
+
+export type WorkspaceUpdateToOneWithWhereWithoutProjectDiscussionSessionsInput = {
+  where?: Prisma.WorkspaceWhereInput
+  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutProjectDiscussionSessionsInput, Prisma.WorkspaceUncheckedUpdateWithoutProjectDiscussionSessionsInput>
+}
+
+export type WorkspaceUpdateWithoutProjectDiscussionSessionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
+  answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
+  researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceUncheckedUpdateWithoutProjectDiscussionSessionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
+  answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceCreateWithoutChatSwarmRunsInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
+  answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
+  researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceUncheckedCreateWithoutChatSwarmRunsInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryUncheckedCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationUncheckedCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
+  answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceCreateOrConnectWithoutChatSwarmRunsInput = {
+  where: Prisma.WorkspaceWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutChatSwarmRunsInput, Prisma.WorkspaceUncheckedCreateWithoutChatSwarmRunsInput>
+}
+
+export type WorkspaceUpsertWithoutChatSwarmRunsInput = {
+  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutChatSwarmRunsInput, Prisma.WorkspaceUncheckedUpdateWithoutChatSwarmRunsInput>
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutChatSwarmRunsInput, Prisma.WorkspaceUncheckedCreateWithoutChatSwarmRunsInput>
+  where?: Prisma.WorkspaceWhereInput
+}
+
+export type WorkspaceUpdateToOneWithWhereWithoutChatSwarmRunsInput = {
+  where?: Prisma.WorkspaceWhereInput
+  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutChatSwarmRunsInput, Prisma.WorkspaceUncheckedUpdateWithoutChatSwarmRunsInput>
+}
+
+export type WorkspaceUpdateWithoutChatSwarmRunsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
+  answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
+  researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceUncheckedUpdateWithoutChatSwarmRunsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
+  answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutMemoriesInput = {
@@ -3308,6 +4319,9 @@ export type WorkspaceCreateWithoutMemoriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutMemoriesInput = {
@@ -3374,6 +4388,9 @@ export type WorkspaceUncheckedCreateWithoutMemoriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutMemoriesInput = {
@@ -3456,6 +4473,9 @@ export type WorkspaceUpdateWithoutMemoriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutMemoriesInput = {
@@ -3522,6 +4542,9 @@ export type WorkspaceUncheckedUpdateWithoutMemoriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutMemoryRevisionsInput = {
@@ -3588,6 +4611,9 @@ export type WorkspaceCreateWithoutMemoryRevisionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutMemoryRevisionsInput = {
@@ -3654,6 +4680,9 @@ export type WorkspaceUncheckedCreateWithoutMemoryRevisionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutMemoryRevisionsInput = {
@@ -3736,6 +4765,9 @@ export type WorkspaceUpdateWithoutMemoryRevisionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutMemoryRevisionsInput = {
@@ -3802,6 +4834,9 @@ export type WorkspaceUncheckedUpdateWithoutMemoryRevisionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutMemoryAccessLogsInput = {
@@ -3868,6 +4903,9 @@ export type WorkspaceCreateWithoutMemoryAccessLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutMemoryAccessLogsInput = {
@@ -3934,6 +4972,9 @@ export type WorkspaceUncheckedCreateWithoutMemoryAccessLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutMemoryAccessLogsInput = {
@@ -4016,6 +5057,9 @@ export type WorkspaceUpdateWithoutMemoryAccessLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutMemoryAccessLogsInput = {
@@ -4082,6 +5126,9 @@ export type WorkspaceUncheckedUpdateWithoutMemoryAccessLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutKnowledgeGapsInput = {
@@ -4148,6 +5195,9 @@ export type WorkspaceCreateWithoutKnowledgeGapsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutKnowledgeGapsInput = {
@@ -4214,6 +5264,9 @@ export type WorkspaceUncheckedCreateWithoutKnowledgeGapsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutKnowledgeGapsInput = {
@@ -4296,6 +5349,9 @@ export type WorkspaceUpdateWithoutKnowledgeGapsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutKnowledgeGapsInput = {
@@ -4362,6 +5418,9 @@ export type WorkspaceUncheckedUpdateWithoutKnowledgeGapsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutConnectorsInput = {
@@ -4428,6 +5487,9 @@ export type WorkspaceCreateWithoutConnectorsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutConnectorsInput = {
@@ -4494,6 +5556,9 @@ export type WorkspaceUncheckedCreateWithoutConnectorsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutConnectorsInput = {
@@ -4576,6 +5641,9 @@ export type WorkspaceUpdateWithoutConnectorsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutConnectorsInput = {
@@ -4642,6 +5710,9 @@ export type WorkspaceUncheckedUpdateWithoutConnectorsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutSkillsInput = {
@@ -4708,6 +5779,9 @@ export type WorkspaceCreateWithoutSkillsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutSkillsInput = {
@@ -4774,6 +5848,9 @@ export type WorkspaceUncheckedCreateWithoutSkillsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutSkillsInput = {
@@ -4856,6 +5933,9 @@ export type WorkspaceUpdateWithoutSkillsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutSkillsInput = {
@@ -4922,6 +6002,9 @@ export type WorkspaceUncheckedUpdateWithoutSkillsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutSkillBindingsInput = {
@@ -4988,6 +6071,9 @@ export type WorkspaceCreateWithoutSkillBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutSkillBindingsInput = {
@@ -5054,6 +6140,9 @@ export type WorkspaceUncheckedCreateWithoutSkillBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutSkillBindingsInput = {
@@ -5136,6 +6225,9 @@ export type WorkspaceUpdateWithoutSkillBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutSkillBindingsInput = {
@@ -5202,6 +6294,9 @@ export type WorkspaceUncheckedUpdateWithoutSkillBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutHarnessProposalsInput = {
@@ -5268,6 +6363,9 @@ export type WorkspaceCreateWithoutHarnessProposalsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutHarnessProposalsInput = {
@@ -5334,6 +6432,9 @@ export type WorkspaceUncheckedCreateWithoutHarnessProposalsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutHarnessProposalsInput = {
@@ -5416,6 +6517,9 @@ export type WorkspaceUpdateWithoutHarnessProposalsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutHarnessProposalsInput = {
@@ -5482,6 +6586,9 @@ export type WorkspaceUncheckedUpdateWithoutHarnessProposalsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutConversationsInput = {
@@ -5548,6 +6655,9 @@ export type WorkspaceCreateWithoutConversationsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutConversationsInput = {
@@ -5614,6 +6724,9 @@ export type WorkspaceUncheckedCreateWithoutConversationsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutConversationsInput = {
@@ -5696,6 +6809,9 @@ export type WorkspaceUpdateWithoutConversationsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutConversationsInput = {
@@ -5762,6 +6878,9 @@ export type WorkspaceUncheckedUpdateWithoutConversationsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutConversationMessagesInput = {
@@ -5828,6 +6947,9 @@ export type WorkspaceCreateWithoutConversationMessagesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutConversationMessagesInput = {
@@ -5894,6 +7016,9 @@ export type WorkspaceUncheckedCreateWithoutConversationMessagesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutConversationMessagesInput = {
@@ -5976,6 +7101,9 @@ export type WorkspaceUpdateWithoutConversationMessagesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutConversationMessagesInput = {
@@ -6042,6 +7170,9 @@ export type WorkspaceUncheckedUpdateWithoutConversationMessagesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutAuditLogsInput = {
@@ -6108,6 +7239,9 @@ export type WorkspaceCreateWithoutAuditLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutAuditLogsInput = {
@@ -6174,6 +7308,9 @@ export type WorkspaceUncheckedCreateWithoutAuditLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutAuditLogsInput = {
@@ -6256,6 +7393,9 @@ export type WorkspaceUpdateWithoutAuditLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutAuditLogsInput = {
@@ -6322,6 +7462,9 @@ export type WorkspaceUncheckedUpdateWithoutAuditLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutAnswerSnapshotsInput = {
@@ -6388,6 +7531,9 @@ export type WorkspaceCreateWithoutAnswerSnapshotsInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutAnswerSnapshotsInput = {
@@ -6454,6 +7600,9 @@ export type WorkspaceUncheckedCreateWithoutAnswerSnapshotsInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutAnswerSnapshotsInput = {
@@ -6536,6 +7685,9 @@ export type WorkspaceUpdateWithoutAnswerSnapshotsInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutAnswerSnapshotsInput = {
@@ -6602,6 +7754,9 @@ export type WorkspaceUncheckedUpdateWithoutAnswerSnapshotsInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutInquiriesInput = {
@@ -6668,6 +7823,9 @@ export type WorkspaceCreateWithoutInquiriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutInquiriesInput = {
@@ -6734,6 +7892,9 @@ export type WorkspaceUncheckedCreateWithoutInquiriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutInquiriesInput = {
@@ -6816,6 +7977,9 @@ export type WorkspaceUpdateWithoutInquiriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutInquiriesInput = {
@@ -6882,6 +8046,9 @@ export type WorkspaceUncheckedUpdateWithoutInquiriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutMarketIntelligencesInput = {
@@ -6948,6 +8115,9 @@ export type WorkspaceCreateWithoutMarketIntelligencesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutMarketIntelligencesInput = {
@@ -7014,6 +8184,9 @@ export type WorkspaceUncheckedCreateWithoutMarketIntelligencesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutMarketIntelligencesInput = {
@@ -7096,6 +8269,9 @@ export type WorkspaceUpdateWithoutMarketIntelligencesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput = {
@@ -7162,6 +8338,9 @@ export type WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutExchangeRatesInput = {
@@ -7228,6 +8407,9 @@ export type WorkspaceCreateWithoutExchangeRatesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutExchangeRatesInput = {
@@ -7294,6 +8476,9 @@ export type WorkspaceUncheckedCreateWithoutExchangeRatesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutExchangeRatesInput = {
@@ -7376,6 +8561,9 @@ export type WorkspaceUpdateWithoutExchangeRatesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutExchangeRatesInput = {
@@ -7442,6 +8630,9 @@ export type WorkspaceUncheckedUpdateWithoutExchangeRatesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutQuotationsInput = {
@@ -7508,6 +8699,9 @@ export type WorkspaceCreateWithoutQuotationsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutQuotationsInput = {
@@ -7574,6 +8768,9 @@ export type WorkspaceUncheckedCreateWithoutQuotationsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutQuotationsInput = {
@@ -7656,6 +8853,9 @@ export type WorkspaceUpdateWithoutQuotationsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutQuotationsInput = {
@@ -7722,6 +8922,9 @@ export type WorkspaceUncheckedUpdateWithoutQuotationsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutEvolutionLogsInput = {
@@ -7788,6 +8991,9 @@ export type WorkspaceCreateWithoutEvolutionLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutEvolutionLogsInput = {
@@ -7854,6 +9060,9 @@ export type WorkspaceUncheckedCreateWithoutEvolutionLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutEvolutionLogsInput = {
@@ -7936,6 +9145,9 @@ export type WorkspaceUpdateWithoutEvolutionLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutEvolutionLogsInput = {
@@ -8002,6 +9214,9 @@ export type WorkspaceUncheckedUpdateWithoutEvolutionLogsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutToolRegistriesInput = {
@@ -8068,6 +9283,9 @@ export type WorkspaceCreateWithoutToolRegistriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutToolRegistriesInput = {
@@ -8134,6 +9352,9 @@ export type WorkspaceUncheckedCreateWithoutToolRegistriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutToolRegistriesInput = {
@@ -8216,6 +9437,9 @@ export type WorkspaceUpdateWithoutToolRegistriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutToolRegistriesInput = {
@@ -8282,6 +9506,9 @@ export type WorkspaceUncheckedUpdateWithoutToolRegistriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutToolGrantsInput = {
@@ -8348,6 +9575,9 @@ export type WorkspaceCreateWithoutToolGrantsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutToolGrantsInput = {
@@ -8414,6 +9644,9 @@ export type WorkspaceUncheckedCreateWithoutToolGrantsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutToolGrantsInput = {
@@ -8496,6 +9729,9 @@ export type WorkspaceUpdateWithoutToolGrantsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutToolGrantsInput = {
@@ -8562,6 +9798,9 @@ export type WorkspaceUncheckedUpdateWithoutToolGrantsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutWorkflowsInput = {
@@ -8628,6 +9867,9 @@ export type WorkspaceCreateWithoutWorkflowsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutWorkflowsInput = {
@@ -8694,6 +9936,9 @@ export type WorkspaceUncheckedCreateWithoutWorkflowsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutWorkflowsInput = {
@@ -8776,6 +10021,9 @@ export type WorkspaceUpdateWithoutWorkflowsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutWorkflowsInput = {
@@ -8842,6 +10090,9 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutWorkflowRunsInput = {
@@ -8908,6 +10159,9 @@ export type WorkspaceCreateWithoutWorkflowRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutWorkflowRunsInput = {
@@ -8974,6 +10228,9 @@ export type WorkspaceUncheckedCreateWithoutWorkflowRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutWorkflowRunsInput = {
@@ -9056,6 +10313,9 @@ export type WorkspaceUpdateWithoutWorkflowRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutWorkflowRunsInput = {
@@ -9122,6 +10382,9 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutWorkflowNodeRunsInput = {
@@ -9188,6 +10451,9 @@ export type WorkspaceCreateWithoutWorkflowNodeRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutWorkflowNodeRunsInput = {
@@ -9254,6 +10520,9 @@ export type WorkspaceUncheckedCreateWithoutWorkflowNodeRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutWorkflowNodeRunsInput = {
@@ -9336,6 +10605,9 @@ export type WorkspaceUpdateWithoutWorkflowNodeRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutWorkflowNodeRunsInput = {
@@ -9402,6 +10674,9 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowNodeRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutStepRunsInput = {
@@ -9468,6 +10743,9 @@ export type WorkspaceCreateWithoutStepRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutStepRunsInput = {
@@ -9534,6 +10812,9 @@ export type WorkspaceUncheckedCreateWithoutStepRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutStepRunsInput = {
@@ -9616,6 +10897,9 @@ export type WorkspaceUpdateWithoutStepRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutStepRunsInput = {
@@ -9682,6 +10966,9 @@ export type WorkspaceUncheckedUpdateWithoutStepRunsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutTasksInput = {
@@ -9748,6 +11035,9 @@ export type WorkspaceCreateWithoutTasksInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutTasksInput = {
@@ -9814,6 +11104,9 @@ export type WorkspaceUncheckedCreateWithoutTasksInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutTasksInput = {
@@ -9896,6 +11189,9 @@ export type WorkspaceUpdateWithoutTasksInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutTasksInput = {
@@ -9962,6 +11258,9 @@ export type WorkspaceUncheckedUpdateWithoutTasksInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutReportsInput = {
@@ -10028,6 +11327,9 @@ export type WorkspaceCreateWithoutReportsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutReportsInput = {
@@ -10094,6 +11396,9 @@ export type WorkspaceUncheckedCreateWithoutReportsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutReportsInput = {
@@ -10176,6 +11481,9 @@ export type WorkspaceUpdateWithoutReportsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutReportsInput = {
@@ -10242,6 +11550,9 @@ export type WorkspaceUncheckedUpdateWithoutReportsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutRuntimePoolsInput = {
@@ -10308,6 +11619,9 @@ export type WorkspaceCreateWithoutRuntimePoolsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutRuntimePoolsInput = {
@@ -10374,6 +11688,9 @@ export type WorkspaceUncheckedCreateWithoutRuntimePoolsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutRuntimePoolsInput = {
@@ -10456,6 +11773,9 @@ export type WorkspaceUpdateWithoutRuntimePoolsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutRuntimePoolsInput = {
@@ -10522,6 +11842,9 @@ export type WorkspaceUncheckedUpdateWithoutRuntimePoolsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutRuntimeInstancesInput = {
@@ -10588,6 +11911,9 @@ export type WorkspaceCreateWithoutRuntimeInstancesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutRuntimeInstancesInput = {
@@ -10654,6 +11980,9 @@ export type WorkspaceUncheckedCreateWithoutRuntimeInstancesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutRuntimeInstancesInput = {
@@ -10736,6 +12065,9 @@ export type WorkspaceUpdateWithoutRuntimeInstancesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutRuntimeInstancesInput = {
@@ -10802,6 +12134,9 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeInstancesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutRuntimeLeasesInput = {
@@ -10868,6 +12203,9 @@ export type WorkspaceCreateWithoutRuntimeLeasesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutRuntimeLeasesInput = {
@@ -10934,6 +12272,9 @@ export type WorkspaceUncheckedCreateWithoutRuntimeLeasesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutRuntimeLeasesInput = {
@@ -11016,6 +12357,9 @@ export type WorkspaceUpdateWithoutRuntimeLeasesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutRuntimeLeasesInput = {
@@ -11082,6 +12426,9 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeLeasesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutRuntimeBindingsInput = {
@@ -11148,6 +12495,9 @@ export type WorkspaceCreateWithoutRuntimeBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutRuntimeBindingsInput = {
@@ -11214,6 +12564,9 @@ export type WorkspaceUncheckedCreateWithoutRuntimeBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutRuntimeBindingsInput = {
@@ -11296,6 +12649,9 @@ export type WorkspaceUpdateWithoutRuntimeBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutRuntimeBindingsInput = {
@@ -11362,6 +12718,9 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutRuntimeHeartbeatsInput = {
@@ -11428,6 +12787,9 @@ export type WorkspaceCreateWithoutRuntimeHeartbeatsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutRuntimeHeartbeatsInput = {
@@ -11494,6 +12856,9 @@ export type WorkspaceUncheckedCreateWithoutRuntimeHeartbeatsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutRuntimeHeartbeatsInput = {
@@ -11576,6 +12941,9 @@ export type WorkspaceUpdateWithoutRuntimeHeartbeatsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutRuntimeHeartbeatsInput = {
@@ -11642,6 +13010,9 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeHeartbeatsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutRuntimeIncidentsInput = {
@@ -11708,6 +13079,9 @@ export type WorkspaceCreateWithoutRuntimeIncidentsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutRuntimeIncidentsInput = {
@@ -11774,6 +13148,9 @@ export type WorkspaceUncheckedCreateWithoutRuntimeIncidentsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutRuntimeIncidentsInput = {
@@ -11856,6 +13233,9 @@ export type WorkspaceUpdateWithoutRuntimeIncidentsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutRuntimeIncidentsInput = {
@@ -11922,6 +13302,9 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeIncidentsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutSearchTasksInput = {
@@ -11988,6 +13371,9 @@ export type WorkspaceCreateWithoutSearchTasksInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutSearchTasksInput = {
@@ -12054,6 +13440,9 @@ export type WorkspaceUncheckedCreateWithoutSearchTasksInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutSearchTasksInput = {
@@ -12136,6 +13525,9 @@ export type WorkspaceUpdateWithoutSearchTasksInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutSearchTasksInput = {
@@ -12202,6 +13594,9 @@ export type WorkspaceUncheckedUpdateWithoutSearchTasksInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutSearchCacheEntriesInput = {
@@ -12268,6 +13663,9 @@ export type WorkspaceCreateWithoutSearchCacheEntriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutSearchCacheEntriesInput = {
@@ -12334,6 +13732,9 @@ export type WorkspaceUncheckedCreateWithoutSearchCacheEntriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutSearchCacheEntriesInput = {
@@ -12416,6 +13817,9 @@ export type WorkspaceUpdateWithoutSearchCacheEntriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutSearchCacheEntriesInput = {
@@ -12482,6 +13886,9 @@ export type WorkspaceUncheckedUpdateWithoutSearchCacheEntriesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutBrowserProfilesInput = {
@@ -12548,6 +13955,9 @@ export type WorkspaceCreateWithoutBrowserProfilesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutBrowserProfilesInput = {
@@ -12614,6 +14024,9 @@ export type WorkspaceUncheckedCreateWithoutBrowserProfilesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutBrowserProfilesInput = {
@@ -12696,6 +14109,9 @@ export type WorkspaceUpdateWithoutBrowserProfilesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutBrowserProfilesInput = {
@@ -12762,6 +14178,9 @@ export type WorkspaceUncheckedUpdateWithoutBrowserProfilesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutSearchReportsInput = {
@@ -12828,6 +14247,9 @@ export type WorkspaceCreateWithoutSearchReportsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutSearchReportsInput = {
@@ -12894,6 +14316,9 @@ export type WorkspaceUncheckedCreateWithoutSearchReportsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutSearchReportsInput = {
@@ -12976,6 +14401,9 @@ export type WorkspaceUpdateWithoutSearchReportsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutSearchReportsInput = {
@@ -13042,6 +14470,9 @@ export type WorkspaceUncheckedUpdateWithoutSearchReportsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutCognitiveSessionsInput = {
@@ -13108,6 +14539,9 @@ export type WorkspaceCreateWithoutCognitiveSessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutCognitiveSessionsInput = {
@@ -13174,6 +14608,9 @@ export type WorkspaceUncheckedCreateWithoutCognitiveSessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutCognitiveSessionsInput = {
@@ -13256,6 +14693,9 @@ export type WorkspaceUpdateWithoutCognitiveSessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutCognitiveSessionsInput = {
@@ -13322,6 +14762,9 @@ export type WorkspaceUncheckedUpdateWithoutCognitiveSessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutDeliverySessionsInput = {
@@ -13388,6 +14831,9 @@ export type WorkspaceCreateWithoutDeliverySessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutDeliverySessionsInput = {
@@ -13454,6 +14900,9 @@ export type WorkspaceUncheckedCreateWithoutDeliverySessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutDeliverySessionsInput = {
@@ -13536,6 +14985,9 @@ export type WorkspaceUpdateWithoutDeliverySessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutDeliverySessionsInput = {
@@ -13602,6 +15054,9 @@ export type WorkspaceUncheckedUpdateWithoutDeliverySessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutWorkflowSessionsInput = {
@@ -13668,6 +15123,9 @@ export type WorkspaceCreateWithoutWorkflowSessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutWorkflowSessionsInput = {
@@ -13734,6 +15192,9 @@ export type WorkspaceUncheckedCreateWithoutWorkflowSessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutWorkflowSessionsInput = {
@@ -13816,6 +15277,9 @@ export type WorkspaceUpdateWithoutWorkflowSessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutWorkflowSessionsInput = {
@@ -13882,6 +15346,9 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowSessionsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutUserSchedulesInput = {
@@ -13948,6 +15415,9 @@ export type WorkspaceCreateWithoutUserSchedulesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutUserSchedulesInput = {
@@ -14014,6 +15484,9 @@ export type WorkspaceUncheckedCreateWithoutUserSchedulesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutUserSchedulesInput = {
@@ -14096,6 +15569,9 @@ export type WorkspaceUpdateWithoutUserSchedulesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutUserSchedulesInput = {
@@ -14162,6 +15638,9 @@ export type WorkspaceUncheckedUpdateWithoutUserSchedulesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutLearnedSkillDraftsInput = {
@@ -14228,6 +15707,9 @@ export type WorkspaceCreateWithoutLearnedSkillDraftsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutLearnedSkillDraftsInput = {
@@ -14294,6 +15776,9 @@ export type WorkspaceUncheckedCreateWithoutLearnedSkillDraftsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutLearnedSkillDraftsInput = {
@@ -14376,6 +15861,9 @@ export type WorkspaceUpdateWithoutLearnedSkillDraftsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput = {
@@ -14442,6 +15930,9 @@ export type WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutBudgetPoliciesInput = {
@@ -14508,6 +15999,9 @@ export type WorkspaceCreateWithoutBudgetPoliciesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutBudgetPoliciesInput = {
@@ -14574,6 +16068,9 @@ export type WorkspaceUncheckedCreateWithoutBudgetPoliciesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutBudgetPoliciesInput = {
@@ -14656,6 +16153,9 @@ export type WorkspaceUpdateWithoutBudgetPoliciesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput = {
@@ -14722,6 +16222,9 @@ export type WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutInviteCampaignsInput = {
@@ -14788,6 +16291,9 @@ export type WorkspaceCreateWithoutInviteCampaignsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutInviteCampaignsInput = {
@@ -14854,6 +16360,9 @@ export type WorkspaceUncheckedCreateWithoutInviteCampaignsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutInviteCampaignsInput = {
@@ -14936,6 +16445,9 @@ export type WorkspaceUpdateWithoutInviteCampaignsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutInviteCampaignsInput = {
@@ -15002,6 +16514,9 @@ export type WorkspaceUncheckedUpdateWithoutInviteCampaignsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutTesterBindingsInput = {
@@ -15068,6 +16583,9 @@ export type WorkspaceCreateWithoutTesterBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutTesterBindingsInput = {
@@ -15134,6 +16652,9 @@ export type WorkspaceUncheckedCreateWithoutTesterBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutTesterBindingsInput = {
@@ -15216,6 +16737,9 @@ export type WorkspaceUpdateWithoutTesterBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutTesterBindingsInput = {
@@ -15282,6 +16806,9 @@ export type WorkspaceUncheckedUpdateWithoutTesterBindingsInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutOnboardingOutboxesInput = {
@@ -15348,6 +16875,9 @@ export type WorkspaceCreateWithoutOnboardingOutboxesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput = {
@@ -15414,6 +16944,9 @@ export type WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutOnboardingOutboxesInput = {
@@ -15496,6 +17029,9 @@ export type WorkspaceUpdateWithoutOnboardingOutboxesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput = {
@@ -15562,6 +17098,9 @@ export type WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutEmailOutboxesInput = {
@@ -15628,6 +17167,9 @@ export type WorkspaceCreateWithoutEmailOutboxesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutEmailOutboxesInput = {
@@ -15694,6 +17236,9 @@ export type WorkspaceUncheckedCreateWithoutEmailOutboxesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutEmailOutboxesInput = {
@@ -15776,6 +17321,9 @@ export type WorkspaceUpdateWithoutEmailOutboxesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutEmailOutboxesInput = {
@@ -15842,6 +17390,9 @@ export type WorkspaceUncheckedUpdateWithoutEmailOutboxesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutRecipientBatchesInput = {
@@ -15908,6 +17459,9 @@ export type WorkspaceCreateWithoutRecipientBatchesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutRecipientBatchesInput = {
@@ -15974,6 +17528,9 @@ export type WorkspaceUncheckedCreateWithoutRecipientBatchesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutRecipientBatchesInput = {
@@ -16056,6 +17613,9 @@ export type WorkspaceUpdateWithoutRecipientBatchesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutRecipientBatchesInput = {
@@ -16122,6 +17682,9 @@ export type WorkspaceUncheckedUpdateWithoutRecipientBatchesInput = {
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutResearchRenderCacheInput = {
@@ -16188,6 +17751,9 @@ export type WorkspaceCreateWithoutResearchRenderCacheInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutResearchRenderCacheInput = {
@@ -16254,6 +17820,9 @@ export type WorkspaceUncheckedCreateWithoutResearchRenderCacheInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutResearchRenderCacheInput = {
@@ -16336,6 +17905,9 @@ export type WorkspaceUpdateWithoutResearchRenderCacheInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutResearchRenderCacheInput = {
@@ -16402,6 +17974,9 @@ export type WorkspaceUncheckedUpdateWithoutResearchRenderCacheInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceCreateWithoutCronContinuitySnapshotsInput = {
@@ -16468,6 +18043,9 @@ export type WorkspaceCreateWithoutCronContinuitySnapshotsInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
   answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceUncheckedCreateWithoutCronContinuitySnapshotsInput = {
@@ -16534,6 +18112,9 @@ export type WorkspaceUncheckedCreateWithoutCronContinuitySnapshotsInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
 }
 
 export type WorkspaceCreateOrConnectWithoutCronContinuitySnapshotsInput = {
@@ -16616,6 +18197,9 @@ export type WorkspaceUpdateWithoutCronContinuitySnapshotsInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
   answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
 }
 
 export type WorkspaceUncheckedUpdateWithoutCronContinuitySnapshotsInput = {
@@ -16682,6 +18266,9 @@ export type WorkspaceUncheckedUpdateWithoutCronContinuitySnapshotsInput = {
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
   answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
 
@@ -16743,6 +18330,9 @@ export type WorkspaceCountOutputType = {
   answerSnapshots: number
   researchRenderCache: number
   cronContinuitySnapshots: number
+  projectMembers: number
+  projectDiscussionSessions: number
+  chatSwarmRuns: number
 }
 
 export type WorkspaceCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -16799,6 +18389,9 @@ export type WorkspaceCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensi
   answerSnapshots?: boolean | WorkspaceCountOutputTypeCountAnswerSnapshotsArgs
   researchRenderCache?: boolean | WorkspaceCountOutputTypeCountResearchRenderCacheArgs
   cronContinuitySnapshots?: boolean | WorkspaceCountOutputTypeCountCronContinuitySnapshotsArgs
+  projectMembers?: boolean | WorkspaceCountOutputTypeCountProjectMembersArgs
+  projectDiscussionSessions?: boolean | WorkspaceCountOutputTypeCountProjectDiscussionSessionsArgs
+  chatSwarmRuns?: boolean | WorkspaceCountOutputTypeCountChatSwarmRunsArgs
 }
 
 /**
@@ -17182,6 +18775,27 @@ export type WorkspaceCountOutputTypeCountCronContinuitySnapshotsArgs<ExtArgs ext
   where?: Prisma.CronContinuitySnapshotWhereInput
 }
 
+/**
+ * WorkspaceCountOutputType without action
+ */
+export type WorkspaceCountOutputTypeCountProjectMembersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProjectMemberWhereInput
+}
+
+/**
+ * WorkspaceCountOutputType without action
+ */
+export type WorkspaceCountOutputTypeCountProjectDiscussionSessionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProjectDiscussionSessionWhereInput
+}
+
+/**
+ * WorkspaceCountOutputType without action
+ */
+export type WorkspaceCountOutputTypeCountChatSwarmRunsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ChatSwarmRunWhereInput
+}
+
 
 export type WorkspaceSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -17248,6 +18862,9 @@ export type WorkspaceSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   answerSnapshots?: boolean | Prisma.Workspace$answerSnapshotsArgs<ExtArgs>
   researchRenderCache?: boolean | Prisma.Workspace$researchRenderCacheArgs<ExtArgs>
   cronContinuitySnapshots?: boolean | Prisma.Workspace$cronContinuitySnapshotsArgs<ExtArgs>
+  projectMembers?: boolean | Prisma.Workspace$projectMembersArgs<ExtArgs>
+  projectDiscussionSessions?: boolean | Prisma.Workspace$projectDiscussionSessionsArgs<ExtArgs>
+  chatSwarmRuns?: boolean | Prisma.Workspace$chatSwarmRunsArgs<ExtArgs>
   _count?: boolean | Prisma.WorkspaceCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["workspace"]>
 
@@ -17346,6 +18963,9 @@ export type WorkspaceInclude<ExtArgs extends runtime.Types.Extensions.InternalAr
   answerSnapshots?: boolean | Prisma.Workspace$answerSnapshotsArgs<ExtArgs>
   researchRenderCache?: boolean | Prisma.Workspace$researchRenderCacheArgs<ExtArgs>
   cronContinuitySnapshots?: boolean | Prisma.Workspace$cronContinuitySnapshotsArgs<ExtArgs>
+  projectMembers?: boolean | Prisma.Workspace$projectMembersArgs<ExtArgs>
+  projectDiscussionSessions?: boolean | Prisma.Workspace$projectDiscussionSessionsArgs<ExtArgs>
+  chatSwarmRuns?: boolean | Prisma.Workspace$chatSwarmRunsArgs<ExtArgs>
   _count?: boolean | Prisma.WorkspaceCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type WorkspaceIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -17408,6 +19028,9 @@ export type $WorkspacePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     answerSnapshots: Prisma.$AnswerSnapshotPayload<ExtArgs>[]
     researchRenderCache: Prisma.$ResearchRenderCachePayload<ExtArgs>[]
     cronContinuitySnapshots: Prisma.$CronContinuitySnapshotPayload<ExtArgs>[]
+    projectMembers: Prisma.$ProjectMemberPayload<ExtArgs>[]
+    projectDiscussionSessions: Prisma.$ProjectDiscussionSessionPayload<ExtArgs>[]
+    chatSwarmRuns: Prisma.$ChatSwarmRunPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -17880,6 +19503,9 @@ export interface Prisma__WorkspaceClient<T, Null = never, ExtArgs extends runtim
   answerSnapshots<T extends Prisma.Workspace$answerSnapshotsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$answerSnapshotsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AnswerSnapshotPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   researchRenderCache<T extends Prisma.Workspace$researchRenderCacheArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$researchRenderCacheArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ResearchRenderCachePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   cronContinuitySnapshots<T extends Prisma.Workspace$cronContinuitySnapshotsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$cronContinuitySnapshotsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$CronContinuitySnapshotPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  projectMembers<T extends Prisma.Workspace$projectMembersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$projectMembersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectMemberPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  projectDiscussionSessions<T extends Prisma.Workspace$projectDiscussionSessionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$projectDiscussionSessionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectDiscussionSessionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  chatSwarmRuns<T extends Prisma.Workspace$chatSwarmRunsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$chatSwarmRunsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ChatSwarmRunPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -19600,6 +21226,78 @@ export type Workspace$cronContinuitySnapshotsArgs<ExtArgs extends runtime.Types.
   take?: number
   skip?: number
   distinct?: Prisma.CronContinuitySnapshotScalarFieldEnum | Prisma.CronContinuitySnapshotScalarFieldEnum[]
+}
+
+/**
+ * Workspace.projectMembers
+ */
+export type Workspace$projectMembersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ProjectMember
+   */
+  select?: Prisma.ProjectMemberSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ProjectMember
+   */
+  omit?: Prisma.ProjectMemberOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProjectMemberInclude<ExtArgs> | null
+  where?: Prisma.ProjectMemberWhereInput
+  orderBy?: Prisma.ProjectMemberOrderByWithRelationInput | Prisma.ProjectMemberOrderByWithRelationInput[]
+  cursor?: Prisma.ProjectMemberWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ProjectMemberScalarFieldEnum | Prisma.ProjectMemberScalarFieldEnum[]
+}
+
+/**
+ * Workspace.projectDiscussionSessions
+ */
+export type Workspace$projectDiscussionSessionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ProjectDiscussionSession
+   */
+  select?: Prisma.ProjectDiscussionSessionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ProjectDiscussionSession
+   */
+  omit?: Prisma.ProjectDiscussionSessionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProjectDiscussionSessionInclude<ExtArgs> | null
+  where?: Prisma.ProjectDiscussionSessionWhereInput
+  orderBy?: Prisma.ProjectDiscussionSessionOrderByWithRelationInput | Prisma.ProjectDiscussionSessionOrderByWithRelationInput[]
+  cursor?: Prisma.ProjectDiscussionSessionWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ProjectDiscussionSessionScalarFieldEnum | Prisma.ProjectDiscussionSessionScalarFieldEnum[]
+}
+
+/**
+ * Workspace.chatSwarmRuns
+ */
+export type Workspace$chatSwarmRunsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ChatSwarmRun
+   */
+  select?: Prisma.ChatSwarmRunSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ChatSwarmRun
+   */
+  omit?: Prisma.ChatSwarmRunOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ChatSwarmRunInclude<ExtArgs> | null
+  where?: Prisma.ChatSwarmRunWhereInput
+  orderBy?: Prisma.ChatSwarmRunOrderByWithRelationInput | Prisma.ChatSwarmRunOrderByWithRelationInput[]
+  cursor?: Prisma.ChatSwarmRunWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ChatSwarmRunScalarFieldEnum | Prisma.ChatSwarmRunScalarFieldEnum[]
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   ThumbsUp,
   ThumbsDown,
   Share2,
+  AlertCircle,
   CheckCircle2,
   ExternalLink,
   BookOpen,
@@ -179,11 +180,26 @@ export function DeliveryReportCard({ content, references }: DeliveryReportCardPr
 
       {/* ========== 6. 底部状态与操作行 ========== */}
       <Separator className="my-1" />
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <CheckCircle2 className="size-3.5 text-success" />
-          <span>任务完成</span>
-        </div>
+      {/* 2026-11-03 修复：底部状态徽章此前硬编码「任务完成」，轮询器把失败文案
+          （如「研究交付任务已失败」）替换进 content 后仍显示绿色完成态，误导用户。
+          现按 content 实际内容区分成功/失败。 */}
+      {(() => {
+        const isFailed = /已失败|任务失败|已取消/.test(content);
+        return (
+          <div className="flex items-center justify-between">
+            <div
+              className={cn(
+                "flex items-center gap-1.5 text-xs",
+                isFailed ? "text-destructive" : "text-muted-foreground",
+              )}
+            >
+              {isFailed ? (
+                <AlertCircle className="size-3.5 text-destructive" />
+              ) : (
+                <CheckCircle2 className="size-3.5 text-success" />
+              )}
+              <span>{isFailed ? "任务失败" : "任务完成"}</span>
+            </div>
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -226,8 +242,10 @@ export function DeliveryReportCard({ content, references }: DeliveryReportCardPr
           >
             <Share2 className="size-3.5" />
           </button>
-        </div>
-      </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   )
 }

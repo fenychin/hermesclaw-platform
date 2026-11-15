@@ -38,7 +38,7 @@ function makeDeps() {
   return deps;
 }
 
-/** 从 SSE 缓冲中按序提取所有 reasoning 文本帧 */
+/** 从 SSE 缓冲中按序提取所有 reasoning 文本帧（写入层双缓冲会合并连续帧，断言须粒度无关） */
 function extractReasoningFrames(buffer: string): string[] {
   const frames: string[] = [];
   for (const line of buffer.split("\n\n")) {
@@ -74,7 +74,7 @@ async function runChat(input: ChatInput, deps: ChatHandlerDeps) {
 }
 
 describe("reasoning 流累计封顶（FIND-06）", () => {
-  it("上限内：reasoning delta 全部原样转发，不追加占位符", async () => {
+  it("上限内：reasoning delta 全部转发（帧粒度可能被双缓冲合并），不追加占位符", async () => {
     const deps = makeDeps();
     (deps.openStream as any).mockImplementation(
       async (_params: unknown, onDelta: OnDelta) => {
@@ -87,12 +87,14 @@ describe("reasoning 流累计封顶（FIND-06）", () => {
       { messages: [{ role: "user", content: "hi" }], workspaceId: "ws-1" },
       deps,
     );
-    expect(extractReasoningFrames(buffer)).toEqual(["思考A", "思考B"]);
+    // 双缓冲（2026-11-03）会合并连续 reasoning 帧降低 write 次数，
+    // 但内容必须完整且按序，不得追加占位符
+    expect(extractReasoningFrames(buffer).join("")).toBe("思考A思考B");
     expect(buffer).not.toContain(PLACEHOLDER);
     expect(buffer).toContain("最终回答");
   });
 
-  it("触顶：当前 delta 被截断，占位符恰好出现一次，后续 delta 全部丢弃", async () => {
+  it("触顶：累计内容截断至 CAP，占位符恰好出现一次且位于末尾，后续 delta 全部丢弃", async () => {
     const deps = makeDeps();
     const chunk = "x".repeat(10_000);
     (deps.openStream as any).mockImplementation(
@@ -109,19 +111,15 @@ describe("reasoning 流累计封顶（FIND-06）", () => {
     );
 
     const frames = extractReasoningFrames(buffer);
-    // 6 条完整(60k) + 1 条截断(4k) + 1 条占位符 = 8 帧；第 8 条 delta 丢弃
-    expect(frames).toHaveLength(8);
+    expect(frames.length).toBeGreaterThanOrEqual(1);
+    // 合并后总内容（剔除占位符）= 6 条完整(60k) + 1 条截断(4k) = CAP；第 8 条 delta 丢弃
+    const joined = frames.join("");
+    const contentTotal = joined.split(PLACEHOLDER).join("").length;
+    expect(contentTotal).toBe(CAP);
 
-    const contentFrames = frames.filter((f) => f !== PLACEHOLDER);
-    expect(contentFrames).toHaveLength(7);
-    const total = contentFrames.reduce((sum, f) => sum + f.length, 0);
-    expect(total).toBe(CAP);
-    // 第 7 条内容帧被截断为 4000 字符
-    expect(contentFrames[6]).toHaveLength(4_000);
-
-    // 占位符必须是最后一个 reasoning 帧，且全文只出现一次
-    expect(frames[frames.length - 1]).toBe(PLACEHOLDER);
+    // 占位符全文只出现一次，且是 reasoning 内容的末尾（后续 delta 全部丢弃）
     expect(buffer.split(PLACEHOLDER)).toHaveLength(2);
+    expect(joined.endsWith(PLACEHOLDER)).toBe(true);
 
     // reasoning 封顶不影响正文流转发
     expect(buffer).toContain("final answer");
@@ -168,14 +166,16 @@ describe("reasoning 流累计封顶（FIND-06）", () => {
     expect(buffer).toContain("[已达到工具调用上限，停止工具循环]");
 
     const frames = extractReasoningFrames(buffer);
-    const contentFrames = frames.filter((f) => f !== PLACEHOLDER);
-    const total = contentFrames.reduce((sum, f) => sum + f.length, 0);
+    const contentTotal = frames
+      .join("")
+      .split(PLACEHOLDER)
+      .join("").length;
     // 60k（主循环）+ 4k（最终报告截断后）= 64k，证明两次调用共享同一预算
-    expect(total).toBe(CAP);
-    expect(frames[frames.length - 1]).toBe(PLACEHOLDER);
+    expect(contentTotal).toBe(CAP);
+    expect(frames.join("").endsWith(PLACEHOLDER)).toBe(true);
   });
 
-  it("边界：空字符串 reasoning delta 不产生空帧", async () => {
+  it("边界：空字符串 reasoning delta 不产生内容帧", async () => {
     const deps = makeDeps();
     (deps.openStream as any).mockImplementation(
       async (_params: unknown, onDelta: OnDelta) => {
@@ -188,7 +188,7 @@ describe("reasoning 流累计封顶（FIND-06）", () => {
       { messages: [{ role: "user", content: "hi" }], workspaceId: "ws-1" },
       deps,
     );
-    expect(extractReasoningFrames(buffer)).toEqual(["有内容"]);
+    expect(extractReasoningFrames(buffer).join("")).toBe("有内容");
     expect(buffer).not.toContain(PLACEHOLDER);
   });
 });

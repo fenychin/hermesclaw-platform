@@ -73,4 +73,53 @@ describe("detectSearchIntent", () => {
       query: "帮我一下欧盟碳关税对中国出口的影响",
     });
   });
+
+  // ── 2026-11-03 触发词覆盖扩展 + 英文边界修复回归 ──
+  it("新增中文变体（深度分析/行业调研/竞品分析/研究报告）命中 deep_research", () => {
+    for (const trigger of ["深度分析", "行业调研", "竞品分析", "研究报告", "深度调查", "深入分析"]) {
+      expect(detectSearchIntent(`${trigger} 跨境电商母婴市场`)).toEqual({
+        kind: "deep_research",
+        query: "跨境电商母婴市场",
+      });
+    }
+  });
+
+  it("英文 deep research 命中 deep_research（旧实现被子串误判为普通搜索）", () => {
+    expect(detectSearchIntent("deep research the global EV battery market")).toEqual({
+      kind: "deep_research",
+      query: "the global EV battery market",
+    });
+  });
+
+  it("英文 deep dive / in-depth research / market research 命中 deep_research", () => {
+    expect(detectSearchIntent("deep dive into SHEIN supply chain")).toEqual({
+      kind: "deep_research",
+      query: "into SHEIN supply chain",
+    });
+    expect(detectSearchIntent("in-depth research on EU carbon tariff")).toEqual({
+      kind: "deep_research",
+      query: "on EU carbon tariff",
+    });
+    expect(detectSearchIntent("market research for smart home devices")).toEqual({
+      kind: "deep_research",
+      query: "for smart home devices",
+    });
+  });
+
+  it("英文普通词含 rate/find/price 子串不再误触发搜索（\\b 边界）", () => {
+    expect(detectSearchIntent("please generate a monthly report")).toEqual({ kind: "none" });
+    expect(detectSearchIntent("the findings are accurate")).toEqual({ kind: "none" });
+  });
+
+  it("英文独立词 search/latest news/price 仍正常触发普通搜索", () => {
+    // 注：剥离列表仅含中文触发词（历史行为），英文触发词保留在 query 中
+    expect(detectSearchIntent("search latest news about Tesla")).toEqual({
+      kind: "keyword",
+      query: "search latest news about Tesla",
+    });
+    expect(detectSearchIntent("what is the price of iPhone 18")).toEqual({
+      kind: "keyword",
+      query: "what is the price of iPhone 18",
+    });
+  });
 });

@@ -1,0 +1,16 @@
+{
+  "id": "plugin-creator",
+  "name": "插件创建器",
+  "description": "开发、校验 ORRIX 插件，完成本地 dev 市场安装、试用与更新。",
+  "version": "0.3.0",
+  "category": "实用工具",
+  "icon": "🛠️",
+  "author": "ORRIX",
+  "capabilities": [
+    "对话内直接执行：通过 dev_marketplace 工具完成脚手架生成、规范校验、安装/更新/卸载全闭环",
+    "脚手架生成插件骨架（plugin.json + SKILL.md）到本地 dev 市场",
+    "清单与 SKILL.md 一致性校验（id/version/frontmatter），未通过拒绝安装（fail-closed）",
+    "一键安装 / 更新插件到当前工作空间（版本对比提示可升级，保留 Agent 绑定）",
+    "安装即接入能力目录：对话 load_skill、+ 菜单挂载、技能库绑定全链路可用"
+  ]
+}

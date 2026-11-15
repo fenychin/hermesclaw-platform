@@ -180,6 +180,23 @@ describe("ChannelConfigAdapter", () => {
       expect(fs.channel).toBe("feishu")
     })
 
+    it("2026.11 新形状 {accounts,label,installed,origin} 解析为 ChannelStatus[]（label 映射 name）", async () => {
+      stub.listChannels.mockResolvedValue(
+        JSON.stringify({
+          chat: {
+            whatsapp: { accounts: ["default"], label: "WhatsApp", installed: true, origin: "configured" },
+            telegram: { accounts: [], label: "Telegram", installed: false, origin: "installable" },
+          },
+        })
+      )
+      const list = await adapter.listChannels()
+      expect(list).toHaveLength(2)
+      const wa = list.find((c) => c.channel === "whatsapp")!
+      expect(wa.name).toBe("WhatsApp")
+      expect(wa.health).toBe("unknown")
+      expect(list.find((c) => c.channel === "telegram")!.name).toBe("Telegram")
+    })
+
     it("chat 为空对象 → 空数组", async () => {
       stub.listChannels.mockResolvedValue(JSON.stringify({ chat: {} }))
       const list = await adapter.listChannels()

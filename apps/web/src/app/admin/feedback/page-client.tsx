@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
-import { Inbox, Loader2, Filter, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
+import { Inbox, Loader2, Filter, RefreshCw, ChevronLeft, ChevronRight, Bot } from "lucide-react";
 import { PageTransition } from "@/components/common/PageTransition";
 import { PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,8 @@ interface FeedbackItem {
   rawContent: string;
   clarifiedContent: string;
   status: string;
+  /** 来源：user（用户手动）| config_doctor（配置医生自动回流） */
+  source?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -48,6 +50,8 @@ export default function FeedbackAdminClient() {
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [intentFilter, setIntentFilter] = useState("all");
+  // PR-2：来源筛选（用户手动 / 配置医生自动回流）
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [page, setPage] = useState(0);
 
   const fetchData = useCallback(async () => {
@@ -60,6 +64,7 @@ export default function FeedbackAdminClient() {
       });
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (intentFilter !== "all") params.set("intent", intentFilter);
+      if (sourceFilter !== "all") params.set("source", sourceFilter);
 
       const res = await fetchWithWorkspace(`/api/feedback?${params}`);
       const json = await res.json();
@@ -70,7 +75,7 @@ export default function FeedbackAdminClient() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, intentFilter, page]);
+  }, [statusFilter, intentFilter, sourceFilter, page]);
 
   useEffect(() => {
     fetchData();
@@ -173,6 +178,33 @@ export default function FeedbackAdminClient() {
             ))}
           </div>
 
+          <div className="h-4 w-px bg-border" />
+
+          {/* 来源筛选（PR-2） */}
+          <div className="flex items-center gap-1">
+            {[
+              { value: "all", label: "全部来源" },
+              { value: "user", label: "用户提交" },
+              { value: "config_doctor", label: "系统自动" },
+            ].map((opt) => (
+              <button
+                key={opt.value}
+                onClick={() => {
+                  setSourceFilter(opt.value);
+                  setPage(0);
+                }}
+                className={cn(
+                  "px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
+                  sourceFilter === opt.value
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-muted-foreground hover:bg-muted/70",
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           {data && (
             <span className="ml-auto text-xs text-muted-foreground">
               共 {data.total} 条
@@ -235,6 +267,13 @@ export default function FeedbackAdminClient() {
                     >
                       {statusMeta.label}
                     </span>
+                    {/* PR-2：配置医生自动回流的缺陷单 */}
+                    {item.source === "config_doctor" && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-info/20 bg-info/10 px-2 py-0.5 text-xs font-medium text-info">
+                        <Bot className="size-3" />
+                        系统自动
+                      </span>
+                    )}
                     <span className="text-xs text-muted-foreground ml-auto">
                       {new Date(item.createdAt).toLocaleString("zh-CN")}
                     </span>

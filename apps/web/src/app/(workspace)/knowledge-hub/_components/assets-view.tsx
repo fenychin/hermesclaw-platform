@@ -8,9 +8,9 @@
  * - 行内操作：查看详情 / 编辑元数据 / 撤销（软删）
  * - 内容不可变（KB-1 版本模型）：改内容请走上传新版本
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Eye, Pencil, ShieldOff, X, RotateCcw } from "lucide-react";
+import { Eye, Pencil, ShieldOff, X, RotateCcw, RefreshCw, DatabaseZap, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import type { KnowledgeAssetView } from "@/lib/knowledge-types";
 import { Input } from "@/components/ui/input";
@@ -91,6 +91,9 @@ const SENSITIVITY_OPTIONS = [
   { value: "restricted", label: "受限" },
 ];
 
+/** 分页大小（客户端分页；内存 store 全量拉取后本地切页）。 */
+const PAGE_SIZE = 20;
+
 export function AssetsView({ assets, loading }: { assets: KnowledgeAssetView[]; loading: boolean }) {
   const queryClient = useQueryClient();
 
@@ -98,6 +101,7 @@ export function AssetsView({ assets, loading }: { assets: KnowledgeAssetView[]; 
   const [queryInput, setQueryInput] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [kindFilter, setKindFilter] = useState<string>("all");
+  const [page, setPage] = useState(0);
 
   // 编辑/详情/撤销状态
   const [viewing, setViewing] = useState<KnowledgeAssetView | null>(null);
@@ -117,6 +121,14 @@ export function AssetsView({ assets, loading }: { assets: KnowledgeAssetView[]; 
       return true;
     });
   }, [assets, queryInput, statusFilter, kindFilter]);
+
+  // 过滤条件变化时回到第一页
+  useEffect(() => {
+    setPage(0);
+  }, [queryInput, statusFilter, kindFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageItems = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   // PATCH mutation
   const updateMutation = useMutation({
@@ -139,6 +151,26 @@ export function AssetsView({ assets, loading }: { assets: KnowledgeAssetView[]; 
       void queryClient.invalidateQueries({ queryKey: ["knowledge-assets"] });
     },
     onError: (e) => toast.error(`撤销失败：${e instanceof Error ? e.message : "未知错误"}`),
+  });
+
+  // P3 治理动作：重新解析 / 构建索引（此前 API 存在但无前端入口）
+  const parseMutation = useMutation({
+    mutationFn: (id: string) => apiClient.parseKnowledgeAsset(id),
+    onSuccess: () => {
+      toast.success("已重新解析（分块完成，可重建索引）");
+      void queryClient.invalidateQueries({ queryKey: ["knowledge-assets"] });
+    },
+    onError: (e) => toast.error(`重新解析失败：${e instanceof Error ? e.message : "未知错误"}`),
+  });
+
+  const indexMutation = useMutation({
+    mutationFn: (id: string) => apiClient.indexKnowledgeAsset(id),
+    onSuccess: (r) => {
+      toast.success(`候选索引快照已构建（embedding=${r.embeddingModelVersion}），发布需评估+审批`);
+      void queryClient.invalidateQueries({ queryKey: ["knowledge-assets"] });
+      void queryClient.invalidateQueries({ queryKey: ["knowledge-index-snapshots"] });
+    },
+    onError: (e) => toast.error(`构建索引失败：${e instanceof Error ? e.message : "未知错误"}`),
   });
 
   if (loading) {
@@ -192,23 +224,24 @@ export function AssetsView({ assets, loading }: { assets: KnowledgeAssetView[]; 
       ) : filtered.length === 0 ? (
         <div className="text-muted-foreground text-sm py-8 text-center">无匹配资产</div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-muted-foreground text-xs border-b">
-                <th className="py-2 pr-3 font-medium">标题</th>
-                <th className="py-2 pr-3 font-medium">类型</th>
-                <th className="py-2 pr-3 font-medium">敏感级</th>
-                <th className="py-2 pr-3 font-medium">状态</th>
-                <th className="py-2 pr-3 font-medium">Owner</th>
-                <th className="py-2 pr-3 font-medium">ACL 版本</th>
-                <th className="py-2 pr-3 font-medium">索引快照</th>
-                <th className="py-2 pr-3 font-medium">审计 Trace</th>
-                <th className="py-2 pr-3 font-medium text-right">操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((a) => (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-muted-foreground text-xs border-b">
+                  <th className="py-2 pr-3 font-medium">标题</th>
+                  <th className="py-2 pr-3 font-medium">类型</th>
+                  <th className="py-2 pr-3 font-medium">敏感级</th>
+                  <th className="py-2 pr-3 font-medium">状态</th>
+                  <th className="py-2 pr-3 font-medium">Owner</th>
+                  <th className="py-2 pr-3 font-medium">ACL 版本</th>
+                  <th className="py-2 pr-3 font-medium">索引快照</th>
+                  <th className="py-2 pr-3 font-medium">审计 Trace</th>
+                  <th className="py-2 pr-3 font-medium text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageItems.map((a) => (
                 <tr key={a.assetId} className="border-b last:border-0 hover:bg-accent/20" data-testid="asset-row">
                   <td className="py-2 pr-3 font-medium">{a.title}</td>
                   <td className="py-2 pr-3">{KIND_OPTIONS.find((o) => o.value === a.kind)?.label ?? a.kind}</td>
@@ -224,6 +257,36 @@ export function AssetsView({ assets, loading }: { assets: KnowledgeAssetView[]; 
                   </td>
                   <td className="py-2 pr-3 text-right">
                     <div className="inline-flex items-center gap-1">
+                      {a.status !== "revoked" && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs"
+                            data-testid="asset-parse-btn"
+                            disabled={parseMutation.isPending}
+                            onClick={() => parseMutation.mutate(a.assetId)}
+                            aria-label={`重新解析 ${a.title}`}
+                            title="重新解析：重新分块（内容不变）"
+                          >
+                            <RefreshCw className="size-3 mr-1" />
+                            重解析
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs"
+                            data-testid="asset-index-btn"
+                            disabled={indexMutation.isPending}
+                            onClick={() => indexMutation.mutate(a.assetId)}
+                            aria-label={`构建索引 ${a.title}`}
+                            title="构建候选索引快照（含向量写入；发布需评估+审批）"
+                          >
+                            <DatabaseZap className="size-3 mr-1" />
+                            建索引
+                          </Button>
+                        </>
+                      )}
                       <Button
                         size="sm"
                         variant="ghost"
@@ -267,7 +330,35 @@ export function AssetsView({ assets, loading }: { assets: KnowledgeAssetView[]; 
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+
+          {/* 分页 */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 px-2"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                aria-label="上一页"
+              >
+                <ChevronLeft className="size-3" />
+              </Button>
+              <span>第 {page + 1} / {totalPages} 页</span>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 px-2"
+                disabled={page >= totalPages - 1}
+                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                aria-label="下一页"
+              >
+                <ChevronRight className="size-3" />
+              </Button>
+            </div>
+          )}
+        </>
       )}
 
       {/* 查看详情 */}

@@ -33,6 +33,7 @@ export type FeedbackRecordMinAggregateOutputType = {
   rawContent: string | null
   clarifiedContent: string | null
   status: string | null
+  source: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -45,6 +46,7 @@ export type FeedbackRecordMaxAggregateOutputType = {
   rawContent: string | null
   clarifiedContent: string | null
   status: string | null
+  source: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -58,6 +60,7 @@ export type FeedbackRecordCountAggregateOutputType = {
   clarifiedContent: number
   llmAnalysis: number
   status: number
+  source: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -72,6 +75,7 @@ export type FeedbackRecordMinAggregateInputType = {
   rawContent?: true
   clarifiedContent?: true
   status?: true
+  source?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -84,6 +88,7 @@ export type FeedbackRecordMaxAggregateInputType = {
   rawContent?: true
   clarifiedContent?: true
   status?: true
+  source?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -97,6 +102,7 @@ export type FeedbackRecordCountAggregateInputType = {
   clarifiedContent?: true
   llmAnalysis?: true
   status?: true
+  source?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -183,6 +189,7 @@ export type FeedbackRecordGroupByOutputType = {
   clarifiedContent: string
   llmAnalysis: runtime.JsonValue | null
   status: string
+  source: string
   createdAt: Date
   updatedAt: Date
   _count: FeedbackRecordCountAggregateOutputType | null
@@ -217,6 +224,7 @@ export type FeedbackRecordWhereInput = {
   clarifiedContent?: Prisma.StringFilter<"FeedbackRecord"> | string
   llmAnalysis?: Prisma.JsonNullableFilter<"FeedbackRecord">
   status?: Prisma.StringFilter<"FeedbackRecord"> | string
+  source?: Prisma.StringFilter<"FeedbackRecord"> | string
   createdAt?: Prisma.DateTimeFilter<"FeedbackRecord"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"FeedbackRecord"> | Date | string
 }
@@ -230,6 +238,7 @@ export type FeedbackRecordOrderByWithRelationInput = {
   clarifiedContent?: Prisma.SortOrder
   llmAnalysis?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  source?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -246,6 +255,7 @@ export type FeedbackRecordWhereUniqueInput = Prisma.AtLeast<{
   clarifiedContent?: Prisma.StringFilter<"FeedbackRecord"> | string
   llmAnalysis?: Prisma.JsonNullableFilter<"FeedbackRecord">
   status?: Prisma.StringFilter<"FeedbackRecord"> | string
+  source?: Prisma.StringFilter<"FeedbackRecord"> | string
   createdAt?: Prisma.DateTimeFilter<"FeedbackRecord"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"FeedbackRecord"> | Date | string
 }, "feedbackId">
@@ -259,6 +269,7 @@ export type FeedbackRecordOrderByWithAggregationInput = {
   clarifiedContent?: Prisma.SortOrder
   llmAnalysis?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  source?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.FeedbackRecordCountOrderByAggregateInput
@@ -278,6 +289,7 @@ export type FeedbackRecordScalarWhereWithAggregatesInput = {
   clarifiedContent?: Prisma.StringWithAggregatesFilter<"FeedbackRecord"> | string
   llmAnalysis?: Prisma.JsonNullableWithAggregatesFilter<"FeedbackRecord">
   status?: Prisma.StringWithAggregatesFilter<"FeedbackRecord"> | string
+  source?: Prisma.StringWithAggregatesFilter<"FeedbackRecord"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"FeedbackRecord"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"FeedbackRecord"> | Date | string
 }
@@ -291,6 +303,7 @@ export type FeedbackRecordCreateInput = {
   clarifiedContent: string
   llmAnalysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: string
+  source?: string
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -304,6 +317,7 @@ export type FeedbackRecordUncheckedCreateInput = {
   clarifiedContent: string
   llmAnalysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: string
+  source?: string
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -317,6 +331,7 @@ export type FeedbackRecordUpdateInput = {
   clarifiedContent?: Prisma.StringFieldUpdateOperationsInput | string
   llmAnalysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -330,6 +345,7 @@ export type FeedbackRecordUncheckedUpdateInput = {
   clarifiedContent?: Prisma.StringFieldUpdateOperationsInput | string
   llmAnalysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -343,6 +359,7 @@ export type FeedbackRecordCreateManyInput = {
   clarifiedContent: string
   llmAnalysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: string
+  source?: string
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -356,6 +373,7 @@ export type FeedbackRecordUpdateManyMutationInput = {
   clarifiedContent?: Prisma.StringFieldUpdateOperationsInput | string
   llmAnalysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -369,6 +387,7 @@ export type FeedbackRecordUncheckedUpdateManyInput = {
   clarifiedContent?: Prisma.StringFieldUpdateOperationsInput | string
   llmAnalysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -382,6 +401,7 @@ export type FeedbackRecordCountOrderByAggregateInput = {
   clarifiedContent?: Prisma.SortOrder
   llmAnalysis?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  source?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -394,6 +414,7 @@ export type FeedbackRecordMaxOrderByAggregateInput = {
   rawContent?: Prisma.SortOrder
   clarifiedContent?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  source?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -406,6 +427,7 @@ export type FeedbackRecordMinOrderByAggregateInput = {
   rawContent?: Prisma.SortOrder
   clarifiedContent?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  source?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -421,6 +443,7 @@ export type FeedbackRecordSelect<ExtArgs extends runtime.Types.Extensions.Intern
   clarifiedContent?: boolean
   llmAnalysis?: boolean
   status?: boolean
+  source?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["feedbackRecord"]>
@@ -434,6 +457,7 @@ export type FeedbackRecordSelectCreateManyAndReturn<ExtArgs extends runtime.Type
   clarifiedContent?: boolean
   llmAnalysis?: boolean
   status?: boolean
+  source?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["feedbackRecord"]>
@@ -447,6 +471,7 @@ export type FeedbackRecordSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
   clarifiedContent?: boolean
   llmAnalysis?: boolean
   status?: boolean
+  source?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["feedbackRecord"]>
@@ -460,11 +485,12 @@ export type FeedbackRecordSelectScalar = {
   clarifiedContent?: boolean
   llmAnalysis?: boolean
   status?: boolean
+  source?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type FeedbackRecordOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"feedbackId" | "userId" | "workspaceId" | "intent" | "rawContent" | "clarifiedContent" | "llmAnalysis" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["feedbackRecord"]>
+export type FeedbackRecordOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"feedbackId" | "userId" | "workspaceId" | "intent" | "rawContent" | "clarifiedContent" | "llmAnalysis" | "status" | "source" | "createdAt" | "updatedAt", ExtArgs["result"]["feedbackRecord"]>
 
 export type $FeedbackRecordPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "FeedbackRecord"
@@ -493,6 +519,10 @@ export type $FeedbackRecordPayload<ExtArgs extends runtime.Types.Extensions.Inte
      * 处理状态：new / reviewed / resolved
      */
     status: string
+    /**
+     * 来源：user（用户手动提交）| config_doctor（配置医生自动回流，PR-2 2026-11-11）
+     */
+    source: string
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["feedbackRecord"]>
@@ -926,6 +956,7 @@ export interface FeedbackRecordFieldRefs {
   readonly clarifiedContent: Prisma.FieldRef<"FeedbackRecord", 'String'>
   readonly llmAnalysis: Prisma.FieldRef<"FeedbackRecord", 'Json'>
   readonly status: Prisma.FieldRef<"FeedbackRecord", 'String'>
+  readonly source: Prisma.FieldRef<"FeedbackRecord", 'String'>
   readonly createdAt: Prisma.FieldRef<"FeedbackRecord", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"FeedbackRecord", 'DateTime'>
 }

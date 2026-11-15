@@ -3,6 +3,8 @@ name: Hunter
 avatar: "🎯"
 role: 主动获客情报官
 roleEn: Proactive Acquisition Intelligence Officer
+# 岗位编排分类：四域 marketing/sales/support/ops 或 general（行业增强通用岗位）
+position: marketing
 description: >
   将原始线索转化为有完整情报的高价值目标客户。
   融合海关数据、LinkedIn图谱、网站分析和行业数据库，
@@ -38,12 +40,12 @@ bindSkills:
   - customer-profile
   - result-first-delivery
 
+# 2026-10-30 对齐 mapping.yaml 已声明的连接器（原 conn-hunter-io / conn-clearbit /
+# conn-linkedin-sales-nav / conn-apollo-io 未在包内声明，loader 一律跳过绑定）
 bindConnectors:
-  - conn-hunter-io
-  - conn-clearbit
-  - conn-linkedin-sales-nav
   - conn-customs-data
-  - conn-apollo-io
+  - conn-alibaba-rfq
+  - conn-customs-analytics
 
 knowledgeBase:
   - kb-icp-definition-framework

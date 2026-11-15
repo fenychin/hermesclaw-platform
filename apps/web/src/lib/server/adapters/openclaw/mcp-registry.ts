@@ -40,7 +40,7 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { ApprovalTriggerReason, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import type { Prisma } from "@/generated/prisma-v3/client"
-import { isGatewayRpcReadsEnabled, type GatewayClient } from "./gateway-client"
+import { GatewayUnreachableError, isGatewayRpcReadsEnabled, type GatewayClient } from "./gateway-client"
 
 // ============================================================
 // 类型定义
@@ -191,6 +191,23 @@ const MCP_APPROVAL_EXPIRY_MS = 24 * 60 * 60 * 1000
 /** Runtime Pool ID（MCP Server 进程池归属）。 */
 const MCP_RUNTIME_POOL_ID = "mcp-stdio-pool"
 
+/**
+ * 收集配置对象内部所有数组路径（用于 config.patch 的 replacePaths 声明）。
+ *
+ * OpenClaw 契约：删除一个对象时，其内部数组（如 `args` / `toolFilter.include`）
+ * 必须按精确路径在 `replacePaths` 中声明，否则网关拒绝破坏性数组变更。
+ */
+function collectConfigArrayPaths(value: unknown, basePath: string, depth = 0): string[] {
+  if (depth > 3) return []
+  if (Array.isArray(value)) return [basePath]
+  if (!value || typeof value !== "object") return []
+  const paths: string[] = []
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    paths.push(...collectConfigArrayPaths(child, `${basePath}.${key}`, depth + 1))
+  }
+  return paths
+}
+
 // ============================================================
 // 查询缓存（P0-2：拆分 list/status TTL，刷新不默认触发全量 CLI 探测）
 // ============================================================
@@ -334,18 +351,22 @@ function readServersFromConfigFile(): MCPServerConfigFromFile[] | null {
       if (!servers || typeof servers !== "object") continue
       return Object.entries(servers)
         .filter(([, cfg]) => cfg && typeof cfg === "object")
-        .map(([name, cfg]) => ({
-          name,
-          transport: ((cfg.transport as MCPTransport) ?? (cfg.url ? "sse" : "stdio")) as MCPTransport,
-          command: cfg.command as string | undefined,
-          args: cfg.args as string[] | undefined,
-          url: cfg.url as string | undefined,
-          env: cfg.env as Record<string, string> | undefined,
-          includeTools: cfg.includeTools as string[] | undefined,
-          excludeTools: cfg.excludeTools as string[] | undefined,
-          enabled: cfg.enabled as boolean | undefined,
-          autoStart: cfg.autoStart as boolean | undefined,
-        }))
+        .map(([name, cfg]) => {
+          // 官方配置使用 toolFilter.include/exclude；兼容旧字段 includeTools/excludeTools
+          const toolFilter = cfg.toolFilter as { include?: string[]; exclude?: string[] } | undefined
+          return {
+            name,
+            transport: ((cfg.transport as MCPTransport) ?? (cfg.url ? "sse" : "stdio")) as MCPTransport,
+            command: cfg.command as string | undefined,
+            args: cfg.args as string[] | undefined,
+            url: cfg.url as string | undefined,
+            env: cfg.env as Record<string, string> | undefined,
+            includeTools: (cfg.includeTools as string[] | undefined) ?? toolFilter?.include,
+            excludeTools: (cfg.excludeTools as string[] | undefined) ?? toolFilter?.exclude,
+            enabled: cfg.enabled as boolean | undefined,
+            autoStart: cfg.autoStart as boolean | undefined,
+          }
+        })
     } catch {
       continue
     }
@@ -594,15 +615,26 @@ export class MCPRegistryAdapter {
   // ============================================================
 
   async addServer(config: MCPServerConfig, secrets?: Record<string, string>): Promise<{ ok: boolean; error?: string }> {
-    try {
-      let env: Record<string, string> | undefined
-      if (config.env && Object.keys(config.env).length > 0) {
-        env = { ...config.env }
-      }
-      if (secrets && Object.keys(secrets).length > 0) {
-        env = { ...(env ?? {}), ...secrets }
-      }
+    let env: Record<string, string> | undefined
+    if (config.env && Object.keys(config.env).length > 0) {
+      env = { ...config.env }
+    }
+    if (secrets && Object.keys(secrets).length > 0) {
+      env = { ...(env ?? {}), ...secrets }
+    }
 
+    // 2026-11-15：网关运行时优先走在线 config.patch。
+    // OpenClaw 2026.11+ 的 CLI `mcp add` 在网关持有独占状态所有权时必然失败
+    //（Cannot admit mcp set ... requires exclusive offline state ownership），
+    // 在线写入是官方唯一可用写路径；网关未运行时再回退 CLI（离线模式 CLI 才有写权）。
+    const online = await this.upsertServerOnline(config, env)
+    if (online.ok) {
+      // P0-2：配置变更 → 清空 list/status 缓存，保证下次查询取到新数据
+      invalidateMCPCaches()
+      return { ok: true }
+    }
+
+    try {
       await this.gateway.addMCPServer(
         config.name,
         config.transport,
@@ -618,23 +650,35 @@ export class MCPRegistryAdapter {
       invalidateMCPCaches()
       return { ok: true }
     } catch (err) {
+      const cliError = err instanceof Error ? err.message : String(err)
+      const onlineDetail = online.attempted && online.error ? `；在线写入同样失败：${online.error}` : ""
       return {
         ok: false,
-        error: `添加 MCP Server ${config.name} 失败: ${err instanceof Error ? err.message : String(err)}`,
+        error: `添加 MCP Server ${config.name} 失败: ${cliError}${onlineDetail}`,
       }
     }
   }
 
   async removeServer(name: string): Promise<{ ok: boolean; error?: string }> {
+    // 与 addServer 同理：网关运行时 CLI `mcp unset` 被独占状态所有权拒绝，优先在线写入
+    const online = await this.removeServerOnline(name)
+    if (online.ok) {
+      // P0-2：配置变更 → 清空 list/status 缓存
+      invalidateMCPCaches()
+      return { ok: true }
+    }
+
     try {
       await this.gateway.removeMCPServer(name)
       // P0-2：配置变更 → 清空 list/status 缓存
       invalidateMCPCaches()
       return { ok: true }
     } catch (err) {
+      const cliError = err instanceof Error ? err.message : String(err)
+      const onlineDetail = online.attempted && online.error ? `；在线写入同样失败：${online.error}` : ""
       return {
         ok: false,
-        error: `删除 MCP Server ${name} 失败: ${err instanceof Error ? err.message : String(err)}`,
+        error: `删除 MCP Server ${name} 失败: ${cliError}${onlineDetail}`,
       }
     }
   }
@@ -735,6 +779,97 @@ export class MCPRegistryAdapter {
   // ============================================================
   // 内部辅助
   // ============================================================
+
+  /** 在线配置写通道是否可用（网关 WS 已配置 token 且客户端支持 config.patch）。 */
+  private isOnlineConfigWritable(): boolean {
+    const gateway = this.gateway as GatewayClient & {
+      patchGatewayConfig?: GatewayClient["patchGatewayConfig"]
+      isOnlineConfigAvailable?: GatewayClient["isOnlineConfigAvailable"]
+    }
+    return (
+      typeof gateway.patchGatewayConfig === "function" &&
+      gateway.isOnlineConfigAvailable?.() === true
+    )
+  }
+
+  /**
+   * 在线写入/更新 `mcp.servers.<name>`（网关运行时唯一可用写路径）。
+   *
+   * 返回 attempted=false 表示在线通道不可用（网关未启用/未连接），调用方应回退 CLI；
+   * attempted=true 且 ok=false 表示在线写入真实失败（如权限不足、网关校验拒绝）。
+   */
+  private async upsertServerOnline(
+    config: MCPServerConfig,
+    env?: Record<string, string>,
+  ): Promise<{ attempted: boolean; ok: boolean; error?: string }> {
+    if (!this.isOnlineConfigWritable()) {
+      return { attempted: false, ok: false, error: "网关在线配置通道未启用" }
+    }
+    try {
+      // 定义形状对齐 openclaw.json `mcp.servers.<name>`（工具过滤用官方 toolFilter 字段）
+      const definition: Record<string, unknown> = { transport: config.transport }
+      if (config.command) definition.command = config.command
+      if (config.args && config.args.length > 0) definition.args = config.args
+      if (config.url) definition.url = config.url
+      if (env && Object.keys(env).length > 0) definition.env = env
+      if (
+        (config.includeTools && config.includeTools.length > 0) ||
+        (config.excludeTools && config.excludeTools.length > 0)
+      ) {
+        definition.toolFilter = {
+          ...(config.includeTools && config.includeTools.length > 0
+            ? { include: config.includeTools }
+            : {}),
+          ...(config.excludeTools && config.excludeTools.length > 0
+            ? { exclude: config.excludeTools }
+            : {}),
+        }
+      }
+
+      await this.gateway.patchGatewayConfig(
+        { mcp: { servers: { [config.name]: definition } } },
+        { note: `Hermes 安装 MCP Server ${config.name}` },
+      )
+      return { attempted: true, ok: true }
+    } catch (err) {
+      return this.toOnlineWriteResult(err)
+    }
+  }
+
+  /** 在线删除 `mcp.servers.<name>`（null = 删除该键，JSON merge patch 语义）。 */
+  private async removeServerOnline(
+    name: string,
+  ): Promise<{ attempted: boolean; ok: boolean; error?: string }> {
+    if (!this.isOnlineConfigWritable()) {
+      return { attempted: false, ok: false, error: "网关在线配置通道未启用" }
+    }
+    try {
+      // 读取快照：既取得 baseHash（乐观锁），也据现有定义推导删除所需的 replacePaths
+      const snapshot = await this.gateway.getGatewayConfig()
+      const servers = (snapshot.config.mcp as { servers?: Record<string, unknown> } | undefined)
+        ?.servers
+      const existing = servers?.[name]
+      const replacePaths = existing
+        ? collectConfigArrayPaths(existing, `mcp.servers.${name}`)
+        : []
+
+      await this.gateway.patchGatewayConfig(
+        { mcp: { servers: { [name]: null } } },
+        { baseHash: snapshot.hash ?? undefined, replacePaths, note: `Hermes 卸载 MCP Server ${name}` },
+      )
+      return { attempted: true, ok: true }
+    } catch (err) {
+      return this.toOnlineWriteResult(err)
+    }
+  }
+
+  /** 归一化在线写入错误：网关不可达/未连接 → attempted=false（交由 CLI 兜底）。 */
+  private toOnlineWriteResult(err: unknown): { attempted: boolean; ok: boolean; error: string } {
+    const message = err instanceof Error ? err.message : String(err)
+    const unreachable =
+      err instanceof GatewayUnreachableError || /not_connected|未连接|未启用|不可达/.test(message)
+    return { attempted: !unreachable, ok: false, error: message }
+  }
 
   private parseMCPJsonResponse(stdout: string): unknown {
     if (!stdout) return null

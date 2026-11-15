@@ -8,7 +8,7 @@
  */
 
 import type { HarnessStatus, HarnessEvaluateResult, HermesSuggestionsResult } from "@/types"
-import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView, BrandAssetView, EvaluationReportView, IndexSnapshotView } from "@/lib/knowledge-types"
+import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView, BrandAssetView, EvaluationReportView, IndexSnapshotView, KnowledgeAnswerView, KnowledgeStatsView, KnowledgeGraphNode, KnowledgeGraphEdge, KnowledgeDomainView } from "@/lib/knowledge-types"
 import { useUser } from "@/hooks/use-user"
 // 注：不从 @orrix/agent-os/adapter 主入口导入，因其打包了 playwright-core（Node.js 专属，依赖 async_hooks），
 // 会导致 Turbopack 客户端构建失败。getConnectors/updateConnector 是纯 HTTP 函数，内联即可。
@@ -41,6 +41,7 @@ interface ApiFetchError extends Error {
   status?: number
   isNonJson?: boolean
   isParseError?: boolean
+  isNetworkError?: boolean
   errorCode?: string
   responseMessage?: string | null
 }
@@ -70,10 +71,28 @@ async function apiFetch<T>(
     "x-workspace-id": workspaceId,
     ...((options?.headers || {}) as Record<string, string>),
   }
-  const res = await fetch(path, {
-    ...options,
-    headers,
-  })
+  let res: Response
+  try {
+    res = await fetch(path, {
+      ...options,
+      headers,
+    })
+  } catch (err) {
+    // P1 修复（2026-10-24）：网络层失败（连接拒绝/DNS/离线/代理中断）原样冒泡，
+    //   用户只看到浏览器原生英文报错（Failed to fetch / Load failed / networkerror），
+    //   无法判断是"功能坏了"还是"服务没起"。现翻译为可诊断的中文错误并携带请求路径。
+    //   仅捕获 TypeError（fetch 规范规定的网络失败类型），AbortError 等保持原样上抛。
+    if (err instanceof TypeError) {
+      const raw = err.message || "unknown"
+      console.error(`[apiFetch] 网络层请求失败: path=${path} | raw=${raw}`)
+      const error: ApiFetchError = new Error(
+        `网络请求失败：无法连接到服务端（${path}）。请确认 dev server 正在运行（pnpm dev），或检查网络/代理设置后重试`,
+      )
+      error.isNetworkError = true
+      throw error
+    }
+    throw err
+  }
 
   // 先读 text，再 parse JSON —— Fetch body 只能读取一次
   const text = await res.text()
@@ -231,8 +250,12 @@ export async function safeParseJsonResponse(
 
 export const apiClient = {
   // ---- 智能体 ----
-  getAgents: (params?: { skillId?: string }) => {
-    const query = params?.skillId ? `?skillId=${encodeURIComponent(params.skillId)}` : ""
+  getAgents: (params?: { skillId?: string; scope?: "visible" }) => {
+    const qs = new URLSearchParams()
+    if (params?.skillId) qs.set("skillId", params.skillId)
+    // scope=visible：岗位编排可见性过滤（demo / 未安装行业智能体不出现）+ 简短中英文短名
+    if (params?.scope) qs.set("scope", params.scope)
+    const query = qs.toString() ? `?${qs.toString()}` : ""
     return apiFetch<{ agents: unknown[]; pendingProposalCount?: number; unapprovedAgentCount?: number }>(`/api/agents${query}`)
   },
 
@@ -280,8 +303,15 @@ export const apiClient = {
     ),
 
   // ---- 项目空间 ----
-  getProjects: () =>
-    apiFetch<{ projects: unknown[] }>("/api/projects"),
+  // P2-11（2026-10-29 审查修复）：支持分页参数；后端默认 limit=20，前端列表页需显式传 limit
+  getProjects: (params?: { page?: number; limit?: number; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.status) qs.set("status", params.status);
+    const query = qs.toString();
+    return apiFetch<{ projects: unknown[]; total: number }>(`/api/projects${query ? `?${query}` : ""}`);
+  },
 
   getProject: (id: string) =>
     apiFetch<{
@@ -410,14 +440,57 @@ export const apiClient = {
     content: string,
     trace?: unknown,
     assoc?: { taskId?: string | null; workflowRunId?: string | null; traceId?: string | null },
+    /** assistant 消息的智能体归属（服务端校验归属 workspace 后落库） */
+    senderAgentId?: string,
   ) =>
     apiFetch<{ message: unknown }>(
       `/api/conversations/${convId}/messages`,
       {
         method: "POST",
-        body: JSON.stringify({ role, content, trace, ...assoc }),
+        body: JSON.stringify({ role, content, trace, ...assoc, ...(senderAgentId ? { senderAgentId } : {}) }),
       },
     ),
+
+  // ---- 项目成员（2026-10-15 项目多用户协作） ----
+  getProjectMembers: (projectId: string) =>
+    apiFetch<{ items: Array<{
+      id: string
+      memberType: "USER" | "AGENT"
+      role: string
+      createdAt: string
+      user?: { id: string; name: string | null; email: string; image: string | null } | null
+      agent?: { id: string; name: string; role: string } | null
+    }>; viewerRole: string | null }>(`/api/projects/${projectId}/members`),
+
+  addProjectMember: (
+    projectId: string,
+    input: { memberType: "USER" | "AGENT"; userId?: string; agentId?: string; role?: "MEMBER" | "VIEWER" },
+  ) =>
+    apiFetch<{ id: string }>(`/api/projects/${projectId}/members`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  removeProjectMember: (projectId: string, memberId: string) =>
+    apiFetch<{ removed: boolean }>(`/api/projects/${projectId}/members/${memberId}`, {
+      method: "DELETE",
+    }),
+
+  changeProjectMemberRole: (projectId: string, memberId: string, role: "VIEWER" | "MEMBER" | "OWNER") =>
+    apiFetch<{ id: string; role: string }>(`/api/projects/${projectId}/members/${memberId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
+
+  /** 邮箱邀请新成员（简化版建号即入项目；initialPassword 仅本次响应明文返回一次） */
+  inviteProjectMemberByEmail: (
+    projectId: string,
+    input: { email: string; name?: string; role?: "MEMBER" | "VIEWER" },
+  ) =>
+    apiFetch<{ accountCreated: boolean; initialPassword?: string }>(`/api/projects/${projectId}/members/invite`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   // ---- 技能 ----
   // P0-2 修复（2026-07-24）：全部统一走 /api/brain/skills/* 管道（§8.2 脑中枢边界）
@@ -482,68 +555,10 @@ export const apiClient = {
       body: formData,
     }),
 
-  // v3.45.x：从 OpenClaw Runtime（clawhub 技能目录）同步技能到 Skill 表
-  //   幂等 upsert：新建 / 更新 / 冲突跳过 / 上游删除软下线（clawhub-sync.ts）
-  //   2026-09-10：服务端改为受理即返（accepted + 后台执行），结果经 getSkillsSyncStatus 轮询
-  syncSkills: (options: { includeBundled?: boolean; includeDisabled?: boolean } = {}) =>
-    apiFetch<{
-      accepted?: boolean
-      async?: boolean
-      startedAt?: number
-      total?: number
-      created?: number
-      updated?: number
-      conflict?: number
-      skipped?: number
-      deactivated?: number
-      failures?: Array<{ name: string; error: string }>
-      durationMs?: number
-    }>("/api/brain/skills/sync", {
-      method: "POST",
-      body: JSON.stringify(options),
-    }),
-
-  // 后台同步进度轮询（GET /api/brain/skills/sync）：running=false 且 lastResult/lastError 非空时呈现终态
-  getSkillsSyncStatus: () =>
-    apiFetch<{
-      running: boolean
-      includeBundled: boolean
-      startedAt: number | null
-      lastResult: {
-        total: number
-        created: number
-        updated: number
-        conflict: number
-        skipped: number
-        deactivated: number
-        failures: Array<{ name: string; error: string }>
-        durationMs: number
-      } | null
-      lastError: string | null
-    }>("/api/brain/skills/sync"),
-
-  // 沙盒连通性探测（runtime-heartbeat-emitter）：/brain/skills 技能全景信息条数据源
-  getSandboxStatus: () =>
-    apiFetch<{
-      hermes: {
-        ok: boolean
-        latencyMs: number
-        version: string
-        error: string | null
-        memoryRead: { ok: boolean; error: string | null }
-      }
-      openclaw: {
-        ok: boolean
-        latencyMs: number
-        gatewayLatencyMs: number
-        cliLatencyMs: number | null
-        cliCached: boolean
-        error: string | null
-        mcpServers: Array<{ name: string; transport?: string }> | null
-        skills: Array<{ name: string; bundled: boolean; disabled: boolean }> | null
-      }
-      checkedAt: string
-    }>("/api/runtime/sandbox-status"),
+  // 2026-10-30 治理：移除 syncSkills / getSkillsSyncStatus / getSandboxStatus。
+  //   「从 Runtime 同步」入口已随 /brain/skills 数据链路治理一并退役
+  //   （第三方技能批量灌入不可控，且依赖 CLI 子进程长任务）；沙盒连通性
+  //   诊断统一保留在 /settings/runtime（/api/runtime/sandbox-status）。
 
   // P1-3 修复（2026-07-19）：批量查询多个 skillId 已绑定的 Agent 列表
   // 替代 SkillsCatalog 中按 skill.usedByAgents JSON 字段读取的旧路径
@@ -671,6 +686,25 @@ export const apiClient = {
         body: JSON.stringify({ decision, decidedBy, comment, confirm }),
       },
     ),
+
+  /**
+   * 批量决策次要级审批（2026-10-17 审批流简化）。
+   * 仅 standard 级 pending 可入通道（服务端逐条二次校验分级，混入重要级整单拒绝）；
+   * 每项独立走 decide 状态机 + 审计 + apply 钩子。confirm 由批量确认弹窗前置采集。
+   */
+  batchDecideApprovals: (
+    checkpointIds: string[],
+    decision: "approved" | "rejected",
+    confirm = false,
+  ) =>
+    apiFetch<{
+      results: Array<{ checkpointId: string; ok: boolean; decision?: string; error?: string }>;
+      okCount: number;
+      failCount: number;
+    }>("/api/approvals/batch-decide", {
+      method: "POST",
+      body: JSON.stringify({ ids: checkpointIds, decision, confirm }),
+    }),
 
   /** 测试连接器连通性（高风险类型需 confirm=true） */
   testConnector: (id: string, confirm = false) =>
@@ -856,6 +890,18 @@ export const apiClient = {
   getKnowledgeAssets: () =>
     apiFetch<{ assets: KnowledgeAssetView[] }>("/api/knowledge/assets"),
 
+  /** 检索工作台实时查询（P2：ACL 过滤 → 混合检索 → 证据回执）。 */
+  runKnowledgeQuery: (params: { query: string; retrievalMode?: "hybrid" | "graph" | "multimodal"; minCitations?: number }) =>
+    apiFetch<KnowledgeAnswerView>("/api/knowledge/query", {
+      method: "POST",
+      body: JSON.stringify({
+        query: params.query,
+        retrievalMode: params.retrievalMode ?? "hybrid",
+        purpose: "answer",
+        minCitations: params.minCitations ?? 1,
+      }),
+    }),
+
   getKnowledgeQueries: () =>
     apiFetch<{ queries: KnowledgeQueryView[] }>("/api/knowledge/queries"),
 
@@ -873,6 +919,17 @@ export const apiClient = {
 
   getKnowledgeIndexSnapshots: () =>
     apiFetch<{ snapshots: IndexSnapshotView[] }>("/api/knowledge/index-snapshots"),
+
+  /** 统计看板聚合（P3 图表化）。 */
+  getKnowledgeStats: () => apiFetch<KnowledgeStatsView>("/api/knowledge/stats"),
+
+  /** 知识图谱数据（P3 视觉化）。 */
+  getKnowledgeGraph: () =>
+    apiFetch<{ nodes: KnowledgeGraphNode[]; edges: KnowledgeGraphEdge[] }>("/api/knowledge/graph"),
+
+  /** 知识域列表（P4 知识本体；首访懒播种默认域）。 */
+  getKnowledgeDomains: () =>
+    apiFetch<{ domains: KnowledgeDomainView[] }>("/api/knowledge/domains"),
 
   listKnowledgeAssets: (params?: { query?: string; status?: string; kind?: string; limit?: number; offset?: number }) => {
     const search = new URLSearchParams()
@@ -904,6 +961,18 @@ export const apiClient = {
       `/api/knowledge/assets/${id}`,
       { method: "DELETE" },
     ),
+
+  /** 重新解析资产（重分块；此后需重新构建索引快照）。 */
+  parseKnowledgeAsset: (id: string) =>
+    apiFetch<{ assetId: string; assetVersionId: string; status: string }>(`/api/knowledge/assets/${id}/parse`, {
+      method: "POST",
+    }),
+
+  /** 构建候选索引快照（含向量写入；promote 仍走评估+审批门禁）。 */
+  indexKnowledgeAsset: (id: string) =>
+    apiFetch<{ indexSnapshotId: string; status: string; embeddingModelVersion: string }>(`/api/knowledge/assets/${id}/index`, {
+      method: "POST",
+    }),
 
   createKnowledgeAsset: (data: Record<string, unknown>) =>
     apiFetch<{ assetId: string; assetVersionId: string; status: string }>("/api/knowledge/assets", {

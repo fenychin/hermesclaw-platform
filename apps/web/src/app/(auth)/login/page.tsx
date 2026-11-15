@@ -11,6 +11,15 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { emailOrPhoneSchema } from "@/lib/account-id";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 // PERF: Turnstile 懒加载 (12MB main-app.js 的显著贡献者)
 // Cloudflare Turnstile 脚本在浏览器端加载，SSR 时不需要
@@ -39,6 +48,9 @@ export default function LoginPage() {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  // 2026-11-06 ADMIN 反馈：邀约已关闭/过期的账户登录时弹窗告示，避免用户
+  // 把「邀约到期」误解为平台 bug（API 返回 code=ACCOUNT_EXPIRED 时触发）
+  const [expiredNoticeOpen, setExpiredNoticeOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState("password");
 
@@ -120,6 +132,12 @@ export default function LoginPage() {
 
       const result = await res.json();
       if (!res.ok) {
+        // 邀约已关闭/过期：以弹窗为主告示（不走通用横幅），明确告知是邀约到期
+        if (result.code === "ACCOUNT_EXPIRED") {
+          setSubmitError("");
+          setExpiredNoticeOpen(true);
+          return;
+        }
         throw new Error(result.error || "登录校验失败");
       }
 
@@ -379,6 +397,23 @@ export default function LoginPage() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {/* 邀约过期弹窗告示（2026-11-06 ADMIN 反馈：已关闭/过期邀约账户再次登录时告示，
+          以免用户误以为是平台 bug） */}
+      <AlertDialog open={expiredNoticeOpen} onOpenChange={setExpiredNoticeOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>账户已过期</AlertDialogTitle>
+            <AlertDialogDescription>
+              账户已过期，请联系管理员。您的邀约测试期已结束，暂时无法登录；
+              如需继续使用，请联系管理员恢复邀约或申请延期。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction>我知道了</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 底部提示：邀约注册制 */}
       <div

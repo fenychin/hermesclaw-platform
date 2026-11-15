@@ -160,37 +160,43 @@ export interface AnthropicTextOptions {
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
 // 2026-08-27 四家国内 Provider 官方 API 上线新版模型（均为 1M 上下文）：
-// - DeepSeek 默认 deepseek-v4-flash-vision-exp（多模态），另配 deepseek-v4-pro
+// - DeepSeek 默认 deepseek-flash（多模态），另配 deepseek-v4-pro
 // - Z.AI 默认 glm-5.3-flash（多模态），另配 glm-5.3
 // - Moonshot kimi-k3（1M 上下文）
 // - MiniMax-M3（多模态，1M 上下文）
-// 注意：DeepSeek 端点只接受小写 API ID（deepseek-v4-pro / deepseek-v4-flash /
-//       deepseek-v4-flash-vision-exp）。deepseek-chat / deepseek-reasoner 已于 2026-07-24 退役，
+// 注意：DeepSeek 端点只接受小写 API ID（deepseek-flash / deepseek-v4-pro）。
+//       2026-10-19 官方统一命名为 deepseek-flash（旧名 deepseek-v4-flash-vision-exp
+//       成为兼容别名，端点响应 model 字段已固定回 deepseek-flash）。
+//       deepseek-chat / deepseek-reasoner 已于 2026-07-24 退役，
 //       带大小写或版本后缀的 "DeepSeek-V4-*" 会在端点触发 400 Invalid Model。
-export const DEFAULT_DEEPSEEK_MODEL = "deepseek-v4-flash-vision-exp"
+export const DEFAULT_DEEPSEEK_MODEL = "deepseek-flash"
 // deepseek-v4-pro：高能力长时推理（1M 上下文）
 export const DEEPSEEK_PRO_MODEL = "deepseek-v4-pro"
 
 /**
  * 归一化 DeepSeek 上游模型 ID 为官方小写 API ID。
  *
- * DeepSeek 端点自 2026-07-24 起仅接受：deepseek-v4-pro / deepseek-v4-flash /
- * deepseek-v4-flash-vision-exp。历史别名 deepseek-chat / deepseek-reasoner 已退役；
- * 产品展示名（deepseek-v4-flash / deepseek-v4-pro）与带版本后缀的大小写名称
- * （如 DeepSeek-V4-Pro-0813）均会在端点触发 400 Invalid Model。
+ * DeepSeek 端点自 2026-10-19 起官方统一名为 deepseek-flash（多模态 + 1M 上下文）；
+ * deepseek-v4-pro 仍为独立档位。历史别名 deepseek-chat / deepseek-reasoner
+ * （2026-07-24 退役）与统一前旧名 deepseek-v4-flash / deepseek-v4-flash-vision-exp
+ * 均归一到 deepseek-flash —— 陈旧 DB 默认值与旧客户端请求因此无需清洗即可继续工作。
  *
  * 本函数在所有发起 DeepSeek fetch 的边界作为最后一道兜底，确保即便上游传入
  * 陈旧 DB 默认值（deepseek-chat）或错误大小写名称，也不会把非法 model 发给上游。
  */
 export function toDeepSeekApiModel(modelId: string): string {
   const lower = modelId.trim().toLowerCase()
-  // 历史退役别名 → 当前默认多模态模型
-  if (lower === "deepseek-chat" || lower === "deepseek-reasoner") {
-    return "deepseek-v4-flash-vision-exp"
+  // 官方统一名幂等透传
+  if (lower === "deepseek-flash") {
+    return "deepseek-flash"
   }
-  // flash 家族（含 deepseek-v4-flash-vision-exp）→ 多模态默认
-  if (lower.startsWith("deepseek-v4-flash")) {
-    return "deepseek-v4-flash-vision-exp"
+  // 历史退役别名 + 统一前旧名（deepseek-v4-flash / deepseek-v4-flash-vision-exp）→ deepseek-flash
+  if (
+    lower === "deepseek-chat" ||
+    lower === "deepseek-reasoner" ||
+    lower.startsWith("deepseek-v4-flash")
+  ) {
+    return "deepseek-flash"
   }
   // 其余 deepseek-v4（pro / 版本后缀等）→ pro
   if (lower.startsWith("deepseek-v4")) {
@@ -1170,7 +1176,7 @@ export async function callOpenAICompatJson(options: CallOpenAICompatJsonOptions)
 export interface CallLlmJsonOptions {
   systemPrompt: string
   userPrompt: string
-  /** 前端选择的模型 ID（product modelId，如 deepseek-v4-flash / minimax-m3 / kimi-k3） */
+  /** 前端选择的模型 ID（product modelId，如 deepseek-flash / minimax-m3 / kimi-k3） */
   model?: string
   maxTokens?: number
   temperature?: number
@@ -1862,6 +1868,28 @@ async function streamMockShared({
 }
 
 /**
+ * 各 provider 单次输出的 max_tokens 硬上限（2026-11-03）。
+ * 上游（chat-route-service 交付意图抬额 16384）可能传入超过 provider API 限制的值；
+ * OpenAI 兼容端点对 max_tokens 超限直接 400（如 deepseek-chat 上限 8192），导致整次对话失败。
+ * 统一在 openChatStream 入口钳制：只降不升，不影响未超限的调用。
+ */
+const PROVIDER_MAX_OUTPUT_TOKENS: Record<string, number> = {
+  deepseek: 8192,
+  anthropic: 16384,
+  minimax: 16384,
+  zai: 32768, // 2026-11-03：glm-5.3 常思考模型 reasoning 计入 max_tokens，交付型长文档需 32k（GLM 支持 96k 输出）
+  moonshot: 16384,
+  openai: 16384,
+  gemini: 16384,
+};
+
+/** 按 provider 钳制输出上限（纯函数，便于单测） */
+export function clampMaxTokensForProvider(provider: string, maxTokens: number): number {
+  const cap = PROVIDER_MAX_OUTPUT_TOKENS[provider];
+  return cap ? Math.min(maxTokens, cap) : maxTokens;
+}
+
+/**
  * 打开 LLM 流式对话，按 Provider 分流式分支，通过统一回调推送文本增量。
  * —— 将 DeepSeek SSE 透传与 Anthropic messages.stream 收敛为同一接口，
  *    供 chat / workflow-generator / 后续流式端点复用，避免重复绕过共享层。
@@ -1880,6 +1908,7 @@ export async function openChatStream(
   onDelta: TextDeltaCallback,
 ): Promise<void> {
   const { provider, model, system, messages, maxTokens = 2048, tools, onToolCall, signal } = options
+  const safeMaxTokens = clampMaxTokensForProvider(provider, maxTokens)
 
   // 检查对应的 API Key 是否存在，若不可用则进行打字机形式 Mock 回显，防止报错导致 Failed to fetch
   if (!isProviderAvailable(provider)) {
@@ -1889,7 +1918,7 @@ export async function openChatStream(
 
   try {
     if (provider === "anthropic") {
-      await streamAnthropicShared({ model, system, messages, maxTokens, onDelta, tools, onToolCall, signal })
+      await streamAnthropicShared({ model, system, messages, maxTokens: safeMaxTokens, onDelta, tools, onToolCall, signal })
       return
     }
 
@@ -1905,7 +1934,7 @@ export async function openChatStream(
         model,
         system,
         messages,
-        maxTokens,
+        maxTokens: safeMaxTokens,
         onDelta,
         tools,
         onToolCall,
@@ -1926,7 +1955,7 @@ export async function openChatStream(
         model,
         system,
         messages,
-        maxTokens,
+        maxTokens: safeMaxTokens,
         onDelta,
         tools,
         onToolCall,
@@ -1947,7 +1976,7 @@ export async function openChatStream(
         model,
         system,
         messages,
-        maxTokens,
+        maxTokens: safeMaxTokens,
         onDelta,
         tools,
         onToolCall,
@@ -1969,7 +1998,7 @@ export async function openChatStream(
       model,
       system,
       messages,
-      maxTokens,
+      maxTokens: safeMaxTokens,
       onDelta,
       tools,
       onToolCall,
@@ -2123,6 +2152,13 @@ async function streamOpenAICompatShared({
     ...(["deepseek", "moonshot"].includes(providerName.toLowerCase())
       ? { stream_options: { include_usage: true } }
       : {}),
+    // GLM-5.3 标准版修复（2026-11-03）：该模型始终思考（不支持 disabled，上游 400 code 1210），
+    // 且 z.ai 将 reasoning token 计入 max_tokens——真实验证中 16384 交付预算几乎全被思考文本
+    // 烧光（Style A 纯思考未落笔、Style B 刚进 HTML 即截断触发救捞）。
+    // 改用最低思考档 thinking.effort=low，把预算尽量留给正文 HTML；flash 等其他 zai 模型不受影响。
+    ...(providerName.toLowerCase() === "z.ai" && model === "glm-5.3"
+      ? { thinking: { type: "enabled" as const, effort: "low" as const } }
+      : {}),
     messages: [
       { role: "system", content: ensureNonEmptyContent(system) },
       ...messages.map((m) => {
@@ -2153,25 +2189,47 @@ async function streamOpenAICompatShared({
   // 不沿用非流式路径的 120s）；调用方显式 signal（如客户端断连）优先。
   const streamSignal = signal ?? AbortSignal.timeout(600_000)
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(body),
-    signal: streamSignal,
-  })
-
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "")
-    console.error(`[streamOpenAICompat] ${providerName} API 错误 ${res.status}:`, errBody.slice(0, 1000))
+  // 稳定性修复（2026-11-04）：429/5xx 在首字节前可安全重试——限流/瞬断时自动退避重试，
+  // 不再直接把 "AI 服务暂时繁忙" 抛给用户。仅重试请求阶段错误（流已开始则绝不重试）。
+  // 最多 3 次重试（2026-11-07：DeepSeek 上游 500 呈间歇性，实测 3 次采样 1 次 500；
+  // 2 次重试仍有约 3% 概率连续命中，用户侧表现为「已收到…→ 处理失败」）。
+  // 优先尊重 Retry-After，否则指数退避 3s/6s/10s + ±20% 抖动（避免多实例同步重试）。
+  const STREAM_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504])
+  const STREAM_MAX_RETRIES = 3
+  let res: Response | null = null
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: streamSignal,
+    })
+    if (res.ok || !STREAM_RETRYABLE_STATUSES.has(res.status) || attempt >= STREAM_MAX_RETRIES) break
+    const retryAfterSec = Number(res.headers.get("retry-after"))
+    const baseDelayMs = 3000 * (attempt + 1) + (attempt >= 2 ? 1000 : 0) // 3s / 6s / 10s
+    const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+      ? Math.min(Math.max(retryAfterSec * 1000, 3000), 30_000)
+      : baseDelayMs + Math.round(baseDelayMs * 0.2 * Math.random())
+    console.warn(
+      `[streamOpenAICompat] ${providerName} ${res.status}（第 ${attempt + 1}/${STREAM_MAX_RETRIES} 次重试，${Math.round(delayMs / 1000)}s 后）`,
+    )
+    // 释放挂起的响应体（防止连接泄漏），退避后重试
+    await res.body?.cancel().catch(() => {})
+    await new Promise((r) => setTimeout(r, delayMs))
+  }
+  if (!res!.ok) {
+    const errRes = res!
+    const errBody = await errRes.text().catch(() => "")
+    console.error(`[streamOpenAICompat] ${providerName} API 错误 ${errRes.status}:`, errBody.slice(0, 1000))
     console.error(`[streamOpenAICompat] 请求消息概要:`, JSON.stringify((body.messages as Array<{ role?: string; content?: unknown; tool_calls?: unknown; tool_call_id?: unknown }>)?.map((m) => ({ role: m.role, contentType: Array.isArray(m.content) ? `array[${m.content.length}]` : typeof m.content, hasToolCalls: !!m.tool_calls, toolCallId: m.tool_call_id }))))
-    const classified = classifyUpstreamError(res.status)
+    const classified = classifyUpstreamError(errRes.status)
     // 把上游原始错误体拼进消息（如 "model not exist"），便于区分模型名错/模型未开通/额度问题，
     // 避免用户只看到笼统的 "AI 服务请求失败 (404)"。
-    throw Object.assign(new Error(`${providerName}: ${classified.message} (${res.status}) ${errBody.slice(0, 200)}`), {
-      upstreamStatus: res.status,
+    throw Object.assign(new Error(`${providerName}: ${classified.message} (${errRes.status}) ${errBody.slice(0, 200)}`), {
+      upstreamStatus: errRes.status,
       upstreamBody: errBody.slice(0, 500),
       classified,
     })
@@ -2206,9 +2264,41 @@ async function streamOpenAICompatShared({
   // tool_calls 累积器：流式 delta 分片到达，结束后统一 flush
   const toolCallAcc = new Map<number, { id: string; name: string; argumentsStr: string }>()
 
+  // 上游流 idle 看门狗（2026-11-05）：连续 STREAM_IDLE_TIMEOUT_MS 无任何上游帧
+  // （含 reasoning delta）判定为僵死流（上游限流 stall / 连接半开），主动断开并抛错
+  // —— 此前客户端连着时 signal 无超时，僵死流永久挂起（服务端无日志、前端收不到任何
+  // 帧被判死连接 → 整轮重发 → 级联限流）。Fast-fail（AGENTS.md §3.5 v3.11）优于挂死。
+  const STREAM_IDLE_TIMEOUT_MS = Number(process.env.LLM_STREAM_IDLE_TIMEOUT_MS ?? 120_000)
+  const idleRejection = new Error(
+    `${providerName} 上游流超过 ${Math.round(STREAM_IDLE_TIMEOUT_MS / 1000)}s 无任何帧（疑似上游限流 stall 或连接半开），已主动断开`,
+  )
+
   try {
     while (true) {
-      const { done, value } = await reader.read()
+      // idle 看门狗：read 与定时器竞速，超时未收到任何帧 → 抛错 fail-fast
+      // （不能依赖 reader.cancel(reason)——fetch 流 cancel 后 read 以 done:true 结束，
+      //  僵死会被误判成「正常完成」而静默交付半截内容）
+      let idleTimer: ReturnType<typeof setTimeout> | null = null
+      const idle = STREAM_IDLE_TIMEOUT_MS > 0
+        ? new Promise<never>((_, reject) => {
+            idleTimer = setTimeout(() => reject(idleRejection), STREAM_IDLE_TIMEOUT_MS)
+          })
+        : null
+      const readPromise = reader.read()
+      // idle 胜出时落败的 read promise 稍后以 abort/reject 结算，挂接兜底防 unhandled rejection
+      readPromise.catch(() => {})
+      let readResult: Awaited<typeof readPromise>
+      try {
+        readResult = idle
+          ? await Promise.race([readPromise, idle])
+          : await readPromise
+      } finally {
+        if (idleTimer) {
+          clearTimeout(idleTimer)
+          idleTimer = null
+        }
+      }
+      const { done, value } = readResult
       if (done) break
 
       lineBuffer += decoder.decode(value, { stream: true })

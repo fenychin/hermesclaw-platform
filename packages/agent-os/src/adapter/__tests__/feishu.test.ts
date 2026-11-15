@@ -5,7 +5,7 @@
  * 1. URL verification challenge（明文 JSON 模式，token 比对）
  * 2. 明文模式普通事件（v2.0 header.token + create_time 时间窗 / 旧版 body.token）
  * 3. 加密模式事件验签（HMAC：缺头 / 时间窗过期 / 签名不符 → false）
- * 4. 加密载荷直接拒绝（AES 解密未实现）
+ * 4. 加密 payload：配置 Encrypt Key 时验签通过，未配置时 fail-closed
  * 5. parseIncomingMessage 文本消息
  * 6. parseIncomingMessage URL verification 占位返回
  * 7. parseIncomingMessage 错误体抛错
@@ -50,9 +50,27 @@ describe("FeishuChannelAdapter", () => {
       expect(adapter.verifyWebhook({}, body)).toBe(false)
     })
 
-    it("加密模式 (含 encrypt) → false（AES 解密未实现）", () => {
+    it("加密模式 (含 encrypt)：签名正确 → true（解密由接入层完成）", () => {
       const adapter = new FeishuChannelAdapter(CREDS)
-      const body = JSON.stringify({ encrypt: "..." })
+      const body = JSON.stringify({ encrypt: "ciphertext-base64" })
+      const ts = String(Math.floor(Date.now() / 1000))
+      const nonce = "n-1"
+      const headers = {
+        "x-lark-request-timestamp": ts,
+        "x-lark-request-nonce": nonce,
+        "x-lark-signature": feishuSignature(CREDS.encryptKey, ts, nonce, body),
+      }
+      expect(adapter.verifyWebhook(headers, body)).toBe(true)
+      expect(adapter.verifyWebhook({}, body)).toBe(false)
+    })
+
+    it("加密载荷但未配置 encryptKey → false（不降级为明文）", () => {
+      const adapter = new FeishuChannelAdapter({
+        appId: "a",
+        appSecret: "s",
+        verificationToken: "t",
+      })
+      const body = JSON.stringify({ encrypt: "ciphertext-base64" })
       expect(adapter.verifyWebhook({}, body)).toBe(false)
     })
 

@@ -24,7 +24,14 @@ export const POST = withDeprecation(withRBAC(
       }
 
       const deprecatedBy = parsed.data.deprecatedBy || ctx.userId || 'system'
-      const registration = await deprecateCapability(id, version, parsed.data.reason, deprecatedBy)
+      const registration = await deprecateCapability(
+        id,
+        version,
+        parsed.data.reason,
+        deprecatedBy,
+        undefined,
+        ctx.workspaceId,
+      )
 
       return ApiResponse.ok(registration)
     } catch (error) {

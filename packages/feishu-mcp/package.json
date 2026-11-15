@@ -1,0 +1,15 @@
+{
+  "name": "@orrix/feishu-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ORRIX 官方办公应用插件（飞书）——MCP stdio server，暴露会话/文档/任务读写工具，供 Web 与 IM 端 Agent 共用",
+  "type": "module",
+  "bin": {
+    "orrix-feishu-mcp": "./src/index.mjs"
+  },
+  "main": "./src/index.mjs",
+  "scripts": {
+    "start": "node ./src/index.mjs"
+  },
+  "engines": { "node": ">=18" }
+}

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 // PptGenerationCard —— 深度研究报告底部「生成演示 PPT」指引卡片组件测试
-// 覆盖：
-//  - 默认渲染 Style A 选中、默认 10 页
-//  - 切换 Style B、页数 15 后点击「生成 PPT」，回调收到风格/页数正确的指令
+// 覆盖（2026-11-11 简化版）：
+//  - 风格选择不在前端露出（无 ppt-generation-style-* 项）
+//  - 默认 10 页；切换 15/20 页后点击「生成 PPT」，回调收到页数正确的指令
+//  - 指令固定使用默认风格 Style B（瑞士国际主义），userContent 保持简洁
+// [长期红线] 卡片不得回加风格选择 UI（默认 Style B 固化，不在前端露出）。
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import type { ResearchReportBodyV2 } from "@orrix/agent-os/event-contracts";
@@ -95,17 +97,18 @@ function makeV2Fixture(): ResearchReportBodyV2 {
 }
 
 describe("PptGenerationCard", () => {
-  it("默认选中 Style A 与 10 页", () => {
+  it("风格选择不在前端露出，默认选中 10 页", () => {
     render(<PptGenerationCard report={makeV2Fixture()} onGeneratePpt={vi.fn()} />);
-    expect(screen.getByTestId("ppt-generation-style-A")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("ppt-generation-style-A")).toBeNull();
+    expect(screen.queryByTestId("ppt-generation-style-B")).toBeNull();
     expect(screen.getByTestId("ppt-generation-pages-10")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("ppt-generation-pages-15")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("切换 Style B + 15 页后生成，回调携带对应风格/页数与自包含指令", () => {
+  it("切换 15 页后生成，回调携带默认风格（瑞士国际主义）/页数与自包含指令", () => {
     const onGenerate = vi.fn();
     render(<PptGenerationCard report={makeV2Fixture()} onGeneratePpt={onGenerate} />);
 
-    fireEvent.click(screen.getByTestId("ppt-generation-style-B"));
     fireEvent.click(screen.getByTestId("ppt-generation-pages-15"));
     fireEvent.click(screen.getByTestId("ppt-generation-generate"));
 
@@ -115,22 +118,14 @@ describe("PptGenerationCard", () => {
     expect(req.userContent).toContain("光伏行业深度报告");
     expect(req.userContent).toContain("15 页");
     expect(req.userContent).toContain("瑞士国际主义");
-    expect(req.systemPrompt).toContain("约 15 页");
+    expect(req.systemPrompt).toContain("恰好 15 页");
     expect(req.systemPrompt).toContain("瑞士国际主义");
     expect(req.systemPrompt).toContain("演示文稿生成");
   });
 
-  it("切换风格后左下角提示随之更新", () => {
-    render(<PptGenerationCard report={makeV2Fixture()} onGeneratePpt={vi.fn()} />);
-    expect(screen.getByTestId("ppt-generation-hint").textContent).toContain("Style A");
-    fireEvent.click(screen.getByTestId("ppt-generation-style-B"));
-    expect(screen.getByTestId("ppt-generation-hint").textContent).toContain("Style B · 瑞士国际主义");
-  });
-
-  it("结构化报告路径展示取材副标题与操作脚注", () => {
+  it("结构化报告路径展示取材副标题", () => {
     render(<PptGenerationCard report={makeV2Fixture()} onGeneratePpt={vi.fn()} />);
     expect(screen.getByTestId("ppt-generation-subtitle").textContent).toContain("光伏行业深度报告");
-    expect(screen.getByTestId("ppt-generation-note")).toBeTruthy();
   });
 
   it("纯文本来源路径（旧版 Markdown 报告）同样可用并内嵌正文", () => {
@@ -141,7 +136,6 @@ describe("PptGenerationCard", () => {
     );
     // 副标题取材来源标题
     expect(screen.getByTestId("ppt-generation-subtitle").textContent).toContain("外贸电商");
-    fireEvent.click(screen.getByTestId("ppt-generation-style-B"));
     fireEvent.click(screen.getByTestId("ppt-generation-pages-20"));
     fireEvent.click(screen.getByTestId("ppt-generation-generate"));
     const req = onGenerate.mock.calls[0][0];

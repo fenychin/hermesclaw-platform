@@ -136,6 +136,34 @@ export class VncSessionBusyError extends Error {
   }
 }
 
+/**
+ * 确保 CDP/VNC 端点主机绕过出站代理（2026-10-19 生产修复）。
+ *
+ * 背景：生产 app 容器注入 HTTP_PROXY/HTTPS_PROXY（跨境 API 出站），而 Playwright
+ * 的 proxy-from-env 对 NO_PROXY 的匹配规则是「无前导点的条目 = 仅精确匹配主机名」
+ * —— NO_PROXY 里的 `hermes` 匹配不到动态画像容器名 `hermes-browser-<id>`，
+ * connectOverCDP 的 `http://hermes-browser-<id>:9222` 被转发给出站代理
+ *（代理无法解析 docker 内网主机名）→ 503，创建实时浏览器 session 失败。
+ *
+ * 修复：proxy-from-env 每次调用实时读取 process.env（无缓存），连接前把端点主机
+ * 精确追加进 NO_PROXY 即可靠绕过（精确条目 = 主机名自身 → 不走代理）。
+ * 追加按条目去重；进程生命周期内随画像数量线性增长（条目极短，无实际影响）。
+ */
+export function ensureHostBypassesProxy(endpoint: string): void {
+  let host: string
+  try {
+    host = new URL(endpoint).hostname
+  } catch {
+    return
+  }
+  if (!host) return
+  const key = process.env.no_proxy !== undefined ? "no_proxy" : "NO_PROXY"
+  const current = process.env[key] ?? ""
+  const entries = current.split(/[,\s]/).filter(Boolean)
+  if (entries.includes(host)) return
+  process.env[key] = entries.length ? `${entries.join(",")},${host}` : host
+}
+
 /** 构造清理服务请求头（令牌可选，未配置时保持向后兼容）。 */
 function vncServiceHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" }
@@ -300,6 +328,9 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
   }
 
   // 1. 通过 CDP 连接容器内 Chromium
+  //    先确保端点主机绕过出站代理（HTTP_PROXY 注入环境下 docker 内网主机名
+  //    会被转发给代理 → 503，2026-10-19 生产修复，见 ensureHostBypassesProxy）
+  ensureHostBypassesProxy(cdpEndpoint)
   const browser: Browser = await chromium.connectOverCDP(cdpEndpoint, {
     timeout: 15_000,
   })
@@ -359,21 +390,30 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
     }
   }
 
-  // 5. 恢复上次会话停留的页面（2026-09-11 治「经常跳出新页面」）
+  // 5. 恢复上次会话停留的页面（2026-09-11 治「经常跳出新页面」；
+  //    2026-11-06 改为后台恢复，不再阻塞会话建立）
   //    必须在 cookie 注入之后：先带着登录态打开目标站点，用户才不需要重新登录；
   //    顺序颠倒会先以未登录状态加载一次目标站点，既慢又可能触发风控。
   //    注意 page 此时可能停在 about:blank 或 file:///app/start-page.html
   //    （acquire 的隔离清理与容器起始页都会导致），所以这一步是"导航覆盖"而非"渲染"。
+  //
+  //    为何不阻塞：lastUrl 常是境外站点，代理节点故障时 page.goto 会挂满整个超时
+  //    （生产实测 "恢复上次页面失败: Timeout 20000ms exceeded"），这 20s 之前直接
+  //    叠加在「打开动态浏览器」的响应时间上。改为后台导航：面板立即可用，恢复完成
+  //    后由 trackPage 的 framenavigated 监听同步 currentUrl / lastUrl。
   if (isRestorableUrl(deps.initialUrl)) {
-    try {
-      await page.goto(deps.initialUrl, { timeout: 20_000, waitUntil: "domcontentloaded" })
-      console.log(
-        `[vnc-session] 已恢复上次页面: ${deps.initialUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
-      )
-    } catch (err) {
-      // 恢复失败不影响会话可用性：用户仍可在起始页继续操作
-      console.warn("[vnc-session] 恢复上次页面失败（保留起始页）:", err)
-    }
+    const restoreUrl = deps.initialUrl
+    void page
+      .goto(restoreUrl, { timeout: 12_000, waitUntil: "domcontentloaded" })
+      .then(() => {
+        console.log(
+          `[vnc-session] 后台恢复上次页面成功: ${restoreUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+        )
+      })
+      .catch((err: unknown) => {
+        // 恢复失败不影响会话可用性：用户仍可在起始页继续操作
+        console.warn(`[vnc-session] 后台恢复上次页面失败（保留起始页）: ${restoreUrl} (sessionId=${sessionId ?? "?"})`, err)
+      })
   }
 
   // 6. 跟踪当前 URL（Playwright 的 connectOverCDP 不会自动更新 page.url()）
@@ -732,8 +772,10 @@ function cdpEndpointToWsBase(cdpEndpoint: string): string {
 }
 
 /**
- * 探测单个 page target 是否存活：建立 WS 后发 `Page.enable`，
- * 收到任意回复即视为渲染器消息循环仍在工作；超时/报错/关闭均判定僵死。
+ * 探测单个可附加 target 是否存活：建立 WS 后发 `Page.enable` + `Runtime.enable`
+ * （两条都须回复——2026-11-06 生产事故：YouTube service_worker 响应 Page.enable
+ * 但 Runtime.enable 阶段挂死，只查一条会漏判），全部按时回复才判定存活。
+ * 超时/报错/关闭均判定僵死。
  */
 function probeCdpTarget(wsUrl: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -752,6 +794,8 @@ function probeCdpTarget(wsUrl: string): Promise<boolean> {
       }
       resolve(alive)
     }
+    let pageAcked = false
+    let runtimeAcked = false
     try {
       socket = new WebSocket(wsUrl)
     } catch {
@@ -760,11 +804,21 @@ function probeCdpTarget(wsUrl: string): Promise<boolean> {
     socket.onopen = () => {
       try {
         socket?.send(JSON.stringify({ id: 1, method: "Page.enable", params: {} }))
+        socket?.send(JSON.stringify({ id: 2, method: "Runtime.enable", params: {} }))
       } catch {
         finish(false)
       }
     }
-    socket.onmessage = () => finish(true)
+    socket.onmessage = (ev) => {
+      try {
+        const data = JSON.parse(String(ev.data)) as { id?: number }
+        if (data.id === 1) pageAcked = true
+        if (data.id === 2) runtimeAcked = true
+      } catch {
+        /* 非 JSON 消息忽略 */
+      }
+      if (pageAcked && runtimeAcked) finish(true)
+    }
     socket.onerror = () => finish(false)
     socket.onclose = () => finish(false)
   })
@@ -812,10 +866,25 @@ function closeCdpTargets(browserWsUrl: string, targetIds: string[]): Promise<voi
 }
 
 /**
- * 剔除容器内僵死的 page target（best-effort，绝不抛错）。
+ * 需要探针/清空的可附加 target 类型。
+ * 2026-11-06 起纳入 service_worker：Playwright connectOverCDP 的 autoAttach 会等待
+ * 所有可附加 target 回复，运行中的 SW worker 无响应时整体挂满 15s（生产事故：
+ * 两次点击全部超时，而 page target 探针全部通过——SW 是盲区）。
+ */
+const ATTACHABLE_TARGET_TYPES = new Set(["page", "service_worker"])
+
+/**
+ * 剔除容器内僵死的可附加 target（page + service_worker；best-effort，绝不抛错）。
+ * 传 drainAll=true 时跳过探针直接清空全部可附加 target（重试路径用——探针通过的
+ * 忙碌渲染器/worker 仍可能让 Playwright attach 挂死，per-profile 模式下清空页面
+ * 是安全的：登录态在 volume 持久化，页面可重开，lastUrl 由 checkpoint 落库）。
  * 返回被剔除的 target 数量，仅用于日志与可观测性。
  */
-async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | undefined): Promise<number> {
+async function pruneStalePageTargets(
+  cdpEndpoint: string,
+  sessionId: string | undefined,
+  drainAll = false,
+): Promise<number> {
   try {
     if (typeof WebSocket === "undefined") return 0
     const httpBase = cdpEndpoint.replace(/\/+$/, "")
@@ -825,26 +894,35 @@ async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | un
     if (!Array.isArray(targets)) return 0
 
     const wsBase = cdpEndpointToWsBase(cdpEndpoint)
-    const pages = targets.filter(
-      (t): t is CdpTargetInfo & { id: string } => t.type === "page" && typeof t.id === "string",
+    const attachable = targets.filter(
+      (t): t is CdpTargetInfo & { id: string } =>
+        typeof t.id === "string" && t.type !== undefined && ATTACHABLE_TARGET_TYPES.has(t.type),
     )
-    if (pages.length === 0) return 0
+    if (attachable.length === 0) return 0
 
-    const probed = await Promise.all(
-      pages.map(async (t) => {
-        const raw = t.webSocketDebuggerUrl
-        if (!raw) return { id: t.id, alive: true } // 无 debugger url 无从探测，不误杀
-        const alive = await probeCdpTarget(raw.replace(/^wss?:\/\/[^/]+/, wsBase))
-        return { id: t.id, alive }
-      }),
-    )
-    const staleIds = probed.filter((p) => !p.alive).map((p) => p.id)
-    if (staleIds.length === 0) return 0
-
-    console.warn(
-      `[profile-vnc-session] 探针发现 ${staleIds.length}/${pages.length} 个 page target 无响应，开始剔除` +
-        ` (sessionId=${sessionId ?? "?"}, targets=${staleIds.join(",")})`,
-    )
+    let staleIds: string[]
+    if (drainAll) {
+      staleIds = attachable.map((t) => t.id)
+      console.warn(
+        `[profile-vnc-session] drain 模式：清空全部 ${staleIds.length} 个可附加 target` +
+          ` (sessionId=${sessionId ?? "?"})`,
+      )
+    } else {
+      const probed = await Promise.all(
+        attachable.map(async (t) => {
+          const raw = t.webSocketDebuggerUrl
+          if (!raw) return { id: t.id, alive: true } // 无 debugger url 无从探测，不误杀
+          const alive = await probeCdpTarget(raw.replace(/^wss?:\/\/[^/]+/, wsBase))
+          return { id: t.id, alive }
+        }),
+      )
+      staleIds = probed.filter((p) => !p.alive).map((p) => p.id)
+      if (staleIds.length === 0) return 0
+      console.warn(
+        `[profile-vnc-session] 探针发现 ${staleIds.length}/${attachable.length} 个 target 无响应，开始剔除` +
+          ` (sessionId=${sessionId ?? "?"}, targets=${staleIds.join(",")})`,
+      )
+    }
 
     const versionRes = await fetch(`${httpBase}/json/version`, { signal: AbortSignal.timeout(3_000) })
     if (!versionRes.ok) return 0
@@ -854,7 +932,9 @@ async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | un
 
     await closeCdpTargets(rawBrowserWs.replace(/^wss?:\/\/[^/]+/, wsBase), staleIds)
     await new Promise((r) => setTimeout(r, 300)) // 给浏览器进程回收渲染器的时间
-    console.warn(`[profile-vnc-session] 已剔除僵死 page target ${staleIds.length} 个 (sessionId=${sessionId ?? "?"})`)
+    console.warn(
+      `[profile-vnc-session] 已剔除 target ${staleIds.length} 个 (sessionId=${sessionId ?? "?"})`,
+    )
     return staleIds.length
   } catch (err) {
     console.warn("[profile-vnc-session] 僵死 target 探针失败（忽略，继续建立会话）:", err)
@@ -863,10 +943,16 @@ async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | un
 }
 
 /**
- * 连接容器内 Chromium：先剔除僵死 page target，再 connectOverCDP；
- * 失败时再剔除一次并重试一次（总尝试次数 CDP_CONNECT_ATTEMPTS）。
+ * 连接容器内 Chromium：先剔除僵死 target（page + service_worker），再 connectOverCDP；
+ * 失败时以 drain 模式清空全部可附加 target 后重试一次（总尝试次数 CDP_CONNECT_ATTEMPTS）。
+ * drain 依据（2026-11-06 生产取证）：探针通过的忙碌渲染器/运行中 service_worker 仍可能
+ * 让 Playwright autoAttach 挂死——「附加阶段等待所有 target 回复」没有部分成功语义，
+ * 必须清场后重连。per-profile 容器清场安全（登录态 volume 持久化，页面可重开）。
  */
 async function connectContainerChromium(cdpEndpoint: string, sessionId: string | undefined): Promise<Browser> {
+  // 出站代理守卫：画像容器端点主机精确追加进 NO_PROXY（同 ensureHostBypassesProxy
+  // 注释 —— HTTP_PROXY 注入环境下 hermes-browser-<id> 会被代理 → 503）
+  ensureHostBypassesProxy(cdpEndpoint)
   await pruneStalePageTargets(cdpEndpoint, sessionId)
   let lastErr: unknown
   for (let attempt = 1; attempt <= CDP_CONNECT_ATTEMPTS; attempt += 1) {
@@ -876,11 +962,11 @@ async function connectContainerChromium(cdpEndpoint: string, sessionId: string |
       lastErr = err
       if (attempt < CDP_CONNECT_ATTEMPTS) {
         console.warn(
-          `[profile-vnc-session] connectOverCDP 第 ${attempt} 次失败，剔除僵死 target 后重试` +
+          `[profile-vnc-session] connectOverCDP 第 ${attempt} 次失败，drain 全部可附加 target 后重试` +
             ` (sessionId=${sessionId ?? "?"}):`,
           err,
         )
-        await pruneStalePageTargets(cdpEndpoint, sessionId)
+        await pruneStalePageTargets(cdpEndpoint, sessionId, true)
       }
     }
   }
@@ -957,15 +1043,25 @@ export async function createProfileVncBrowserSession(deps: ProfileVncSessionDeps
   }
 
   // 3. 恢复上次停留的页面（同旧模式：仅 http/https；无值则停在容器起始页）
+  //    2026-11-06 改为后台恢复（不阻塞会话建立）：lastUrl 常是境外站点，代理节点
+  //    故障时 page.goto 会挂满整个超时（生产实测 "恢复上次页面失败: Timeout 20000ms
+  //    exceeded"，这 20s 直接叠加在「打开动态浏览器」的响应时间上）。后台导航完成
+  //    后由 trackPage 的 framenavigated 监听同步 currentUrl / lastUrl。
   if (isRestorableUrl(deps.initialUrl)) {
-    try {
-      await page.goto(deps.initialUrl, { timeout: 20_000, waitUntil: "domcontentloaded" })
-      console.log(
-        `[profile-vnc-session] 已恢复上次页面: ${deps.initialUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
-      )
-    } catch (err) {
-      console.warn("[profile-vnc-session] 恢复上次页面失败（保留当前页）:", err)
-    }
+    const restoreUrl = deps.initialUrl
+    void page
+      .goto(restoreUrl, { timeout: 12_000, waitUntil: "domcontentloaded" })
+      .then(() => {
+        console.log(
+          `[profile-vnc-session] 后台恢复上次页面成功: ${restoreUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+        )
+      })
+      .catch((err: unknown) => {
+        console.warn(
+          `[profile-vnc-session] 后台恢复上次页面失败（保留当前页，不影响会话）: ${restoreUrl} (sessionId=${sessionId ?? "?"})`,
+          err,
+        )
+      })
   }
 
   // 4. 跟踪当前 URL（供 lastUrl 落库 → "重开恢复上次页面"）

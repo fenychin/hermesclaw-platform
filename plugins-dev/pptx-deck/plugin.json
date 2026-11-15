@@ -1,0 +1,16 @@
+{
+  "id": "pptx-deck",
+  "name": "PPTX 演示文稿生成器",
+  "description": "按 Anthropic 官方 pptx 规范做 PPT：配色与版式规划 → 对话内 HTML 预览验收 → 单文件 pptxgenjs 脚本（含防损坏规则与视觉 QA），用户本机一条命令产出可编辑 .pptx。",
+  "version": "0.1.0",
+  "category": "办公应用",
+  "icon": "🖥️",
+  "author": "ORRIX",
+  "capabilities": [
+    "页面规划：按页数 / 受众 / 场合输出「章节—页面—要点」规划表，确认后再动手",
+    "内容型视觉方案：10 套主题配色 + 字体 / 字号 / 间距规范，避免模板感与 AI 味版式",
+    "HTML 预览：单文件横向翻页 PPT，平台内直接渲染验收（禁用 JS 仍完整可读）",
+    "pptxgenjs 脚本：与预览同版式的单文件 deck.js，内置 Anthropic 官方踩坑清单（layout / hex / bullet / chart / notes），避免生成 PowerPoint 打不开的文件",
+    "交付前 QA：文本溢出、元素重叠、对比度、占位残留自检清单"
+  ]
+}

@@ -3,7 +3,7 @@
  *
  * 覆盖要点：
  *   - 高风险 → Anthropic 高能力模型
- *   - 工作流 → Z.AI GLM 成本优化模型
+ *   - 工作流 → DeepSeek 成本优化模型（2026-10-29 起，原 Z.AI GLM）
  *   - 默认路由 → 工作空间配置
  *   - Provider 不可用降级
  *   - 审计日志写入
@@ -42,9 +42,10 @@ const mockIsAvailable = vi.fn<(provider: string) => boolean>(() => true);
 vi.mock("@/lib/server/llm-provider", () => ({
   isProviderAvailable: (provider: string) => mockIsAvailable(provider),
   DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
-  DEFAULT_DEEPSEEK_MODEL: "deepseek-v4-flash-vision-exp",
+  DEFAULT_DEEPSEEK_MODEL: "deepseek-flash",
   DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
   DEFAULT_ZAI_MODEL: "glm-5.3-flash",
+  ZAI_STANDARD_MODEL: "glm-5.3",
   DEFAULT_MOONSHOT_MODEL: "kimi-k3",
 }));
 
@@ -82,10 +83,11 @@ describe("selectModel — 基本路由决策", () => {
     expect(decision.reason).toContain("高风险");
   });
 
-  it("工作流任务路由至 Z.AI GLM 成本优化模型", async () => {
+  it("工作流任务路由至 DeepSeek 成本优化模型", async () => {
     const decision = await selectModel(ctx({ taskType: "workflow", riskLevel: "low" }));
-    expect(decision.provider).toBe("zai");
-    expect(decision.model).toBe("glm-5.3-flash");
+    // 2026-10-29 起成本优化档由 Z.AI 切换至 DeepSeek（Z.AI 额度不稳，见 model-router.ts 注释）
+    expect(decision.provider).toBe("deepseek");
+    expect(decision.model).toBe("deepseek-flash");
     expect(decision.reason).toContain("工作流");
   });
 
@@ -98,9 +100,9 @@ describe("selectModel — 基本路由决策", () => {
 
   it("默认路由使用缺省工作空间配置", async () => {
     const decision = await selectModel(ctx());
-    // 无工作空间配置 → 最佳国内组合：chat → deepseek / deepseek-v4-flash-vision-exp
+    // 无工作空间配置 → 最佳国内组合：chat → deepseek / deepseek-flash
     expect(decision.provider).toBe("deepseek");
-    expect(decision.model).toBe("deepseek-v4-flash-vision-exp");
+    expect(decision.model).toBe("deepseek-flash");
     expect(decision.reason).toContain("默认策略路由");
   });
 
@@ -143,10 +145,10 @@ describe("selectModel — Provider 可用性降级", () => {
     expect(decision.reason).toContain("降级");
   });
 
-  it("Z.AI 不可用时工作流降级至 MiniMax", async () => {
-    mockIsAvailable.mockImplementation((p: string) => p !== "zai");
+  it("DeepSeek 不可用时工作流降级至 MiniMax", async () => {
+    mockIsAvailable.mockImplementation((p: string) => p !== "deepseek");
     const decision = await selectModel(ctx({ taskType: "workflow", riskLevel: "low" }));
-    // 工作流首选 zai/glm-5.3-flash，不可用时降级链首个可用为 minimax
+    // 工作流首选 deepseek/deepseek-flash，不可用时降级链首个可用为 minimax
     expect(decision.provider).toBe("minimax");
     expect(decision.model).toBe("MiniMax-M3");
     expect(decision.reason).toContain("降级");

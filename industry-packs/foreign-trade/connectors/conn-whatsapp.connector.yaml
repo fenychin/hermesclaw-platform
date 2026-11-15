@@ -1,10 +1,11 @@
-# P1-9 修复：conn-whatsapp connector stub
+# WhatsApp Cloud API 连接器（执行器：apps/web/src/lib/server/connectors/whatsapp-connector.ts）
 connectorId: conn-whatsapp
 displayName: WhatsApp Bulk Sender
 description: 外贸 WhatsApp 消息批量发送连接器，用于快速触达海外客户
 category: 即时通讯
 provider: whatsapp-business-api
-authType: oauth2
+# WhatsApp Cloud API 使用长期系统用户 Token（Bearer），非 OAuth2
+authType: apikey
 riskLevel: medium
 automationLevel: L2
 requiresApproval: false
@@ -15,5 +16,5 @@ capabilities:
 schema:
   input: {}
   output: {}
-status: stub
-implementationStatus: placeholder
+status: active
+implementationStatus: implemented

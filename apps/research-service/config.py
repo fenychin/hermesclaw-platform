@@ -21,12 +21,16 @@ from pathlib import Path
 
 # 启动时加载 .env 文件（如果存在），把内容注入到 os.environ
 # 这样 uvicorn 启动时不需要额外指定 --env-file
+# 2026-11-03：改为 override=True —— 本服务的 .env 是唯一权威本地配置。
+# 此前 override=False 时，启动 shell 里残留的旧环境变量（如 RESEARCH_TIMEOUT_SECONDS=300）
+# 会静默压制 .env 新值，导致 .env 调参"看起来改了但没生效"（深度研究 300s 超时事故根因）。
+# 生产 docker 镜像不打包 .env，不存在镜像内文件覆盖 compose 环境变量的风险。
 try:
     from dotenv import load_dotenv
 
     _env_path = Path(__file__).parent / ".env"
     if _env_path.exists():
-        load_dotenv(_env_path, override=False)
+        load_dotenv(_env_path, override=True)
 except ImportError:
     # python-dotenv 未安装时降级：手动解析 .env
     _env_path = Path(__file__).parent / ".env"
@@ -74,6 +78,7 @@ class ResearchServiceConfig:
     # ── 行为配置 ──
     max_results: int               # 每次搜索聚合的最大来源数
     timeout_seconds: int           # 单次研究任务超时
+    aggregator_reserved_seconds: int  # aggregator（最终报告生成）预留预算下限
 
     # ── 上游调用方（用于日志/审计）──
     upstream_caller: str
@@ -121,7 +126,17 @@ def load_config() -> ResearchServiceConfig:
 
         # 行为配置
         max_results=int(os.getenv("MAX_RESULTS", "20")),
-        timeout_seconds=int(os.getenv("RESEARCH_TIMEOUT_SECONDS", "300")),
+        # 2026-11-04 二次放宽：600s 实测仍不够——宽题（如全行业格局研究）planner 拆满
+        # 5 子问题 × 每子问题 ≤8 源 × (15s 抓取 + 45s LLM 摘要) / 并发，检索阶段就要
+        # 6-8 分钟，再叠加 planner 与 aggregator 生成，600s 预算必然触顶
+        # 「流式研究超时（600s）」。放宽到 900s；超时本身不再全盘作废——main.py
+        # 会把已收集资料降级汇编为「研究资料汇编」交付（见 _build_degraded_digest）。
+        timeout_seconds=int(os.getenv("RESEARCH_TIMEOUT_SECONDS", "900")),
+        # 2026-11-04 aggregator 预留预算修正：旧值 120s 是拍脑袋值——2K-4K 字中文报告
+        # （5-7K tokens）在 DeepSeek 上生成需要 130-230s，检索阶段若把预算吃到只剩
+        # 预留值，aggregator 以 120s 启动大概率 TimeoutError（与检索超时同报
+        # 「流式研究超时」终态 error）。修正为 240s 并支持环境变量覆盖。
+        aggregator_reserved_seconds=int(os.getenv("AGGREGATOR_RESERVED_SECONDS", "240")),
 
         upstream_caller=os.getenv("UPSTREAM_CALLER", "hermesclaw"),
     )

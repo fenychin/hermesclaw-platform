@@ -164,13 +164,13 @@ export async function initializeEmailConnector(
   const activePrisma = deps?.prisma || prisma
   const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
 
-  // 1. 检查 Registry 中是否已有 EMAIL_CONNECTOR_CAPABILITY_ID@EMAIL_CONNECTOR_VERSION
-  const existing = await activePrisma.capabilityVersion.findUnique({
+  // 1. 检查 Registry 中当前工作空间是否已有 EMAIL_CONNECTOR_CAPABILITY_ID@EMAIL_CONNECTOR_VERSION
+  // 2026-11-15：能力唯一性改为 workspace 维度，须带 workspaceId 查询
+  const existing = await activePrisma.capabilityVersion.findFirst({
     where: {
-      capabilityId_version: {
-        capabilityId: EMAIL_CONNECTOR_CAPABILITY_ID,
-        version: EMAIL_CONNECTOR_VERSION
-      }
+      capabilityId: EMAIL_CONNECTOR_CAPABILITY_ID,
+      version: EMAIL_CONNECTOR_VERSION,
+      workspaceId,
     }
   })
   if (existing) {

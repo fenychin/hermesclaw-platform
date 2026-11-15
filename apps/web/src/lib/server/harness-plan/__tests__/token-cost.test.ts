@@ -21,7 +21,7 @@ describe("token-cost（N5-1）", () => {
   })
 
   it("单价表含 6 个 2026-08-27 新版国内模型", () => {
-    expect(TOKEN_PRICE_TABLE.deepseek?.["deepseek-v4-flash-vision-exp"]).toBeDefined()
+    expect(TOKEN_PRICE_TABLE.deepseek?.["deepseek-flash"]).toBeDefined()
     expect(TOKEN_PRICE_TABLE.deepseek?.["deepseek-v4-pro"]).toBeDefined()
     expect(TOKEN_PRICE_TABLE.zai?.["glm-5.3"]).toBeDefined()
     expect(TOKEN_PRICE_TABLE.zai?.["glm-5.3-flash"]).toBeDefined()
@@ -30,14 +30,14 @@ describe("token-cost（N5-1）", () => {
   })
 
   it("DeepSeek 新模型保留缓存命中/未命中双档（未命中价计费）", () => {
-    const flash = TOKEN_PRICE_TABLE.deepseek!["deepseek-v4-flash-vision-exp"]!
+    const flash = TOKEN_PRICE_TABLE.deepseek!["deepseek-flash"]!
     expect(flash.inputCnyPer1m).toBe(3.0) // 未命中价（计费用）
     expect(flash.inputCacheHitCnyPer1m).toBe(0.1) // 命中价（备用）
     expect(flash.outputCnyPer1m).toBe(9.0)
   })
 
-  it("算例：deepseek-v4-flash-vision-exp 1M 输入 + 1M 输出 = 12 元 ≈ 1.6901 USD", () => {
-    const r = computeTokenCost("deepseek", "deepseek-v4-flash-vision-exp", {
+  it("算例：deepseek-flash 1M 输入 + 1M 输出 = 12 元 ≈ 1.6901 USD", () => {
+    const r = computeTokenCost("deepseek", "deepseek-flash", {
       promptTokens: 1_000_000,
       completionTokens: 1_000_000,
     })

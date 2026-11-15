@@ -93,6 +93,21 @@ interface NotificationAuthDialogProps {
   onConnected?: () => void;
   /** 当前渠道绑定状态（已连接时弹窗显示"已连接"，不自动重新发起授权） */
   currentStatus?: ChannelStatus;
+  /**
+   * 当前渠道绑定详情（v3.00.27 闭环修复）：openclaw/webhook 已连接时展示
+   * 「已连接态 + 断开连接」——此前 ConnectedIMBody 只覆盖 feishu/wecom，
+   * openclaw/webhook 连接后既看不到已连内容也没有任何断开入口（请进不出）。
+   */
+  currentBinding?: ChannelBindingLite | null;
+}
+
+/** 列表接口返回的绑定摘要（仅展示字段，不含 token 等敏感字段） */
+interface ChannelBindingLite {
+  displayName?: string;
+  email?: string;
+  webhookUrl?: string;
+  channelTarget?: string;
+  externalId?: string;
 }
 
 export function NotificationAuthDialog({
@@ -101,14 +116,16 @@ export function NotificationAuthDialog({
   onOpenChange,
   onConnected,
   currentStatus,
+  currentBinding,
 }: NotificationAuthDialogProps) {
   const meta = channel ? META[channel] : null;
   const Icon = meta?.icon ?? Mail;
   // 只有 IM（扫码）模式才固定 3:4 宽高比；邮件/Webhook 内容少，让高度自适应
   const isIM = channel === "feishu" || channel === "wecom";
   // 已连接渠道打开弹窗：不再自动发起新授权（避免 pending 覆盖 connected 导致图标转圈）
+  // v3.00.27：webhook 也纳入（连接后展示已连接态 + 断开），email 免连接直填不参与
   const alreadyConnected =
-    !!channel && currentStatus === "connected" && !["email", "webhook"].includes(channel);
+    !!channel && currentStatus === "connected" && channel !== "email";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -151,8 +168,18 @@ export function NotificationAuthDialog({
                 )
               ) : channel === "email" ? (
                 <EmailAuthBody onConnected={onConnected} />
-              ) : channel === "openclaw" ? (
-                <OpenClawAuthBody onConnected={onConnected} />
+              ) : channel === "openclaw" || channel === "webhook" ? (
+                alreadyConnected ? (
+                  <ConnectedBindingBody
+                    type={channel}
+                    binding={currentBinding ?? null}
+                    onConnected={onConnected}
+                  />
+                ) : channel === "openclaw" ? (
+                  <OpenClawAuthBody onConnected={onConnected} />
+                ) : (
+                  <WebhookAuthBody onConnected={onConnected} />
+                )
               ) : (
                 <WebhookAuthBody onConnected={onConnected} />
               )}
@@ -242,6 +269,104 @@ function ConnectedIMBody({
 }
 
 // ============================================================
+// 已连接 openclaw / webhook 渠道：展示绑定内容 + 断开连接
+// （v3.00.27 闭环修复：此前这两类渠道连接后没有任何已连接态界面与断开入口，
+//  配合 DELETE 端点缺失形成「请进不出」死循环）
+// ============================================================
+
+function ConnectedBindingBody({
+  type,
+  binding,
+  onConnected,
+}: {
+  type: "openclaw" | "webhook";
+  binding: ChannelBindingLite | null;
+  onConnected?: () => void;
+}) {
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // 重新配置：本地切换到配置表单（openclaw 表单会自动回填存量目标），
+  // 与 ConnectedIMBody 的「重新扫码授权」同款交互——改目标无需先断开
+  const [reconfiguring, setReconfiguring] = useState(false);
+
+  if (reconfiguring) {
+    return type === "openclaw" ? (
+      <OpenClawAuthBody onConnected={onConnected} />
+    ) : (
+      <WebhookAuthBody onConnected={onConnected} />
+    );
+  }
+
+  const handleDisconnect = async () => {
+    setDisconnecting(true);
+    setError(null);
+    try {
+      await disconnectChannel(type);
+      onConnected?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "断开失败");
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
+  const targetLabel =
+    type === "openclaw"
+      ? binding?.externalId && binding?.channelTarget
+        ? `${binding.externalId} → ${binding.channelTarget}`
+        : (binding?.displayName ?? "已连接")
+      : (binding?.webhookUrl ?? binding?.displayName ?? "已连接");
+
+  return (
+    <div className="min-w-0 space-y-4">
+      <div className="flex flex-col items-center gap-3">
+        <div className="flex size-16 items-center justify-center rounded-full bg-success/10 text-success">
+          <Check className="size-8" />
+        </div>
+        <p className="text-sm text-muted-foreground text-center">
+          {type === "openclaw"
+            ? "已连接海外 IM，任务结果将通过网关推送到下方目标"
+            : "已连接 Webhook，任务完成后会 POST 到该 URL"}
+        </p>
+        <code className="max-w-full truncate rounded-md border border-border bg-muted/30 px-2 py-1 text-[10px] font-mono text-muted-foreground">
+          {targetLabel}
+        </code>
+      </div>
+      {error && (
+        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-2.5">
+          <AlertCircle className="size-3.5 text-danger shrink-0 mt-0.5" />
+          <p className="text-xs text-danger">{error}</p>
+        </div>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        className="w-full"
+        onClick={() => setReconfiguring(true)}
+      >
+        重新配置
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="w-full text-danger hover:text-danger hover:bg-danger/5"
+        disabled={disconnecting}
+        onClick={handleDisconnect}
+      >
+        {disconnecting ? (
+          <>
+            <Loader2 className="size-3 animate-spin" />
+            断开中…
+          </>
+        ) : (
+          "断开连接"
+        )}
+      </Button>
+    </div>
+  );
+}
+
+// ============================================================
 // IM 模式：二维码 + 轮询
 // ============================================================
 
@@ -253,6 +378,7 @@ export function ImQrAuthPanel({
   onConnected?: () => void;
 }) {
   const [qrPayload, setQrPayload] = useState<string | null>(null);
+  const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -271,6 +397,7 @@ export function ImQrAuthPanel({
         })
         .then((body) => {
           setQrPayload(body.data?.qrPayload ?? null);
+          setOauthConfigured(body.data?.oauthConfigured ?? null);
         })
         .catch((err) => setError(err?.message ?? "发起连接失败"))
         .finally(() => setIsLoading(false));
@@ -351,6 +478,14 @@ export function ImQrAuthPanel({
             ? "用飞书 App 扫一扫并确认授权"
             : "用企业微信 App 扫一扫并确认授权"}
         </p>
+        {/* v3.00.25 真实性落地：未配置官方 OAuth 时扫码是本地演示授权，
+            明确告知与正式推送能力的差距，避免「连接成功」假象 */}
+        {oauthConfigured === false && (
+          <p className="max-w-[260px] text-center text-[10px] leading-relaxed text-warning">
+            当前环境未配置{channel === "feishu" ? "飞书" : "企业微信"}官方凭据，
+            扫码确认仅作演示；正式推送到 IM 需管理员完成渠道凭据配置
+          </p>
+        )}
       </div>
       {/* 链接纵向 stack：链接单独一行可截断显示，复制按钮放下一行居中——避免被压出弹窗 */}
       <div className="space-y-2">
@@ -390,20 +525,88 @@ export function ImQrAuthPanel({
 
 const OPENCLAW_CHANNELS: Array<{ value: string; label: string; placeholder: string }> = [
   { value: "telegram", label: "Telegram", placeholder: "chat_id（如 123456789）" },
-  { value: "whatsapp", label: "WhatsApp", placeholder: "手机号（如 +14155238886）" },
+  { value: "whatsapp", label: "WhatsApp", placeholder: "手机号 E.164（如 +8618578793222，发给自己可直接填本机号）" },
   { value: "discord", label: "Discord", placeholder: "频道 ID / webhook 目标" },
   { value: "slack", label: "Slack", placeholder: "channel ID（如 C0123456789）" },
 ];
+
+interface ImAccountLite {
+  channel: string;
+  purpose: string;
+  enabled: boolean;
+  displayName: string | null;
+  credentialHint: string | null;
+}
 
 function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
   const [channel, setChannel] = useState(OPENCLAW_CHANNELS[0].value);
   const [target, setTarget] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 2026-11-11：接入状态真实性 —— 之前只保存投递目标就显示「已连接」，
+  // 但对应渠道根本没在 IM 渠道接入，任务通知必然失败。
+  const [accounts, setAccounts] = useState<ImAccountLite[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWithWorkspace("/api/im/channels", { method: "GET" })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        setAccounts((json.data?.channels ?? json.channels ?? []) as ImAccountLite[]);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setAccountsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 2026-11-12：回填已保存的投递配置。旧实现只写不读，重新打开弹窗永远空白，
+  // 用户误以为「没配置成功」而重复保存/放弃（投诉：自动化填了也收不到）。
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWithWorkspace("/api/notification-channels", { method: "GET" })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        const list = (json.data?.channels ?? json.channels ?? []) as Array<{
+          type?: string;
+          status?: string;
+          externalId?: string | null;
+          channelTarget?: string | null;
+        }>;
+        const binding = list.find(
+          (b) => b.type === "openclaw" && b.status === "connected",
+        );
+        if (binding?.externalId) setChannel(binding.externalId);
+        if (binding?.channelTarget) setTarget(binding.channelTarget);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const active = OPENCLAW_CHANNELS.find((c) => c.value === channel) ?? OPENCLAW_CHANNELS[0];
+  const account = accounts.find(
+    (a) => a.channel === channel && a.purpose === "personal" && a.enabled,
+  );
+  // WhatsApp 个人号必须先在 IM 渠道扫码（账号行是入站/出站归属的真相源）；
+  // Telegram/Discord/Slack 的凭据可能在「设置 → 渠道」的 Edge 网关，不硬拦。
+  const requiresImAccount = channel === "whatsapp";
+  const accountMissing = requiresImAccount && !account;
 
   const handleSave = async () => {
+    if (accountMissing) {
+      setError(`「${active.label}」尚未在 IM 渠道接入，请先完成连接`);
+      return;
+    }
     if (!target.trim()) {
       setError("请填写投递目标");
       return;
@@ -450,8 +653,51 @@ function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
           ))}
         </div>
         <p className="text-[10px] text-muted-foreground">
-          渠道凭据已在「设置 → 渠道」通过 ORRIX Edge 网关配置（SecretRef 管理），这里只需填投递目标。
+          先到「设置 → IM 渠道」完成该渠道接入；这里只填写任务结果的投递目标。
         </p>
+      </div>
+
+      {/* 接入状态：未接入时不允许保存，避免「填了手机号就显示已连接」的假成功 */}
+      <div
+        className={cn(
+          "rounded-lg border p-2.5 text-[11px] leading-relaxed",
+          accountsLoading
+            ? "border-border bg-muted/30 text-muted-foreground"
+            : account
+              ? "border-success/25 bg-success/5 text-success"
+              : accountMissing
+                ? "border-warning/30 bg-warning/5 text-warning"
+                : "border-border bg-muted/30 text-muted-foreground",
+        )}
+      >
+        {accountsLoading ? (
+          "正在检查 IM 渠道接入状态…"
+        ) : account ? (
+          <>
+            已接入 {active.label}
+            {account.displayName || account.credentialHint
+              ? `：${account.displayName ?? account.credentialHint}`
+              : ""}
+            。运行告警/通知将通过网关推送到下方目标；任务结果会回复到发起任务的 IM 会话。
+          </>
+        ) : accountMissing ? (
+          <>
+            「{active.label}」尚未在 IM 渠道接入，无法投递。请先到{" "}
+            <a className="underline underline-offset-2" href="/settings/im-channels">
+              设置 → IM 渠道
+            </a>{" "}
+            完成扫码 / 凭据配置。
+          </>
+        ) : (
+          <>
+            未在 IM 渠道页发现 {active.label} 账号。若凭据已配置在「设置 → 渠道」的
+            Edge 网关，可直接保存投递目标；如需入站对话，请到{" "}
+            <a className="underline underline-offset-2" href="/settings/im-channels">
+              设置 → IM 渠道
+            </a>{" "}
+            接入。
+          </>
+        )}
       </div>
       <div className="space-y-1.5">
         <label className="text-xs font-medium text-foreground">投递目标</label>
@@ -472,7 +718,7 @@ function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
         variant="default"
         size="sm"
         className="w-full"
-        disabled={isLoading}
+        disabled={isLoading || accountsLoading || accountMissing}
         onClick={handleSave}
       >
         {isLoading ? (

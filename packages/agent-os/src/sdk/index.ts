@@ -118,3 +118,13 @@ export type {
   PackRuntimeAuditAction,
   PackRuntimeAuditEntry,
 } from "./pack-runtime-mounter"
+
+// ─── B5：Pack 清单 Ed25519 detached signature（manifest.sig.json） ───
+export {
+  PACK_SIGNATURE_FILE,
+  PACK_SIGNATURE_ALGORITHM,
+  computeManifestHash,
+  signManifestFile,
+  verifyManifestFileSignature,
+} from "./pack-signing"
+export type { PackManifestSignature, VerifyManifestSignatureInput } from "./pack-signing"

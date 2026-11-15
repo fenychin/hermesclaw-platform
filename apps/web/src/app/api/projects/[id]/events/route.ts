@@ -19,6 +19,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { logger } from "@/lib/logger";
 import { getProjectWorkflowRunIds } from "@/lib/server/project-service";
+import { assertProjectAccess } from "@/lib/server/project-access";
 import { prisma } from "@/lib/prisma";
 import type { WorkspaceContext } from "@/lib/workspace";
 
@@ -68,6 +69,9 @@ export const GET = withRBAC(
     );
 
     try {
+      // 0. 项目成员门禁（2026-10-15 项目多用户协作）：非成员 404 防枚举
+      const access = await assertProjectAccess(ctx, projectId, "VIEWER");
+      if (access instanceof Response) return access;
       // 1. 校验 project 归属 + 取 workflowRunIds
       const projectRuns = await getProjectWorkflowRunIds(
         ctx.workspaceId,

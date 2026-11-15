@@ -59,6 +59,7 @@ import {
   DiscordChannelAdapter,
 } from "@orrix/agent-os/adapter"
 import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
 // P0-E.5 修复：统一审计入口（替代 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 // P0 更新：凭据落库读取（ImChannelAccount，AES-256-GCM）
@@ -75,10 +76,22 @@ import { runInboundPipeline } from "@/lib/server/im/inbound-pipeline"
 // P5 安全加固：webhook 是验签前即可达的匿名端点，挂分布式限流防 DoS/重放风暴
 // （未配置 Upstash 时自动降级内存限流；限流键按渠道+IP 维度隔离）
 import { rateLimitDistributed, getClientIp } from "@/lib/rate-limit"
+// 2026-11-11：Slack IM Events API + 企微 AES/XML + 飞书加密事件
+import { SlackChannelAdapter } from "@/lib/server/im/slack-webhook"
+import {
+  buildWecomAdapterPayload,
+  computeWecomSignature,
+  decryptWecomPayload,
+  extractWecomXmlTag,
+  parseWecomXmlMessage,
+  safeEqualHex,
+  WecomCryptoError,
+} from "@/lib/server/im/wecom-crypto"
+import { decryptFeishuEvent, FeishuCryptoError } from "@/lib/server/im/feishu-crypto"
 
 export const dynamic = "force-dynamic"
 
-const ChannelParamSchema = z.enum(["feishu", "wecom", "telegram", "discord"])
+const ChannelParamSchema = z.enum(["feishu", "wecom", "telegram", "discord", "slack"])
 
 const FeishuCredsSchema = z.object({
   appId: z.string().min(1),
@@ -96,8 +109,19 @@ const WecomCredsSchema = z.object({
   corpId: z.string().min(1),
   corpSecret: z.string().min(1),
   agentId: z.string().min(1),
-  token: z.string().optional(),
-  encodingAESKey: z.string().optional(),
+  // 真实企微回调是 AES 加密 XML：token / encodingAESKey 缺一不可。
+  // 此处保持 optional 以兼容升级前的旧账号行——缺失时由 XML 分支返回可操作的 401
+  // （提示重新保存），而不是在 buildAdapter 阶段抛 500 触发平台无限重推。
+  // 新保存账号的强校验在 channel-accounts.ts:WecomCredentialsSchema。
+  token: z.string().min(1).optional(),
+  encodingAESKey: z.string().length(43).optional(),
+})
+
+const SlackCredsSchema = z.object({
+  botToken: z.string().min(1),
+  signingSecret: z.string().min(1),
+  teamId: z.string().optional(),
+  botUserId: z.string().optional(),
 })
 
 // P4：Telegram Bot API 凭据（botToken 由 @BotFather 签发；secretToken 用于
@@ -119,8 +143,80 @@ interface Params {
   channel: string
 }
 
+/**
+ * 企微 / Slack 回调按 workspaceId + purpose 精确解析账号。
+ * personal / project_cs 使用不同平台应用，回调 URL 必须带 purpose，
+ * 否则同一工作区两条同渠道账号会 ambiguous。缺省回退到通用解析。
+ */
+async function resolvePurposeChannelAccount(
+  channel: "wecom" | "slack",
+  workspaceIdHint: string | null,
+  purposeHint: string | null,
+): Promise<Awaited<ReturnType<typeof findAccountForIngress>> | { kind: "not_found" }> {
+  if (
+    workspaceIdHint &&
+    (purposeHint === "personal" || purposeHint === "project_cs")
+  ) {
+    const row = await prisma.imChannelAccount.findFirst({
+      where: {
+        workspaceId: workspaceIdHint,
+        channel,
+        purpose: purposeHint,
+        enabled: true,
+      },
+    })
+    return row ? { kind: "account", account: row } : { kind: "not_found" }
+  }
+  return findAccountForIngress(channel, workspaceIdHint)
+}
+
+/**
+ * 已验签但不需要进入管线的平台事件（订阅通知、已读回执、Bot 自发消息等）。
+ *
+ * IM 平台对非 2xx 会持续重推；这类事件既不承载用户指令，也不应写队列，
+ * 必须快速 200 ACK 并记录忽略原因，否则会造成重推风暴与误告警。
+ */
+function shouldAckIgnored(
+  channel: "feishu" | "wecom" | "telegram" | "discord" | "slack",
+  payload: unknown,
+  credentials: ImChannelCredentials | null,
+): boolean {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false
+  const body = payload as Record<string, unknown>
+
+  if (channel === "feishu") {
+    const header = body.header
+    if (!header || typeof header !== "object" || Array.isArray(header)) {
+      // url_verification 无 header，必须放行给适配器回显 challenge
+      return false
+    }
+    const eventType = (header as Record<string, unknown>).event_type
+    return typeof eventType === "string" && eventType !== "im.message.receive_v1"
+  }
+
+  if (channel === "slack") {
+    if (body.type === "url_verification") return false
+    if (body.type !== "event_callback") return true
+    const event = body.event
+    if (!event || typeof event !== "object" || Array.isArray(event)) return true
+    const e = event as Record<string, unknown>
+    if (e.type !== "message" && e.type !== "app_mention") return true
+    if (typeof e.subtype === "string" && e.subtype.length > 0) return true
+    if (typeof e.bot_id === "string" || (e.bot_profile && typeof e.bot_profile === "object")) {
+      return true
+    }
+    const botUserId =
+      credentials && typeof credentials.botUserId === "string"
+        ? credentials.botUserId
+        : null
+    return Boolean(botUserId && e.user === botUserId)
+  }
+
+  return false
+}
+
 function buildAdapter(
-  channel: "feishu" | "wecom" | "telegram" | "discord",
+  channel: "feishu" | "wecom" | "telegram" | "discord" | "slack",
   credsJson: string | null
 ): MessageChannel | { error: { message: string; reason: string; nextStep: string } } {
   if (!credsJson) {
@@ -184,6 +280,18 @@ function buildAdapter(
       }
     }
     return new DiscordChannelAdapter(r.data)
+  } else if (channel === "slack") {
+    const r = SlackCredsSchema.safeParse(parsedCreds)
+    if (!r.success) {
+      return {
+        error: {
+          message: "Slack 凭据不合法",
+          reason: r.error.issues[0]?.message ?? "字段校验失败",
+          nextStep: "请确认 botToken / signingSecret 完整（Slack App 后台）",
+        },
+      }
+    }
+    return new SlackChannelAdapter(r.data)
   } else {
     const r = WecomCredsSchema.safeParse(parsedCreds)
     if (!r.success) {
@@ -191,7 +299,8 @@ function buildAdapter(
         error: {
           message: "企微凭据不合法",
           reason: r.error.issues[0]?.message ?? "字段校验失败",
-          nextStep: "请确认 corpId / corpSecret / agentId 完整",
+          nextStep:
+            "请确认 corpId / corpSecret / agentId / 回调 Token / EncodingAESKey 完整（企微后台「接收消息服务器配置」）",
         },
       }
     }
@@ -208,7 +317,7 @@ function buildAdapter(
 async function writeWebhookObservability(input: {
   traceId: string
   workspaceId: string
-  channel: "feishu" | "wecom" | "telegram" | "discord"
+  channel: "feishu" | "wecom" | "telegram" | "discord" | "slack"
   phase: "received" | "verified" | "parsed" | "failed"
   status: "success" | "failed"
   detail: string
@@ -216,6 +325,21 @@ async function writeWebhookObservability(input: {
   payloadContext?: Record<string, unknown>
 }): Promise<void> {
   const eventTs = new Date()
+  // 2026-11-06：渠道归属未解析时 workspaceId 只是占位符（webhook-inbound），
+  // AuditLog/ExecutionEvent 对 workspaceId 有外键约束，写入必然失败并产生
+  // 「审计预记录写入失败，治理留痕已丢失」错误风暴（生产 16+ 次/分钟）。
+  // 这类请求本就没有可归属的租户，改为一律写结构化日志留痕，不写库。
+  if (!input.workspaceId || input.workspaceId === "webhook-inbound") {
+    logger.warn("[webhook] 入站无归属工作区，跳过审计写库（仅日志留痕）", {
+      traceId: input.traceId,
+      channel: input.channel,
+      phase: input.phase,
+      errorCode: input.errorCode ?? null,
+      detail: input.detail,
+      ...input.payloadContext,
+    })
+    return
+  }
   try {
     // P0-E.5 修复：按 status 分支 — success → writeAuditLog；failed → createAuditEntry+updateAuditEntry
     const auditRiskLevel = input.phase === "failed" ? "high" : "low"
@@ -285,6 +409,85 @@ async function writeWebhookObservability(input: {
     })
   } catch {
     // 事件写入失败不阻塞
+  }
+}
+
+/**
+ * GET /api/openclaw/channels/webhook/wecom?workspaceId=...&purpose=...
+ *
+ * 企业微信「接收消息服务器」URL 校验：平台用 GET 携带 msg_signature /
+ * timestamp / nonce / echostr，验签并解密 echostr 后原样返回明文，
+ * 否则企微后台无法保存回调地址（表现为「回调地址校验失败」）。
+ *
+ * 仅 wecom 支持 GET；飞书 url_verification 走 POST。
+ */
+export async function GET(
+  req: NextRequest,
+  ctx: { params: Promise<Params> }
+): Promise<Response> {
+  const { channel } = await ctx.params
+  const paramCheck = ChannelParamSchema.safeParse(channel)
+  if (!paramCheck.success || paramCheck.data !== "wecom") {
+    return new Response("not found", { status: 404 })
+  }
+
+  const url = new URL(req.url)
+  const workspaceIdHint =
+    req.headers.get("x-workspace-id") || url.searchParams.get("workspaceId")
+  const purposeHint = url.searchParams.get("purpose")
+  const echostr = url.searchParams.get("echostr")
+  const msgSignature = url.searchParams.get("msg_signature") ?? ""
+  const timestamp = url.searchParams.get("timestamp") ?? ""
+  const nonce = url.searchParams.get("nonce") ?? ""
+
+  if (!echostr) {
+    return new Response("missing echostr", { status: 400 })
+  }
+
+  const resolution = await resolvePurposeChannelAccount(
+    "wecom",
+    workspaceIdHint,
+    purposeHint,
+  )
+  if (resolution.kind !== "account") {
+    logger.warn("[webhook] 企微 URL 校验未找到启用账号", {
+      workspaceId: workspaceIdHint,
+      purpose: purposeHint,
+      resolution: resolution.kind,
+    })
+    return new Response("wecom account not found", { status: 404 })
+  }
+  const creds = await decryptChannelCredentials(resolution.account)
+  const token = typeof creds?.token === "string" ? creds.token : ""
+  const encodingAESKey =
+    typeof creds?.encodingAESKey === "string" ? creds.encodingAESKey : ""
+  const corpId = typeof creds?.corpId === "string" ? creds.corpId : null
+  if (!token || !encodingAESKey) {
+    return new Response("wecom crypto not configured", { status: 401 })
+  }
+
+  const expected = computeWecomSignature({
+    token,
+    timestamp,
+    nonce,
+    encrypt: echostr,
+  })
+  if (!msgSignature || !safeEqualHex(expected, msgSignature)) {
+    return new Response("invalid signature", { status: 401 })
+  }
+
+  try {
+    const decrypted = decryptWecomPayload({ encrypted: echostr, encodingAESKey, corpId })
+    return new Response(decrypted.message, {
+      status: 200,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    })
+  } catch (err) {
+    logger.warn("[webhook] 企微 URL 校验解密失败", {
+      workspaceId: resolution.account.workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return new Response("decrypt failed", { status: 400 })
   }
 }
 
@@ -394,8 +597,12 @@ export async function POST(
     )
   }
   const ingressHints = extractIngressAccountHints(channelTyped, rawBody)
+  const purposeHint = requestUrl.searchParams.get("purpose")
 
-  const resolution = await findAccountForIngress(channelTyped, workspaceIdHint, ingressHints)
+  const resolution =
+    channelTyped === "wecom" || channelTyped === "slack"
+      ? await resolvePurposeChannelAccount(channelTyped, workspaceIdHint, purposeHint)
+      : await findAccountForIngress(channelTyped, workspaceIdHint, ingressHints)
   if (resolution.kind === "account") {
     const decrypted = await decryptChannelCredentials(resolution.account)
     if (!decrypted) {
@@ -447,6 +654,8 @@ export async function POST(
         errorCode: "WORKSPACE_AMBIGUOUS",
         payloadContext: {
           payloadHintsTried: Boolean(ingressHints.appId || ingressHints.verificationToken),
+          senderHint: ingressHints.senderId ?? null,
+          conflictingWorkspaces: resolution.workspaces ?? [],
         },
       })
       return NextResponse.json(
@@ -454,8 +663,11 @@ export async function POST(
           ok: false,
           error: {
             message: "渠道凭据归属多个工作区",
-            reason: `${resolution.enabledCount} 个工作区启用了 ${channelTyped} 渠道`,
-            nextStep: "请在请求头 x-workspace-id 或查询参数 workspaceId 中指定工作区；若多个工作区重复配置了同一应用凭据，请删除多余的渠道凭据",
+            reason: `${resolution.enabledCount} 个工作区启用了 ${channelTyped} 渠道${
+              resolution.workspaces?.length ? `（${resolution.workspaces.join(" / ")}）` : ""
+            }`,
+            nextStep:
+              "请在请求头 x-workspace-id 或查询参数 workspaceId 中指定工作区；若多个工作区重复配置了同一应用凭据，请删除多余的渠道凭据",
           },
           traceId,
         },
@@ -504,59 +716,210 @@ export async function POST(
     headers[k.toLowerCase()] = v
   })
 
-  if (!adapter.verifyWebhook(headers, rawBody)) {
-    await writeWebhookObservability({
-      traceId,
-      workspaceId,
-      channel: channelTyped,
-      phase: "failed",
-      status: "failed",
-      detail: "webhook 验签未通过",
-      errorCode: "VERIFY_FAILED",
-    })
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          message: "webhook 验签未通过",
-          reason: "凭据签名或格式不正确",
-          nextStep: "请检查凭据是否与 IM 平台后台一致",
-        },
-        traceId,
-      },
-      { status: 401 }
-    )
-  }
-
-  // 解析 body
+  // 解析 body / 验签
   let parsedJson: unknown
-  try {
-    parsedJson = JSON.parse(rawBody)
-  } catch {
-    await writeWebhookObservability({
-      traceId,
-      workspaceId,
-      channel: channelTyped,
-      phase: "failed",
-      status: "failed",
-      detail: "webhook body 非合法 JSON",
-      errorCode: "JSON_PARSE_FAILED",
-    })
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          message: "webhook body 非合法 JSON",
-          reason: "无法解析",
-          nextStep: "请检查 IM 平台推送格式",
-        },
+  let wecomXml = false
+  const isWecomXml =
+    channelTyped === "wecom" && /^\uFEFF?\s*<xml[\s>]/i.test(rawBody.trim())
+
+  if (isWecomXml) {
+    // 企微真实回调：AES 加密 XML，不走 JSON 适配器验签
+    const creds = replyCredentials as
+      | { token?: string; encodingAESKey?: string; corpId?: string }
+      | null
+    if (!creds?.token || !creds?.encodingAESKey) {
+      await writeWebhookObservability({
         traceId,
-      },
-      { status: 400 }
-    )
+        workspaceId,
+        channel: channelTyped,
+        phase: "failed",
+        status: "failed",
+        detail: "企微回调缺少 Token / EncodingAESKey（请到 IM 渠道重新保存）",
+        errorCode: "WECOM_CRYPTO_NOT_CONFIGURED",
+      })
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            message: "企微回调未配置加密凭据",
+            reason: "缺少 Token / EncodingAESKey",
+            nextStep: "请在「设置 → IM 渠道 → 企业微信」重新保存回调 Token 与 EncodingAESKey",
+          },
+          traceId,
+        },
+        { status: 401 },
+      )
+    }
+    const encrypt = extractWecomXmlTag(rawBody, "Encrypt")
+    if (!encrypt) {
+      return NextResponse.json(
+        { ok: false, error: { message: "企微回调缺少 Encrypt" }, traceId },
+        { status: 400 },
+      )
+    }
+    const ts = headers["timestamp"] ?? headers["Timestamp"] ?? ""
+    const nonce = headers["nonce"] ?? headers["Nonce"] ?? ""
+    const sig = headers["msg_signature"] ?? headers["MsgSignature"] ?? ""
+    const expected = computeWecomSignature({
+      token: creds.token,
+      timestamp: ts,
+      nonce,
+      encrypt,
+    })
+    if (!sig || !safeEqualHex(expected, sig)) {
+      await writeWebhookObservability({
+        traceId,
+        workspaceId,
+        channel: channelTyped,
+        phase: "failed",
+        status: "failed",
+        detail: "企微回调 msg_signature 校验未通过",
+        errorCode: "WECOM_SIGNATURE_INVALID",
+      })
+      return NextResponse.json(
+        { ok: false, error: { message: "企微回调验签未通过" }, traceId },
+        { status: 401 },
+      )
+    }
+    try {
+      const decrypted = decryptWecomPayload({
+        encrypted: encrypt,
+        encodingAESKey: creds.encodingAESKey,
+        corpId: creds.corpId ?? null,
+      })
+      parsedJson = buildWecomAdapterPayload(parseWecomXmlMessage(decrypted.message))
+      wecomXml = true
+    } catch (err) {
+      await writeWebhookObservability({
+        traceId,
+        workspaceId,
+        channel: channelTyped,
+        phase: "failed",
+        status: "failed",
+        detail: `企微回调解密失败: ${err instanceof Error ? err.message : String(err)}`,
+        errorCode: "WECOM_DECRYPT_FAILED",
+      })
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            message: "企微回调解密失败",
+            reason: err instanceof WecomCryptoError ? err.message : "AES 解密失败",
+            nextStep: "请核对 EncodingAESKey 与 CorpID 是否与企微后台一致",
+          },
+          traceId,
+        },
+        { status: 400 },
+      )
+    }
+  } else {
+    if (!adapter.verifyWebhook(headers, rawBody)) {
+      await writeWebhookObservability({
+        traceId,
+        workspaceId,
+        channel: channelTyped,
+        phase: "failed",
+        status: "failed",
+        detail: "webhook 验签未通过",
+        errorCode: "VERIFY_FAILED",
+      })
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            message: "webhook 验签未通过",
+            reason: "凭据签名或格式不正确",
+            nextStep: "请检查凭据是否与 IM 平台后台一致",
+          },
+          traceId,
+        },
+        { status: 401 }
+      )
+    }
+
+    try {
+      parsedJson = JSON.parse(rawBody)
+    } catch {
+      await writeWebhookObservability({
+        traceId,
+        workspaceId,
+        channel: channelTyped,
+        phase: "failed",
+        status: "failed",
+        detail: "webhook body 非合法 JSON",
+        errorCode: "JSON_PARSE_FAILED",
+      })
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            message: "webhook body 非合法 JSON",
+            reason: "无法解析",
+            nextStep: "请检查 IM 平台推送格式",
+          },
+          traceId,
+        },
+        { status: 400 }
+      )
+    }
+
+    // 飞书加密事件：适配器已用 Encrypt Key 验签，这里解密后复用明文解析
+    if (
+      channelTyped === "feishu" &&
+      parsedJson &&
+      typeof parsedJson === "object" &&
+      typeof (parsedJson as Record<string, unknown>).encrypt === "string"
+    ) {
+      const encryptKey = (replyCredentials as { encryptKey?: string } | null)?.encryptKey
+      if (!encryptKey) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              message: "飞书事件已加密但未配置 Encrypt Key",
+              nextStep: "请在「设置 → IM 渠道 → 飞书」填入 Encrypt Key，或关闭飞书事件加密模式",
+            },
+            traceId,
+          },
+          { status: 400 },
+        )
+      }
+      try {
+        parsedJson = decryptFeishuEvent(
+          (parsedJson as Record<string, unknown>).encrypt as string,
+          encryptKey,
+        )
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              message: "飞书加密事件解密失败",
+              reason: err instanceof FeishuCryptoError ? err.message : "AES 解密失败",
+            },
+            traceId,
+          },
+          { status: 400 },
+        )
+      }
+    }
   }
 
   try {
+    // 已验签但无需处理的平台事件：快速 200 ACK，避免平台重推风暴。
+    // 这类事件（订阅通知 / 已读回执 / Bot 自发消息）不写审计，避免高频噪声。
+    if (shouldAckIgnored(channelTyped, parsedJson, replyCredentials)) {
+      logger.info("[webhook] 已忽略非用户消息事件", {
+        traceId,
+        channel: channelTyped,
+        workspaceId,
+      })
+      return NextResponse.json({
+        ok: true,
+        data: { ignored: true, reason: "非用户消息事件，已 ACK", traceId },
+      })
+    }
+
     const message = adapter.parseIncomingMessage(parsedJson)
 
     // P1：飞书 url_verification 握手 —— 必须原样回显 challenge，平台才能保存回调地址。
@@ -593,6 +956,13 @@ export async function POST(
     const messageId = message.messageId
     const senderId = message.senderId
     if (!messageId || !senderId) {
+      // 企微只认纯文本 success；非文本事件（如 enter_agent）没有 MsgId，直接 ACK
+      if (wecomXml) {
+        return new Response("success", {
+          status: 200,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        })
+      }
       return NextResponse.json({
         ok: true,
         data: {
@@ -618,7 +988,7 @@ export async function POST(
         ? message.chatId
           ? { receiveIdType: "chat_id" as const, target: message.chatId }
           : { receiveIdType: "open_id" as const, target: senderId }
-        : channelTyped === "telegram" || channelTyped === "discord"
+        : channelTyped === "telegram" || channelTyped === "discord" || channelTyped === "slack"
           ? message.chatId
             ? { receiveIdType: "chat_id" as const, target: message.chatId }
             : { receiveIdType: "chat_id" as const, target: senderId }
@@ -640,6 +1010,14 @@ export async function POST(
     const routed = pipeline.routed
     const replySent = pipeline.replySent
     const inboundId = pipeline.inboundId
+
+    // 企微要求回调响应体为纯文本 success（JSON 会被判为格式错误并触发重推）
+    if (wecomXml) {
+      return new Response("success", {
+        status: 200,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      })
+    }
 
     return NextResponse.json({
       ok: true,

@@ -1,0 +1,11 @@
+{
+  "name": "@orrix/slack-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ORRIX 官方办公应用插件（Slack）——MCP stdio server，工具 schema 与飞书对齐（公共子集）",
+  "type": "module",
+  "bin": { "orrix-slack-mcp": "./src/index.mjs" },
+  "main": "./src/index.mjs",
+  "scripts": { "start": "node ./src/index.mjs" },
+  "engines": { "node": ">=18" }
+}

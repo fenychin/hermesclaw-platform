@@ -70,6 +70,19 @@ describe("VersionUpdateBanner", () => {
     expect(screen.getByText("稍后")).toBeInTheDocument();
   });
 
+  it("「立即体验」按钮必须使用已注册的品牌 token（防止按钮透明不可见）", () => {
+    useSessionStore.getState().actions.setIsStreaming(false);
+    render(<VersionUpdateBanner />);
+    const cta = screen.getByRole("button", { name: "立即体验" });
+    // bg-brand 提供实心品牌底，text-brand-foreground 提供反差文字；
+    // 若退化为 bg-brand-primary（未注册）+ text-primary-foreground（与卡片同色），
+    // 按钮会完全隐形，用户只看到「稍后」。
+    expect(cta.className).toContain("bg-brand");
+    expect(cta.className).toContain("text-brand-foreground");
+    expect(cta.className).not.toContain("brand-primary");
+    expect(cta.className).not.toContain("text-primary-foreground");
+  });
+
   it("当前对话正在生成（isStreaming=true）→ 静默挂起，不显示横幅", () => {
     useSessionStore.getState().actions.setIsStreaming(true);
     render(<VersionUpdateBanner />);

@@ -4,16 +4,20 @@
  */
 
 import type { AutomationLevel } from "@orrix/agent-os/event-contracts"
+import type { AgentClassification, AgentGroupKey, AgentShortName } from "@/lib/agent-taxonomy"
+
+export type { AgentClassification, AgentGroupKey, AgentShortName }
 
 export type AgentStatus = 'running' | 'idle' | 'error' | 'paused'
 /**
  * 智能体来源词汇表（统一口径，2026-09-07）：
  *   pack    —— 行业包安装产物（installPack 直写，个人账户的唯一预装来源）
+ *   fleet   —— 标准编队部署产物（fleet-service 直写，套餐对齐的主/子 Agent，2026-10-17）
  *   custom  —— 用户自建
  *   demo    —— seed 演示假数据，非用户真实资产，UI 单列分组、不打「官方」标
  *   builtin / industry —— 历史遗留值，仅存量数据读取，不再有新写入
  */
-export type AgentSource = 'builtin' | 'custom' | 'industry' | 'pack' | 'demo'
+export type AgentSource = 'builtin' | 'custom' | 'industry' | 'pack' | 'fleet' | 'demo'
 export type { AutomationLevel }
 
 /**
@@ -74,6 +78,8 @@ export interface Agent {
   harnessSpec?: string
   industryId?: string
   templateId?: string
+  /** 标准编队主/子层级：子 Agent 指向所属主 Agent ID；主 Agent / 无层级为空 */
+  parentAgentId?: string | null
   stats: {
     todayTasks: number
     successRate: number
@@ -107,4 +113,20 @@ export interface Agent {
   externalPluginHooks?: ExternalPluginHook[]
   /** Phase2（2026-08-26）：运行时 Harness 配置（整段快照，可空） */
   harnessConfig?: HarnessConfig
+
+  // ======================== 岗位编排分类（2026-10-29 编排重构）========================
+  // 服务端 agent-taxonomy 单一事实源派生，列表 API（/api/brain/agents、
+  // /api/agents?scope=visible）附带；单查详情接口不含这些字段。
+  /** 分组：四域 marketing/sales/support/ops + 行业增强 enhanced + 自建 custom */
+  group?: AgentGroupKey
+  /** 归属四域；enhanced / custom 为 null */
+  domain?: AgentClassification["domain"]
+  /** 标准编队层级：主 Agent 统筹 / 子 Agent 各司其职 */
+  tier?: AgentClassification["tier"]
+  /** 行业增强位：通用岗位提效辅助 */
+  enhanced?: boolean
+  /** 来源行业包 ID（pack 智能体专属） */
+  packId?: string | null
+  /** 简短中英文名称（@提及与卡片副标展示） */
+  shortName?: AgentShortName
 }

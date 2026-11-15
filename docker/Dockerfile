@@ -5,7 +5,7 @@
 #   - Next.js .next/cache 持久化 → next build 增量构建（2-3分钟 → 30-60秒）
 #   - Playwright cache 持久化 → Chromium 不重复下载（1分钟 → 0秒）
 # 使用方式：DOCKER_BUILDKIT=1 docker compose build
-FROM node:22.20-bookworm-slim AS builder
+FROM node:24.22.1-bookworm-slim AS builder
 
 # 国内镜像加速（阿里云服务器直连海外 npm/apt 源慢）
 # apt → 阿里云 Debian 镜像；npm/pnpm/corepack → 淘宝 npmmirror
@@ -24,12 +24,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # pnpm
 RUN corepack enable && corepack prepare pnpm@11.5.2 --activate
 
-# OpenClaw 2026.6.11（冻结版本）—— 显式指定 registry，避免走海外源
+# OpenClaw 2026.11.2（冻结版本；2026-11-10 由 2026.6.11 升级）
+# —— 升级动因：官方 WhatsApp 个人号扫码插件 @openclaw/whatsapp 要求插件 API
+#    >=2026.11.2；旧版 2026.6.11 安装时被硬拒绝（"requires plugin API
+#    >=2026.11.2, but this OpenClaw runtime exposes 2026.6.11"），导致
+#    /settings/im-channels 的 WhatsApp 扫码永远拿不到二维码。
+# —— Node 24.22.1 为 2026.11.2 的运行时准入下限（>=24.16.0 <25），
+#    并满足安全补丁下限 24.22.1（eMudhra 事件）。
+# —— 回滚注意：新版本会前向迁移 openclaw_state SQLite schema（state 22 /
+#    agent 27），降级不保证兼容；蓝绿回滚前必须备份 openclaw_state 卷。
 # 修复（2026-08-04）：npm install -g 创建的是文件副本而非符号链接，
 # 导致 openclaw bin 脚本的 import("./dist/entry.js") 相对于 /usr/local/bin/ 解析，
 # 查找 /usr/local/bin/dist/entry.js 不存在。用 ln -sf 创建符号链接指向包内文件，
 # 使 import.meta.url 解析为包目录，相对路径 ./dist/entry.js 正确找到。
-RUN npm install -g openclaw@2026.6.11 --registry=https://registry.npmmirror.com && \
+RUN npm install -g openclaw@2026.11.2 --registry=https://registry.npmmirror.com && \
     ln -sf /usr/local/lib/node_modules/openclaw/openclaw.mjs /usr/local/bin/openclaw
 
 WORKDIR /build
@@ -52,6 +60,10 @@ COPY packages/agent-os/package.json packages/agent-os/package.json
 COPY packages/shared-types/package.json packages/shared-types/package.json
 # prisma schema 需在 pnpm install 前复制，apps/web postinstall 依赖它生成客户端
 COPY prisma/schema.prisma prisma/schema.prisma
+# 根 postinstall（cdda3399 起为 node scripts/setup-githooks.mjs）需在 install 前就位，
+# 否则 Docker 构建层无 scripts/ 目录 → postinstall MODULE_NOT_FOUND → install 整体失败
+# （2026-10-28 服务器构建实测；脚本自身对无 .git 环境已静默跳过，仅需文件存在）
+COPY scripts/setup-githooks.mjs scripts/setup-githooks.mjs
 
 # 优化：--mount=type=cache 持久化 pnpm store
 #   首次构建：正常下载所有依赖（~1-2分钟）
@@ -103,6 +115,11 @@ ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 # 生产由 CI build-args 显式传入。
 ARG NEXT_PUBLIC_GIT_SHA="unknown"
 ENV NEXT_PUBLIC_GIT_SHA=$NEXT_PUBLIC_GIT_SHA
+# NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED 在构建时内联到客户端 bundle（登录页 Google 按钮开关，
+# login/page.tsx 客户端读取），运行时环境变量对其无效；生产由 build.args / CI build-args
+# 显式传入，默认 false（不渲染 Google 登录入口）。
+ARG NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED="false"
+ENV NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED=$NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED
 ENV AUTH_URL="http://localhost/api/auth"
 ENV NEXTAUTH_URL="http://localhost/api/auth"
 ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
@@ -118,8 +135,19 @@ ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
 #     （agent-os / web / research-service…），每个包进程共享 NODE_OPTIONS=4096，
 #     多包并发叠加在仅停 green+sidecar 的 7.3G 机器上仍 OOM（exit 137）。强制
 #     --concurrency=1 串行构建，单包独立受限 4096，避免多包内存叠加。
+#
+# 配置医生（2026-11-11）：构建期版本信号。
+#   next.config.ts 会把 process.env.BUILD_EDITION 内联进产物，因此必须在
+#   next build **之前**注入；运行时改环境变量无效（AGENTS.md §6.5.1 第 7 条）。
+#   默认 cloud = 修复能力关闭（fail-closed）；企业独立服务器/本地安装版传 enterprise。
+ARG BUILD_EDITION="cloud"
+ENV BUILD_EDITION=$BUILD_EDITION
+# 构建堆上限（2026-11-11）：默认 4096；内存紧张时用 --build-arg NODE_HEAP=3072 降峰。
+# 实证背景：7.3G 机器在活跃色持有网关时，4096 堆的 Turbopack 峰值把宿主可用内存压到
+# 110–120MB，触发 128MB 安全看门狗（构建被杀、服务保住）。3072 可显著降低峰值。
+ARG NODE_HEAP=4096
 RUN --mount=type=cache,target=/build/apps/web/.next/cache \
-    NODE_OPTIONS="--max-old-space-size=4096" pnpm build --concurrency=1
+    NODE_OPTIONS="--max-old-space-size=${NODE_HEAP}" pnpm build --concurrency=1
 
 # 注意：不执行 pnpm install --prod 裁剪 dev 依赖。
 # 原因：next.config.ts 顶层 import @next/bundle-analyzer（devDep），
@@ -127,8 +155,8 @@ RUN --mount=type=cache,target=/build/apps/web/.next/cache \
 # MVP 阶段镜像体积较大可接受，后续可用 pnpm deploy 或条件加载优化。
 
 # ──────────────────────────────────────────────────────────────
-# 启动镜像
-FROM node:22.20-bookworm-slim
+# 启动镜像（Node 24.22.1：OpenClaw 2026.11.2 准入下限 + 安全补丁下限）
+FROM node:24.22.1-bookworm-slim
 
 # 国内镜像加速（启动阶段同样替换 apt 源 + npm 源，corepack prepare 需下载 pnpm）
 # 修复：阿里云镜像 GPG 签名可能过期，跳过有效期检查完成切换
@@ -239,6 +267,21 @@ COPY --from=builder --chown=hermes:hermes /build/packages packages
 # Prisma client + schema
 COPY --from=builder --chown=hermes:hermes /build/apps/web/src/generated apps/web/src/generated
 COPY --from=builder --chown=hermes:hermes /build/prisma prisma
+
+# 2026-11-05：运行时镜像补带磁盘源目录（此前遗漏）——
+#   plugins-dev/  dev 市场源（dev-marketplace.ts 读 <cwd>/plugins-dev/<id>/，缺失 = 插件板块为空）
+#   .agents/      vendored-skill-sync 读 .agents/skills/guizang-ppt-skill（缺失 = PPT deck 缝合退化）
+#   .claude/      local-executor 技能兜底读 .claude/skills/<name>/SKILL.md
+COPY --from=builder --chown=hermes:hermes /build/plugins-dev plugins-dev
+COPY --from=builder --chown=hermes:hermes /build/.agents .agents
+COPY --from=builder --chown=hermes:hermes /build/.claude .claude
+# 2026-11-11：vendored 技能 cwd 解析修复 —— resolveVendoredSkillDir 候选是
+#   <cwd>/.agents/skills 与 <cwd>/../.agents/skills（容器 cwd=/app/apps/web），
+#   上面只拷到 /app/.agents，两个候选都命中不了 → 生产 PPT 拼接永远失败（预览裸文本）。
+#   guizang-ppt-skill 实际存于 apps/web/.agents/skills/，按 cwd 相对路径补拷；
+#   拼接器另有内嵌模板兜底（ppt-deck-template-bundle.ts，零 fs 依赖），此处保证
+#   依赖真实文件的能力（SKILL.md 物化 / 技能文件树预览）同样可用。
+COPY --from=builder --chown=hermes:hermes /build/apps/web/.agents apps/web/.agents
 
 # 公共资源
 COPY --from=builder --chown=hermes:hermes /build/apps/web/public apps/web/public
@@ -354,6 +397,7 @@ CMD ["sh", "-c", "\
   cd apps/web && NODE_PATH=/app/node_modules/.pnpm/node_modules:/app/node_modules:/app/apps/web/node_modules node ./node_modules/prisma/build/index.js migrate deploy --schema=../../prisma/schema.prisma && \
   cd /app && node scripts/m10-verify-tables.js && \
   (node scripts/seed-auto-workflow.js || true) && \
+  { if [ ! -f /home/hermes/.openclaw/.whatsapp-plugin-ready ]; then (cd /usr/local/lib/node_modules/openclaw && NPM_CONFIG_REGISTRY=https://registry.npmmirror.com timeout 300 openclaw plugins install @openclaw/whatsapp@2026.11.2 && touch /home/hermes/.openclaw/.whatsapp-plugin-ready) || true; fi; } && \
   (cd /usr/local/lib/node_modules/openclaw && NODE_OPTIONS='--max-old-space-size=512' openclaw gateway run --port 18789 --force --allow-unconfigured --auth token || true) & \
   sleep 2 && \
   cd apps/web && NODE_OPTIONS='--max-old-space-size=1024' exec node server.js \

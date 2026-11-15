@@ -133,4 +133,6 @@ export const GET = withRBAC(
     }
   },
   "ADMIN",
+  // 2026-10-24 修复：邀约管理仅全局管理员可用（与列表/详情页守卫对齐）
+  { requireGlobalAdmin: true },
 )

@@ -243,4 +243,54 @@ describe("parseSSEStream", () => {
     expect(onData).toHaveBeenCalledWith({ ok: true });
     expect(onDone).toHaveBeenCalledOnce();
   });
+
+  // ==========================================
+  // 调用方 peek 过的首块（2026-11-08 对话透明化修复）
+  // ==========================================
+
+  it("initialChunk 必须先于 reader 被消费（首帧不丢失）", async () => {
+    const reader = createMockReader([
+      { done: false, value: encode('data: {"text":"后续正文"}\n\n') },
+      { done: true },
+    ]);
+    await parseSSEStream(
+      reader,
+      buildOptions(),
+      encode('data: {"type":"stage","stage":"route","label":"已确定处理策略"}\n\n'),
+    );
+    expect(onData).toHaveBeenNthCalledWith(1, {
+      type: "stage",
+      stage: "route",
+      label: "已确定处理策略",
+    });
+    expect(onData).toHaveBeenNthCalledWith(2, { text: "后续正文" });
+  });
+
+  it("initialChunk 的不完整行与 reader 首块拼接后再解析", async () => {
+    const reader = createMockReader([
+      { done: false, value: encode(',"stage":"thinking","label":"正在分析问题"}\n\n') },
+      { done: true },
+    ]);
+    await parseSSEStream(
+      reader,
+      buildOptions(),
+      encode('data: {"type":"stage"'),
+    );
+    expect(onData).toHaveBeenCalledOnce();
+    expect(onData).toHaveBeenCalledWith({
+      type: "stage",
+      stage: "thinking",
+      label: "正在分析问题",
+    });
+  });
+
+  it("initialChunk 含 [DONE] 时立即结束，不读取后续 reader", async () => {
+    const reader = createMockReader([
+      { done: false, value: encode('data: {"text":"不应被读取"}\n\n') },
+      { done: true },
+    ]);
+    await parseSSEStream(reader, buildOptions(), encode("data: [DONE]\n\n"));
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(onData).not.toHaveBeenCalled();
+  });
 });

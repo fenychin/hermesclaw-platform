@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ProjectTabs } from "./_components/project-tabs";
+import { FeishuProjectToggle } from "./_components/feishu-project-toggle";
 import { Button } from "@/components/ui/button";
 import { apiClient, fetchWithWorkspace } from "@/lib/api-client";
 import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
@@ -146,6 +147,7 @@ export default function ProjectDetailPage() {
             )}
           </div>
           <div className="flex items-center gap-2">
+            <FeishuProjectToggle projectId={project.id} />
             <Button
               variant="outline"
               size="sm"

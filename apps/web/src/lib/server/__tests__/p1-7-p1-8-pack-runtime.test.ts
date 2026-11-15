@@ -159,13 +159,27 @@ describe("P1-7: Industry Pack Manifest 验证", () => {
     expect(result.errors.some((e: string) => e.includes("packVersion"))).toBe(true)
   })
 
-  it("空 capabilities 数组应失败", () => {
+  it("空 capabilities 数组为 asset-only 包：放行但产生警告（2026-10-06 契约）", () => {
     const { validateManifest } = require("@orrix/agent-os/event-contracts")
     const result = validateManifest({
       manifestVersion: "1.0",
       packId: "test",
       packVersion: "1.0.0",
       capabilities: [],
+      dependencies: [],
+    })
+    // asset-only pack（如 ecommerce-performance）：空 capabilities 降级为警告，不再阻断安装
+    expect(result.valid).toBe(true)
+    expect(result.warnings.some((w: string) => w.includes("capabilities"))).toBe(true)
+  })
+
+  it("capabilities 非数组仍应失败（结构性违规）", () => {
+    const { validateManifest } = require("@orrix/agent-os/event-contracts")
+    const result = validateManifest({
+      manifestVersion: "1.0",
+      packId: "test",
+      packVersion: "1.0.0",
+      capabilities: "not-an-array" as unknown as never[],
       dependencies: [],
     })
     expect(result.valid).toBe(false)

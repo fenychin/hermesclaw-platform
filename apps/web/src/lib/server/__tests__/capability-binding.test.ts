@@ -435,7 +435,7 @@ describe("Capability Binding Tests", () => {
     })
 
     it("deprecateCapability 逻辑不受影响", async () => {
-      mockFindUnique.mockResolvedValueOnce({
+      mockFindFirst.mockResolvedValueOnce({
         id: "v1",
         capabilityId: "regression-skill",
         version: "1.0.0",
@@ -479,7 +479,7 @@ describe("Capability Binding Tests", () => {
     })
 
     it("yankCapability 逻辑不受影响", async () => {
-      mockFindUnique.mockResolvedValueOnce({
+      mockFindFirst.mockResolvedValueOnce({
         id: "v1",
         capabilityId: "regression-skill",
         version: "1.0.0",
