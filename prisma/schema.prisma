@@ -2354,7 +2354,9 @@ model CapabilityVersion {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([capabilityId, version])
+  // 2026-11-15：唯一键加入 workspaceId —— 能力注册是工作空间维度，
+  // 同一 capabilityId@version 允许在不同 workspace 各自安装（官方办公应用 MCP）。
+  @@unique([workspaceId, capabilityId, version], map: "CapabilityVersion_workspaceId_capabilityId_version_key")
   @@index([workspaceId, capabilityType, status])
   @@index([capabilityId, status])
 }

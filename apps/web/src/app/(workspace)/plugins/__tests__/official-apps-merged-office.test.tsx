@@ -59,15 +59,21 @@ const NOTION = {
 
 beforeEach(() => {
   fetchWithWorkspaceMock.mockReset();
+  // 2026-11-15：安装成功后会回读 GET 确认服务端状态（防「假安装」），
+  // 因此 mock 需要有状态：POST install 后 GET 必须返回 installed=true。
+  const installedOfficial = new Set<string>();
   fetchWithWorkspaceMock.mockImplementation(
     async (input: unknown, init?: { method?: string; body?: string }) => {
       const url = String(input);
       if (url.startsWith("/api/plugins/official/")) {
+        const pluginId = url.split("/")[4] ?? "";
         if (init?.method === "POST") {
           const body = init.body ? (JSON.parse(init.body) as { action?: string }) : {};
+          if (body.action === "install") installedOfficial.add(pluginId);
+          else installedOfficial.delete(pluginId);
           return jsonResponse({ success: true, data: { installed: body.action === "install" } });
         }
-        return jsonResponse({ success: true, data: { installed: false } });
+        return jsonResponse({ success: true, data: { installed: installedOfficial.has(pluginId) } });
       }
       if (url === "/api/plugins/external") {
         return jsonResponse({ success: true, data: { plugins: [NOTION] } });

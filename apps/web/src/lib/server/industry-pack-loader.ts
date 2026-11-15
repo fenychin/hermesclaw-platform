@@ -1424,12 +1424,12 @@ export async function refreshPackHealthFromRegistry(
     const capId = capStr.substring(0, atIdx)
     const capVer = capStr.substring(atIdx + 1)
 
-    const versionRecord = await activePrisma.capabilityVersion.findUnique({
+    // 2026-11-15：能力版本唯一性为 workspace 维度，健康度聚合必须限定当前工作空间
+    const versionRecord = await activePrisma.capabilityVersion.findFirst({
       where: {
-        capabilityId_version: {
-          capabilityId: capId,
-          version: capVer
-        }
+        capabilityId: capId,
+        version: capVer,
+        workspaceId
       }
     })
 

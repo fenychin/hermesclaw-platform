@@ -160,9 +160,11 @@ export async function GET(request: Request, ctx: { params: Promise<Params> }) {
     const spec = OFFICIAL_PLUGINS[pluginId]
     if (!spec) return errorResponse(`未知官方插件: ${pluginId}`, 404)
     const capabilityId = `mcp:${spec.serverName}`
+    // 2026-11-15：只有 active 才算已安装 —— 卸载（deprecated）后刷新必须回到「安装」，
+    // 否则会出现「卸载后刷新仍显示已安装」的反向假象（与对话框插件菜单口径一致）。
     const installed = await prisma.capabilityVersion
       .findFirst({
-        where: { capabilityId, workspaceId: wsCtx.workspaceId },
+        where: { capabilityId, workspaceId: wsCtx.workspaceId, status: "active" },
         orderBy: { createdAt: "desc" },
         select: { version: true, createdAt: true },
       })
@@ -219,6 +221,8 @@ export async function POST(request: Request, ctx: { params: Promise<Params> }) {
           latest.version,
           "官方插件卸载（Web 控制台）",
           actor,
+          undefined,
+          wsCtx.workspaceId,
         ).catch(() => undefined)
       }
       await writeAuditLog({
@@ -242,8 +246,18 @@ export async function POST(request: Request, ctx: { params: Promise<Params> }) {
         const cfg = getFeishuOAuthConfig()
         if (cfg) creds = { appId: cfg.appId, appSecret: cfg.appSecret }
       }
+      // Slack（2026-11-15）：MCP 出站只需 Bot Token，支持部署级 env 兜底，
+      // 与 spec.toEnv/verify 的既有兜底语义保持一致。
+      if (!creds && spec.channel === "slack") {
+        const token = process.env.SLACK_BOT_TOKEN?.trim()
+        if (token) creds = { botToken: token }
+      }
       if (!creds) {
-        return errorResponse("工作区尚未配置该渠道凭据：请先到「设置 → IM 渠道」保存应用凭据", 409)
+        const hint =
+          spec.channel === "slack"
+            ? "请先到「设置 → IM 渠道 → Slack」保存 Bot Token（Signing Secret 可留空，仅入站事件需要）"
+            : "请先到「设置 → IM 渠道」保存应用凭据"
+        return errorResponse(`工作区尚未配置该渠道凭据：${hint}`, 409)
       }
     } else {
       creds = { source: "env" }

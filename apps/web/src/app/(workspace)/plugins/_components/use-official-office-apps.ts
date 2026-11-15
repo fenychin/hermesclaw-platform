@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { useUser } from "@/hooks/use-user";
 
 export interface OfficialOfficeApp {
   pluginId: string;
@@ -68,6 +69,11 @@ export function useOfficialOfficeApps(): OfficialOfficeAppsApi {
   const [state, setState] = useState<Record<string, OfficialAppInstallState>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // 2026-11-15：workspaceId 由 AppShell 在客户端 mount 后注入。
+  // 首次 GET 若早于注入会不带 x-workspace-id（服务端按成员关系解析），
+  // 与后续安装请求的工作空间可能不一致，造成「安装成功但刷新显示未安装」的假象。
+  // 订阅 workspaceId 并在其就绪/变化时重拉，确保读写落在同一工作空间。
+  const workspaceId = useUser((s) => s.workspaceId);
 
   const load = useCallback(async () => {
     try {
@@ -91,7 +97,8 @@ export function useOfficialOfficeApps(): OfficialOfficeAppsApi {
 
   useEffect(() => {
     void load();
-  }, [load]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- workspaceId 变化需重拉（见上方注释），load 通过 fetchWithWorkspace 实时读取 store
+  }, [load, workspaceId]);
 
   const run = useCallback(
     async (
@@ -121,6 +128,8 @@ export function useOfficialOfficeApps(): OfficialOfficeAppsApi {
             version: prev[app.pluginId]?.version ?? null,
           },
         }));
+        // 服务端回读确认：避免「界面显示已安装、刷新后又变回安装」的假象
+        void load();
         return { ok: true };
       } catch (err) {
         return {
@@ -136,7 +145,7 @@ export function useOfficialOfficeApps(): OfficialOfficeAppsApi {
         setBusyId(null);
       }
     },
-    [],
+    [load],
   );
 
   const install = useCallback((app: OfficialOfficeApp) => run(app, "install"), [run]);
