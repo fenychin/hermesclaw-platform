@@ -662,6 +662,7 @@ export default function PluginsPage() {
     busyId: officialBusyId,
     install: installOfficialApp,
     uninstall: uninstallOfficialApp,
+    installWithBotToken: installOfficialAppWithToken,
   } = useOfficialOfficeApps();
 
   // 分类分区收起状态（分类键 → 是否收起）
@@ -674,6 +675,14 @@ export default function PluginsPage() {
     confirmLabel: string;
     danger: boolean;
     onConfirm: () => void;
+  } | null>(null);
+
+  // Slack 安装：未配置渠道凭据时就地输入 Bot Token（2026-11-15）
+  const [slackTokenModal, setSlackTokenModal] = useState<{
+    app: OfficialOfficeApp;
+    token: string;
+    error: string | null;
+    submitting: boolean;
   } | null>(null);
 
   const showToast = useCallback((type: "success" | "error", message: string) => {
@@ -894,10 +903,34 @@ export default function PluginsPage() {
     const result = await installOfficialApp(app);
     if (result.ok) {
       showToast("success", `插件「${app.name}」已安装激活，新对话即可在「+」菜单勾选挂载使用`);
-    } else {
-      showToast("error", `安装失败：${result.error}`);
+      return;
     }
+    // 2026-11-15：Slack 未配置渠道凭据时服务端返回 409 → 就地弹出 Bot Token 输入框，
+    // 校验通过后服务端加密落库并完成安装（免跳设置页）。
+    if (result.status === 409 && app.pluginId === "slack-mcp") {
+      setSlackTokenModal({ app, token: "", error: null, submitting: false });
+      return;
+    }
+    showToast("error", `安装失败：${result.error}`);
   }, [installOfficialApp, showToast]);
+
+  const handleSlackTokenSubmit = useCallback(async () => {
+    if (!slackTokenModal || slackTokenModal.submitting) return;
+    const token = slackTokenModal.token.trim();
+    if (!token) {
+      setSlackTokenModal((m) => (m ? { ...m, error: "请填写 Bot Token（xoxb-…）" } : m));
+      return;
+    }
+    setSlackTokenModal((m) => (m ? { ...m, submitting: true, error: null } : m));
+    const result = await installOfficialAppWithToken(slackTokenModal.app, token);
+    if (result.ok) {
+      const name = slackTokenModal.app.name;
+      setSlackTokenModal(null);
+      showToast("success", `插件「${name}」已安装激活，新对话即可在「+」菜单勾选挂载使用`);
+    } else {
+      setSlackTokenModal((m) => (m ? { ...m, submitting: false, error: result.error } : m));
+    }
+  }, [slackTokenModal, installOfficialAppWithToken, showToast]);
 
   // 停用与市场其他条目同口径走二次确认（移除 MCP 注册 + 软下架能力，可随时重装）
   const handleOfficialUninstall = useCallback((app: OfficialOfficeApp) => {
@@ -1505,6 +1538,61 @@ export default function PluginsPage() {
             onConfirm={confirmModal.onConfirm}
             onCancel={() => setConfirmModal(null)}
           />
+        )}
+
+        {/* Slack 安装：就地填写 Bot Token（缺省渠道凭据时） */}
+        {slackTokenModal && (
+          <div
+            data-testid="slack-token-modal"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+          >
+            <div className="bg-card border border-border/80 rounded-lg p-6 max-w-md w-full mx-4 shadow-lg flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <div className="size-10 rounded-full bg-brand/10 text-brand flex items-center justify-center shrink-0 text-lg">
+                  #️⃣
+                </div>
+                <h3 className="text-foreground font-bold text-base">安装 Slack 官方办公应用</h3>
+              </div>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                请输入 Slack App 的 Bot User OAuth Token（xoxb-…）。校验通过后会保存到工作区，
+                并完成 MCP 插件安装。Signing Secret 仅入站事件需要，可稍后在「设置 → IM 渠道 → Slack」补充。
+              </p>
+              <input
+                type="password"
+                autoFocus
+                value={slackTokenModal.token}
+                onChange={(e) =>
+                  setSlackTokenModal((m) => (m ? { ...m, token: e.target.value, error: null } : m))
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void handleSlackTokenSubmit();
+                }}
+                placeholder="xoxb-..."
+                className="w-full px-3 py-2.5 rounded-lg bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/40"
+              />
+              {slackTokenModal.error && (
+                <p className="text-destructive text-xs leading-relaxed">{slackTokenModal.error}</p>
+              )}
+              <div className="flex gap-3 mt-1">
+                <button
+                  type="button"
+                  onClick={() => setSlackTokenModal(null)}
+                  disabled={slackTokenModal.submitting}
+                  className="flex-1 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent transition-colors border border-border disabled:opacity-60"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSlackTokenSubmit()}
+                  disabled={slackTokenModal.submitting}
+                  className="flex-1 py-2.5 rounded-md text-sm font-semibold bg-brand hover:bg-brand/90 text-brand-foreground shadow-lg shadow-brand/20 transition-colors disabled:opacity-60"
+                >
+                  {slackTokenModal.submitting ? "校验中…" : "安装"}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </PageTransition>

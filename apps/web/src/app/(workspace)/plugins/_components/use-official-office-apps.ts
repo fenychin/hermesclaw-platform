@@ -42,7 +42,7 @@ export const OFFICIAL_OFFICE_APPS: OfficialOfficeApp[] = [
     pluginId: "slack-mcp",
     name: "Slack 官方办公应用",
     description:
-      "频道 / 消息 / 成员读写；与飞书插件同 schema 的公共子集（Bot Token 在 设置 → IM 渠道 → Slack 配置）",
+      "频道 / 消息 / 成员读写；与飞书插件同 schema 的公共子集（安装时填写 Bot Token 即可）",
     icon: "#️⃣",
     capabilityId: "mcp:orrix-slack",
   },
@@ -54,7 +54,9 @@ export interface OfficialAppInstallState {
 }
 
 /** 安装/停用结果（失败原因直接上屏，不抛异常打断卡片交互） */
-export type OfficialAppActionResult = { ok: true } | { ok: false; error: string };
+export type OfficialAppActionResult =
+  | { ok: true }
+  | { ok: false; error: string; status?: number };
 
 export interface OfficialOfficeAppsApi {
   state: Record<string, OfficialAppInstallState>;
@@ -63,6 +65,11 @@ export interface OfficialOfficeAppsApi {
   busyId: string | null;
   install: (app: OfficialOfficeApp) => Promise<OfficialAppActionResult>;
   uninstall: (app: OfficialOfficeApp) => Promise<OfficialAppActionResult>;
+  /**
+   * 2026-11-15：Slack 安装时直接提交 Bot Token（免先去设置页）。
+   * 服务端校验通过后加密落库为工作区 Slack 凭据，再注册 MCP。
+   */
+  installWithBotToken: (app: OfficialOfficeApp, botToken: string) => Promise<OfficialAppActionResult>;
 }
 
 export function useOfficialOfficeApps(): OfficialOfficeAppsApi {
@@ -104,21 +111,24 @@ export function useOfficialOfficeApps(): OfficialOfficeAppsApi {
     async (
       app: OfficialOfficeApp,
       action: "install" | "uninstall",
+      credentials?: Record<string, string>,
     ): Promise<OfficialAppActionResult> => {
       setBusyId(app.pluginId);
       try {
         const res = await fetchWithWorkspace(`/api/plugins/official/${app.pluginId}/install`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action }),
+          body: JSON.stringify(credentials ? { action, credentials } : { action }),
           signal: AbortSignal.timeout(60_000),
         });
         const json = await res.json().catch(() => null);
         if (!res.ok) {
           // errorResponse → { success: false, error: "..." }（error 为字符串，不是对象）
-          throw new Error(
-            typeof json?.error === "string" ? json.error : (json?.message ?? "操作失败"),
-          );
+          return {
+            ok: false,
+            error: typeof json?.error === "string" ? json.error : (json?.message ?? "操作失败"),
+            status: res.status,
+          };
         }
         // 本地即时补丁：POST 成功即翻转开关，不等全量清单 refetch
         setState((prev) => ({
@@ -150,6 +160,10 @@ export function useOfficialOfficeApps(): OfficialOfficeAppsApi {
 
   const install = useCallback((app: OfficialOfficeApp) => run(app, "install"), [run]);
   const uninstall = useCallback((app: OfficialOfficeApp) => run(app, "uninstall"), [run]);
+  const installWithBotToken = useCallback(
+    (app: OfficialOfficeApp, botToken: string) => run(app, "install", { botToken }),
+    [run],
+  );
 
-  return { state, loading, busyId, install, uninstall };
+  return { state, loading, busyId, install, uninstall, installWithBotToken };
 }

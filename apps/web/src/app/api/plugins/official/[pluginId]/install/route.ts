@@ -18,7 +18,13 @@ import { successResponse, errorResponse } from "@/lib/api-utils"
 import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
 import { writeAuditLog, createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { bridgeMcpToCapability } from "@/lib/server/mcp-bridge"
-import { getChannelAccountWithCredentials, decryptChannelCredentials } from "@/lib/server/im/channel-accounts"
+import {
+  getChannelAccountWithCredentials,
+  decryptChannelCredentials,
+  upsertChannelAccount,
+  ChannelCredentialsError,
+} from "@/lib/server/im/channel-accounts"
+import { prepareSlackCredentials, SlackProvisionError } from "@/lib/server/im/slack-provision"
 import { getFeishuOAuthConfig } from "@/lib/server/notification-channels/feishu-oauth"
 
 export const dynamic = "force-dynamic"
@@ -140,8 +146,13 @@ const OFFICIAL_PLUGINS: Record<string, OfficialPluginSpec> = {
 }
 
 const InstallSchema = z.object({
-  /** 仅支持 install/uninstall 幂等操作；凭证从工作区已有配置读取 */
+  /** 仅支持 install/uninstall 幂等操作；凭证默认从工作区已有配置读取 */
   action: z.enum(["install", "uninstall"]).default("install"),
+  /**
+   * 2026-11-15：Slack 支持安装时直接提交 Bot Token（免先去设置页）。
+   * 仅 slack 渠道生效：校验通过后加密落库为工作区 Slack 凭据，再注册 MCP。
+   */
+  credentials: z.record(z.string(), z.string()).optional(),
 })
 
 interface Params {
@@ -237,9 +248,35 @@ export async function POST(request: Request, ctx: { params: Promise<Params> }) {
       return successResponse({ pluginId, capabilityId, installed: false })
     }
 
-    // 读取工作区已配置的渠道凭据（ImChannelAccount 优先，env 兜底；env 型跳过 DB）
-    let creds: Record<string, unknown> | null = null
-    if (spec.channel !== "env") {
+    // 2026-11-15：Slack 支持安装时直接提交 Bot Token（免先去设置页）。
+    // 校验通过（auth.test）后加密落库为工作区 Slack 凭据，后续重装/入站复用。
+    let inlineCreds: Record<string, unknown> | null = null
+    if (spec.channel === "slack" && parsed.data.credentials?.botToken?.trim()) {
+      try {
+        inlineCreds = await prepareSlackCredentials(parsed.data.credentials)
+        await upsertChannelAccount({
+          workspaceId: wsCtx.workspaceId,
+          channel: "slack",
+          purpose: "personal",
+          credentials: inlineCreds,
+          enabled: true,
+        })
+      } catch (err) {
+        if (err instanceof SlackProvisionError) {
+          return errorResponse(`Slack 凭据校验失败：${err.message}（${err.nextStep}）`, 400)
+        }
+        if (err instanceof ChannelCredentialsError) {
+          return errorResponse(`Slack 凭据不合法：${err.message}`, 400)
+        }
+        throw err
+      }
+    }
+
+    // 读取工作区已配置的渠道凭据（安装时提交 > ImChannelAccount > env 兜底）
+    let creds: Record<string, unknown> | null = inlineCreds
+    if (spec.channel === "env") {
+      creds = { source: "env" }
+    } else if (!creds) {
       const row = await getChannelAccountWithCredentials(wsCtx.workspaceId, spec.channel, "personal").catch(() => null)
       if (row) creds = await decryptChannelCredentials(row)
       if (!creds && spec.channel === "feishu") {
@@ -255,12 +292,10 @@ export async function POST(request: Request, ctx: { params: Promise<Params> }) {
       if (!creds) {
         const hint =
           spec.channel === "slack"
-            ? "请先到「设置 → IM 渠道 → Slack」保存 Bot Token（Signing Secret 可留空，仅入站事件需要）"
+            ? "请在安装弹窗填写 Slack Bot Token（xoxb-…），或到「设置 → IM 渠道 → Slack」保存"
             : "请先到「设置 → IM 渠道」保存应用凭据"
         return errorResponse(`工作区尚未配置该渠道凭据：${hint}`, 409)
       }
-    } else {
-      creds = { source: "env" }
     }
     const started = Date.now()
     const audit = await createAuditEntry({

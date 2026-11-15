@@ -138,4 +138,73 @@ describe("插件市场 · 官方办公应用并入办公应用分类", () => {
       ).toBeTruthy(),
     );
   });
+
+  it("Slack 未配置渠道凭据：409 → 就地弹出 Bot Token 输入框，提交后带 credentials 安装成功（2026-11-15）", async () => {
+    let slackInstalled = false;
+    fetchWithWorkspaceMock.mockImplementation(
+      async (input: unknown, init?: { method?: string; body?: string }) => {
+        const url = String(input);
+        if (url === "/api/plugins/official/slack-mcp/install") {
+          if (init?.method === "POST") {
+            const body = init.body
+              ? (JSON.parse(init.body) as { credentials?: { botToken?: string } })
+              : {};
+            if (!body.credentials?.botToken) {
+              return jsonResponse(
+                {
+                  success: false,
+                  error: "工作区尚未配置该渠道凭据：请在安装弹窗填写 Slack Bot Token（xoxb-…）",
+                },
+                409,
+              );
+            }
+            slackInstalled = true;
+            return jsonResponse({ success: true, data: { installed: true } });
+          }
+          return jsonResponse({ success: true, data: { installed: slackInstalled } });
+        }
+        if (url.startsWith("/api/plugins/official/")) {
+          return jsonResponse({ success: true, data: { installed: false } });
+        }
+        if (url === "/api/plugins/external") {
+          return jsonResponse({ success: true, data: { plugins: [NOTION] } });
+        }
+        if (url === "/api/plugins/clawhub") {
+          return jsonResponse({ success: true, data: { skills: [], degraded: false } });
+        }
+        if (url === "/api/plugins/dev-marketplace") {
+          return jsonResponse({ success: true, data: { plugins: [] } });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      },
+    );
+
+    render(<PluginsPage />);
+
+    const card = await screen.findByTestId("plugin-card-official:slack-mcp");
+    fireEvent.click(within(card).getByRole("button", { name: "安装" }));
+
+    // 409 → 弹出 Bot Token 输入框（不再只显示错误提示）
+    const modal = await screen.findByTestId("slack-token-modal");
+    fireEvent.change(within(modal).getByPlaceholderText("xoxb-..."), {
+      target: { value: "xoxb-test-token" },
+    });
+    fireEvent.click(within(modal).getByRole("button", { name: "安装" }));
+
+    await waitFor(() =>
+      expect(fetchWithWorkspaceMock).toHaveBeenCalledWith(
+        "/api/plugins/official/slack-mcp/install",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ action: "install", credentials: { botToken: "xoxb-test-token" } }),
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("plugin-card-official:slack-mcp")).getByRole("switch"),
+      ).toBeTruthy(),
+    );
+    expect(screen.queryByTestId("slack-token-modal")).toBeNull();
+  });
 });
