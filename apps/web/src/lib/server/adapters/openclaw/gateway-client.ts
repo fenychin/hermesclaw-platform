@@ -48,6 +48,7 @@ import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process"
 
 import {
   ensureGatewayWsStarted,
+  isGatewayWsEnabled,
   type GatewayWsClient,
 } from "./gateway-ws-client"
 
@@ -517,6 +518,94 @@ export class GatewayClient {
     const rpc = await tryGatewayRpcRead<GatewayStatus>("status")
     if (rpc) return rpc
     return this.call<GatewayStatus>("status")
+  }
+
+  // ============================================================
+  // 网关在线配置读写（2026-11-15：修复网关运行时 CLI 写配置被拒）
+  // ============================================================
+  //
+  // 现场复盘：OpenClaw 2026.11+ 引入「独占离线状态所有权」——网关进程运行时，
+  // `openclaw mcp add/unset` 等离线写命令直接被拒绝：
+  //   Cannot admit mcp set ... This operation requires exclusive offline state
+  //   ownership. No local mutation was attempted.
+  // 官方文档明确：网关运行时保存定义等写操作必须走网关在线配置通道
+  // （Control UI 的 Save & Publish 即 config.patch），CLI 只保留读取能力。
+  // 因此新增 config.get / config.patch 在线读写，供 MCP 注册等写路径使用。
+
+  /** 在线配置通道是否可能可用（网关 WS 已配置 token）。 */
+  isOnlineConfigAvailable(): boolean {
+    return isGatewayWsEnabled()
+  }
+
+  /**
+   * 读取网关当前配置快照（`config.get`），返回写入所需的 `hash` 与配置对象。
+   *
+   * `hash` 为 config.patch 的乐观锁基准（配置已存在时必填）。
+   * 网关以 `--allow-unconfigured` 启动且尚无配置文件时可能没有 hash，
+   * 此时返回 null——首次写入网关允许跳过 baseHash 校验。
+   */
+  async getGatewayConfig(): Promise<{ hash: string | null; config: Record<string, unknown> }> {
+    const client = await waitForGatewayWsReady()
+    if (!client) {
+      throw new GatewayUnreachableError("网关未连接（WS 未启用或不可达），无法读取在线配置")
+    }
+    const snapshot = await client.request<{
+      hash?: string
+      config?: Record<string, unknown>
+    }>("config.get", {}, { timeoutMs: GATEWAY_RPC_READ_TIMEOUT_MS })
+    return {
+      hash: typeof snapshot?.hash === "string" && snapshot.hash ? snapshot.hash : null,
+      config: snapshot?.config ?? {},
+    }
+  }
+
+  /**
+   * 通过网关在线写入配置片段（`config.patch`，JSON merge patch 语义）。
+   *
+   * - `patch` 序列化为 JSON 作为 `raw` 传入（JSON 是 JSON5 的子集，网关可直接解析）
+   * - `baseHash` 缺省时自动调用 config.get 获取；hash 冲突（并发写入）自动重取重试一次
+   * - 删除含数组的对象时，调用方需在 `replacePaths` 声明其内部数组路径，
+   *   否则网关会拒绝破坏性数组变更（官方契约）
+   */
+  async patchGatewayConfig(
+    patch: Record<string, unknown>,
+    opts: { replacePaths?: string[]; note?: string; baseHash?: string } = {},
+  ): Promise<{ changedPaths: string[] }> {
+    const client = await waitForGatewayWsReady()
+    if (!client) {
+      throw new GatewayUnreachableError("网关未连接（WS 未启用或不可达），无法在线写入配置")
+    }
+
+    const raw = JSON.stringify(patch)
+    let lastErr: unknown = null
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const baseHash =
+        (attempt === 0 ? opts.baseHash : undefined) ??
+        (await this.getGatewayConfig()).hash ??
+        undefined
+      const params: Record<string, unknown> = { raw }
+      if (baseHash) params.baseHash = baseHash
+      if (opts.replacePaths && opts.replacePaths.length > 0) {
+        params.replacePaths = opts.replacePaths
+      }
+      if (opts.note) params.note = opts.note
+
+      try {
+        const res = await client.request<{ changedPaths?: string[] }>("config.patch", params, {
+          timeoutMs: 20000,
+        })
+        return { changedPaths: Array.isArray(res?.changedPaths) ? res.changedPaths : [] }
+      } catch (err) {
+        lastErr = err
+        const message = err instanceof Error ? err.message : String(err)
+        // 并发写入导致 baseHash 失配：重取快照后再试一次
+        if (attempt === 0 && /hash|conflict|stale|revision/i.test(message)) continue
+        throw err
+      }
+    }
+
+    throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
   }
 
   // ============================================================

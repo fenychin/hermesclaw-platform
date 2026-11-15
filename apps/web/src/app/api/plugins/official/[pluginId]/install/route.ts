@@ -295,8 +295,13 @@ export async function POST(request: Request, ctx: { params: Promise<Params> }) {
       publishedBy: "orrix.official",
     })
     if (!bridged.bridged) {
-      await updateAuditEntry({ auditId: audit.auditId, status: "failed" }).catch(() => undefined)
-      return errorResponse(`能力注册失败：${bridged.reason ?? "未知原因"}`, 500)
+      // 幂等：能力已注册（如卸载后重装，版本记录仍存在）不算失败——
+      // MCP Server 配置已在上一步写入成功，这里只需保证能力治理面存在。
+      // 仅精确匹配桥接层的幂等标记，避免把真实注册异常误判为成功。
+      if (bridged.reason !== "已注册（幂等跳过）") {
+        await updateAuditEntry({ auditId: audit.auditId, status: "failed" }).catch(() => undefined)
+        return errorResponse(`能力注册失败：${bridged.reason ?? "未知原因"}`, 500)
+      }
     }
     await updateAuditEntry({ auditId: audit.auditId, status: "success" }).catch(() => undefined)
     await writeAuditLog({

@@ -338,3 +338,108 @@ describe("MCPRegistryAdapter — M11.2 #7 调用契约", () => {
     })
   })
 })
+
+/**
+ * 2026-11-15 安装修复回归：
+ * OpenClaw 2026.11+ 在网关运行时拒绝 CLI `mcp add/unset`（独占离线状态所有权），
+ * MCP 注册必须优先走网关在线配置通道（config.get + config.patch）。
+ */
+describe("MCPRegistryAdapter — 网关在线配置写入（安装修复）", () => {
+  type OnlineStub = {
+    isOnlineConfigAvailable: ReturnType<typeof vi.fn>
+    getGatewayConfig: ReturnType<typeof vi.fn>
+    patchGatewayConfig: ReturnType<typeof vi.fn>
+    addMCPServer: ReturnType<typeof vi.fn>
+    removeMCPServer: ReturnType<typeof vi.fn>
+  }
+
+  function makeOnlineStub(available = true): { adapter: MCPRegistryAdapter; stub: OnlineStub } {
+    const stub: OnlineStub = {
+      isOnlineConfigAvailable: vi.fn().mockReturnValue(available),
+      getGatewayConfig: vi.fn().mockResolvedValue({
+        hash: "hash-1",
+        config: { mcp: { servers: { existing: { transport: "stdio", args: ["-y"] } } } },
+      }),
+      patchGatewayConfig: vi.fn().mockResolvedValue({ changedPaths: [] }),
+      addMCPServer: vi.fn().mockResolvedValue("ok"),
+      removeMCPServer: vi.fn().mockResolvedValue("ok"),
+    }
+    const adapter = createMCPRegistryAdapter(stub as unknown as GatewayClient)
+    return { adapter, stub }
+  }
+
+  it("在线通道可用 → config.patch 写入 mcp.servers，不调用 CLI mcp add", async () => {
+    const { adapter, stub } = makeOnlineStub()
+
+    const result = await adapter.addServer(
+      { name: "orrix-wecom", transport: "stdio", command: "node", args: ["/app/x.mjs"] },
+      { WECOM_CORP_ID: "corp" },
+    )
+
+    expect(result.ok).toBe(true)
+    expect(stub.addMCPServer).not.toHaveBeenCalled()
+    expect(stub.patchGatewayConfig).toHaveBeenCalledTimes(1)
+    const [patch] = stub.patchGatewayConfig.mock.calls[0]
+    expect(patch).toMatchObject({
+      mcp: {
+        servers: {
+          "orrix-wecom": {
+            transport: "stdio",
+            command: "node",
+            args: ["/app/x.mjs"],
+            env: { WECOM_CORP_ID: "corp" },
+          },
+        },
+      },
+    })
+  })
+
+  it("在线通道不可用（网关未启用）→ 回退 CLI mcp add", async () => {
+    const { adapter, stub } = makeOnlineStub(false)
+
+    const result = await adapter.addServer({ name: "alpha", transport: "stdio", command: "bin" })
+
+    expect(result.ok).toBe(true)
+    expect(stub.patchGatewayConfig).not.toHaveBeenCalled()
+    expect(stub.addMCPServer).toHaveBeenCalledTimes(1)
+  })
+
+  it("在线写入失败 + CLI 失败 → 错误信息同时携带两条失败原因", async () => {
+    const { adapter, stub } = makeOnlineStub()
+    stub.patchGatewayConfig.mockRejectedValue(new Error("missing scope: operator.admin"))
+    stub.addMCPServer.mockRejectedValue(new Error("Cannot admit mcp set"))
+
+    const result = await adapter.addServer({ name: "alpha", transport: "stdio" })
+
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain("Cannot admit mcp set")
+    expect(result.error).toContain("在线写入同样失败")
+    expect(result.error).toContain("missing scope")
+  })
+
+  it("删除：先取快照，再以 null 删除并声明内部数组 replacePaths", async () => {
+    const { adapter, stub } = makeOnlineStub()
+    stub.getGatewayConfig.mockResolvedValue({
+      hash: "hash-2",
+      config: {
+        mcp: {
+          servers: {
+            existing: { transport: "stdio", args: ["-y"], toolFilter: { include: ["repo"] } },
+          },
+        },
+      },
+    })
+
+    const result = await adapter.removeServer("existing")
+
+    expect(result.ok).toBe(true)
+    expect(stub.removeMCPServer).not.toHaveBeenCalled()
+    const [patch, opts] = stub.patchGatewayConfig.mock.calls[0]
+    expect(patch).toEqual({ mcp: { servers: { existing: null } } })
+    expect(opts.baseHash).toBe("hash-2")
+    expect(opts.replacePaths).toEqual([
+      "mcp.servers.existing.args",
+      "mcp.servers.existing.toolFilter.include",
+    ])
+  })
+})
